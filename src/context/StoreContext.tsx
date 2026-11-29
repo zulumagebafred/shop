@@ -5063,6 +5063,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveHamper,
       deleteHamper,
       importStarterHampers,
+      updatePerfumeBranchStock,
+      recordPosSale,
+      recordOnlineOrderSale,
+      updatePosSaleStatus,
     }),
     [
       user,
