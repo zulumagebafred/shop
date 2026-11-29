@@ -97,6 +97,7 @@ export const BasketDrawer: React.FC<BasketDrawerProps> = ({
     lookupCouponByCode,
     lookupReferralByCode,
     recordCheckoutReferralSale,
+    recordOnlineOrderSale,
     perfumes,
     catalogueLoading,
     hampers,
@@ -285,6 +286,21 @@ export const BasketDrawer: React.FC<BasketDrawerProps> = ({
         customerRef: customerNote.trim() ? `${customerRef} · ${customerNote.trim()}` : customerRef,
       });
     }
+
+    void recordOnlineOrderSale({
+      branchId: selectedBranch,
+      paymentMethod: paymentMethod === 'card' ? 'card' : 'cash',
+      items: authoritativeItems.map((i) => ({
+        productId: i.productId,
+        productName: i.productName,
+        size: i.size,
+        quantity: i.quantity,
+        unitPrice: i.unitPrice ?? 0,
+        lineTotal: (i.unitPrice ?? 0) * i.quantity,
+      })),
+      totalAmount: finalCartTotal,
+      customerNote: customerNote.trim(),
+    });
 
     if (whatsappUrl) {
       lastOrderSubmitRef.current = now;

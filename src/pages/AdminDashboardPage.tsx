@@ -1,4 +1,4 @@
-﻿import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import React, { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
@@ -37,6 +37,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminOfflineIndicator, AdminPWAInstallButton } from '../components/AdminPWAControls';
+import { AdminPosPanel } from '../components/AdminPosPanel';
 import { ResilientImage } from '../components/ResilientImage';
 import { SearchablePerfumeSelect } from '../components/SearchablePerfumeSelect';
 import { formatPrice, getConfiguredPortalSlug, siteConfig } from '../config/siteConfig';
@@ -114,6 +115,7 @@ interface AdminDashboardPageProps {
 }
 
 type AdminTab =
+  | 'pos'
   | 'perfumes'
   | 'specials'
   | 'combos'
@@ -2927,6 +2929,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="flex md:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
               {(
                 [
+                  { id: 'pos', label: 'POS & Store Stock', icon: Receipt },
                   { id: 'perfumes', label: 'Perfumes & Pricing', icon: Package },
                   { id: 'specials', label: 'Specials & Countdown', icon: Flame },
                   { id: 'combos', label: 'Combos & Layering', icon: Layers },
@@ -2961,6 +2964,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 );
               })}
             </div>
+
+            {/* TAB 0: POINT OF SALE & STORE STOCK */}
+            {activeTab === 'pos' && <AdminPosPanel onNotify={onNotify} />}
 
             {/* TAB 1: PERFUMES CRUD */}
             {activeTab === 'perfumes' && (

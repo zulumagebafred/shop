@@ -82,7 +82,12 @@ export const WhatsAppOrderModal: React.FC<WhatsAppOrderModalProps> = ({
   onAddToBasket,
   onClose,
 }) => {
-  const { lookupCouponByCode, lookupReferralByCode, recordCheckoutReferralSale } = useStore();
+  const {
+    lookupCouponByCode,
+    lookupReferralByCode,
+    recordCheckoutReferralSale,
+    recordOnlineOrderSale,
+  } = useStore();
   const availableSizes = useMemo(
     () => (product ? product.sizes.filter((s) => s.available) : []),
     [product]
@@ -309,6 +314,31 @@ export const WhatsAppOrderModal: React.FC<WhatsAppOrderModalProps> = ({
         reportedSubtotal: itemsAfterCoupon,
         reportedDiscount: referralBenefit.discountAmount,
         customerRef,
+      });
+    }
+
+    if (product) {
+      const unitP = sizePricing.effectivePrice ?? 0;
+      void recordOnlineOrderSale({
+        branchId: selectedBranch,
+        paymentMethod: 'cash',
+        items: [
+          {
+            productId: product.id,
+            productName: product.name,
+            size: effectiveSize,
+            quantity,
+            unitPrice: unitP,
+            lineTotal: unitP * quantity,
+          },
+        ],
+        totalAmount: finalPayable ?? unitP * quantity,
+        customerNote:
+          deliveryMethod === 'post-office'
+            ? `Post Office · ${postOfficeTown.trim()}`
+            : deliveryMethod === 'driver-delivery'
+            ? `Driver Delivery · ${deliveryAddress.trim()}`
+            : 'Quick WhatsApp Order',
       });
     }
 

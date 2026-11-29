@@ -61,6 +61,8 @@ import {
   AuditAction,
   AuditLogEntry,
   AuditSection,
+  BranchId,
+  BranchStockMap,
   ComboDeal,
   Coupon,
   ExclusiveFiveMlItem,
@@ -68,6 +70,10 @@ import {
   GiftHamper,
   InfluencerReferral,
   LayeringIdea,
+  PosPaymentMethod,
+  PosSale,
+  PosSaleItem,
+  PosSaleStatus,
   PublicReferral,
   ReferralAttribution,
   ReferralAttributionStatus,
@@ -237,6 +243,8 @@ interface StoreContextValue {
   referralSalesLoading: boolean;
   auditLogs: AuditLogEntry[];
   auditLogsLoading: boolean;
+  posSales: PosSale[];
+  posSalesLoading: boolean;
   snapshotStatus: SnapshotStatusInfo | null;
 
   // Combos & Layering
@@ -323,6 +331,26 @@ interface StoreContextValue {
   saveHamper: (input: GiftHamperInput, existingId?: string) => Promise<string>;
   deleteHamper: (hamperId: string) => Promise<void>;
   importStarterHampers: () => Promise<number>;
+  updatePerfumeBranchStock: (
+    perfumeId: string,
+    branchId: BranchId,
+    quantity: number
+  ) => Promise<void>;
+  recordPosSale: (input: {
+    branchId: BranchId;
+    paymentMethod: PosPaymentMethod;
+    items: PosSaleItem[];
+    totalAmount: number;
+    customerNote?: string;
+  }) => Promise<string>;
+  recordOnlineOrderSale: (input: {
+    branchId: BranchId;
+    paymentMethod: PosPaymentMethod;
+    items: PosSaleItem[];
+    totalAmount: number;
+    customerNote?: string;
+  }) => Promise<void>;
+  updatePosSaleStatus: (saleId: string, status: PosSaleStatus) => Promise<void>;
 }
 
 const StoreContext = createContext<StoreContextValue | undefined>(undefined);
@@ -408,6 +436,7 @@ type CompactPerfumeTuple = {
   sz: [string, number | null, 0 | 1][];
   av: FragranceProduct['availability'];
   ab?: ('mz' | 'mb')[];
+  bst?: { mz?: number; mb?: number };
   f?: 1;
   bs?: 1;
   ub?: 1;
@@ -475,6 +504,12 @@ function encodeCompactPerfumes(items: FragranceProduct[]): string {
     if (p.availableBranches && p.availableBranches.length > 0) {
       obj.ab = p.availableBranches.map((br) => (br === 'mbabane' ? 'mb' : 'mz'));
     }
+    if (p.branchStock && (typeof p.branchStock.manzini === 'number' || typeof p.branchStock.mbabane === 'number')) {
+      obj.bst = {
+        ...(typeof p.branchStock.manzini === 'number' ? { mz: p.branchStock.manzini } : {}),
+        ...(typeof p.branchStock.mbabane === 'number' ? { mb: p.branchStock.mbabane } : {}),
+      };
+    }
     if (p.featured) obj.f = 1;
     if (p.bestseller) obj.bs = 1;
     if (p.isUnboxed) obj.ub = 1;
@@ -530,6 +565,12 @@ function decodeCompactPerfumes(jsonStr: string): FragranceProduct[] {
     availability: row.av ?? 'In Stock',
     availableBranches: Array.isArray(row.ab)
       ? normalizeBranches(row.ab.map((b) => (b === 'mb' ? 'mbabane' : 'manzini')))
+      : undefined,
+    branchStock: row.bst
+      ? {
+          ...(typeof row.bst.mz === 'number' ? { manzini: Math.max(0, Math.floor(row.bst.mz)) } : {}),
+          ...(typeof row.bst.mb === 'number' ? { mbabane: Math.max(0, Math.floor(row.bst.mb)) } : {}),
+        }
       : undefined,
     featured: Boolean(row.f),
     bestseller: Boolean(row.bs),
@@ -591,6 +632,19 @@ function normalizeAndDedupeSizes(
   return Array.from(byKey.values());
 }
 
+function normalizeBranchStock(raw: unknown): BranchStockMap | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>;
+  const out: BranchStockMap = {};
+  if (typeof r.manzini === 'number' && Number.isFinite(r.manzini)) {
+    out.manzini = Math.max(0, Math.floor(r.manzini));
+  }
+  if (typeof r.mbabane === 'number' && Number.isFinite(r.mbabane)) {
+    out.mbabane = Math.max(0, Math.floor(r.mbabane));
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 function mapPerfumeDoc(id: string, d: DocumentData): FragranceProduct {
   return {
     id,
@@ -615,6 +669,7 @@ function mapPerfumeDoc(id: string, d: DocumentData): FragranceProduct {
     availableBranches: Array.isArray(d.availableBranches)
       ? normalizeBranches(d.availableBranches)
       : undefined,
+    branchStock: normalizeBranchStock(d.branchStock),
     featured: Boolean(d.featured),
     bestseller: Boolean(d.bestseller),
     isUnboxed: Boolean(d.isUnboxed),
@@ -960,6 +1015,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   );
   const [catalogueError, setCatalogueError] = useState<string | null>(null);
   const [snapshotStatus, setSnapshotStatus] = useState<SnapshotStatusInfo | null>(null);
+  const [posSales, setPosSales] = useState<PosSale[]>([]);
+  const [posSalesLoading, setPosSalesLoading] = useState(false);
 
   const [campaign, setCampaign] = useState<SpecialCampaign>(
     initialCachedCampaign ?? DEFAULT_CAMPAIGN
@@ -1772,6 +1829,70 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         setReferralSalesLoading(false);
         try {
           handleFirestoreError(error, OperationType.LIST, 'referralSales');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+    return unsub;
+  }, [authReady, isOwner, adminConsoleActive]);
+
+  useEffect(() => {
+    if (!authReady || !isOwner || !adminConsoleActive) {
+      setPosSales([]);
+      setPosSalesLoading(false);
+      return;
+    }
+
+    setPosSalesLoading(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'posSales')),
+      (snapshot) => {
+        const items: PosSale[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const rawCreated = d.createdAt as { toMillis?: () => number } | undefined;
+          const createdAtMs =
+            rawCreated && typeof rawCreated.toMillis === 'function'
+              ? rawCreated.toMillis()
+              : typeof d.createdAtMs === 'number'
+              ? d.createdAtMs
+              : Date.now();
+          const rawItems = Array.isArray(d.items) ? d.items : [];
+          const mappedItems: PosSaleItem[] = rawItems.map((it: Record<string, unknown>) => ({
+            productId: String(it.productId ?? ''),
+            productName: String(it.productName ?? ''),
+            size: String(it.size ?? ''),
+            quantity: Math.max(1, Math.floor(Number(it.quantity ?? 1))),
+            unitPrice: Number(it.unitPrice ?? 0),
+            lineTotal: Number(it.lineTotal ?? 0),
+          }));
+          const pm = d.paymentMethod;
+          const paymentMethod: PosPaymentMethod =
+            pm === 'momo' || pm === 'card' || pm === 'eft' ? pm : 'cash';
+          const st = d.status;
+          const status: PosSaleStatus =
+            st === 'pending' || st === 'cancelled' ? st : 'completed';
+          return {
+            id: docSnap.id,
+            branchId: d.branchId === 'mbabane' ? 'mbabane' : 'manzini',
+            source: d.source === 'online' ? 'online' : 'in-store',
+            paymentMethod,
+            status,
+            items: mappedItems,
+            totalAmount: Number(d.totalAmount ?? 0),
+            customerNote: String(d.customerNote ?? ''),
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs,
+          };
+        });
+        items.sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setPosSales(items);
+        setPosSalesLoading(false);
+      },
+      (error) => {
+        setPosSalesLoading(false);
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'posSales');
         } catch {
           // Diagnostic error logged
         }
@@ -2798,6 +2919,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           ? []
           : normalizeBranches(input.availableBranches ?? ['manzini', 'mbabane']);
 
+      const cleanBranchStock = normalizeBranchStock(input.branchStock);
+
       const cleanImage = (
         input.image.trim() || '/images/perfume-placeholder.png'
       ).slice(0, 500);
@@ -2818,6 +2941,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         sizes: sanitizedSizes,
         availability: input.availability,
         availableBranches: cleanBranches,
+        ...(cleanBranchStock ? { branchStock: cleanBranchStock } : {}),
         featured: Boolean(input.featured),
         bestseller: Boolean(input.bestseller),
         isUnboxed: Boolean(input.isUnboxed),
@@ -2849,6 +2973,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         sizes: sanitizedSizes,
         availability: input.availability,
         availableBranches: cleanBranches,
+        ...(cleanBranchStock ? { branchStock: cleanBranchStock } : {}),
         featured: basePayload.featured,
         bestseller: basePayload.bestseller,
         isUnboxed: basePayload.isUnboxed,
@@ -4644,6 +4769,201 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     }
   }, [requireOwnerUid, writeAuditLog]);
 
+  const applyStockDeltaLocallyAndRemote = useCallback(
+    async (branchId: BranchId, items: PosSaleItem[], multiplier: -1 | 1): Promise<void> => {
+      const qtyByProduct = new Map<string, number>();
+      for (const item of items) {
+        if (!item.productId) continue;
+        qtyByProduct.set(
+          item.productId,
+          (qtyByProduct.get(item.productId) ?? 0) + Math.max(1, Math.floor(item.quantity))
+        );
+      }
+      if (qtyByProduct.size === 0) return;
+
+      const currentList = livePerfumesRef.current;
+      const updates: { id: string; nextStock: BranchStockMap }[] = [];
+
+      const nextList = currentList.map((p) => {
+        const deltaQty = qtyByProduct.get(p.id);
+        if (!deltaQty) return p;
+        const currentBranchVal = p.branchStock?.[branchId];
+        // Only adjust if stock tracking is initialized on this perfume, or initialize to 0 if deducting
+        const baseQty = typeof currentBranchVal === 'number' ? currentBranchVal : 0;
+        const nextQty = Math.max(0, baseQty + multiplier * deltaQty);
+        const nextStock: BranchStockMap = {
+          ...(p.branchStock ?? {}),
+          [branchId]: nextQty,
+        };
+        updates.push({ id: p.id, nextStock });
+        return { ...p, branchStock: nextStock };
+      });
+
+      if (updates.length === 0) return;
+
+      livePerfumesRef.current = nextList;
+      setLivePerfumes(nextList);
+      schedulePerfumesCacheWrite(nextList, true);
+
+      await Promise.all(
+        updates.map(({ id, nextStock }) =>
+          setDoc(
+            doc(db, 'perfumes', id),
+            { branchStock: nextStock, updatedAt: serverTimestamp() },
+            { merge: true }
+          ).catch(() => { })
+        )
+      );
+    },
+    []
+  );
+
+  const updatePerfumeBranchStock = useCallback(
+    async (perfumeId: string, branchId: BranchId, quantity: number): Promise<void> => {
+      requireOwnerUid();
+      const safeQty = Math.max(0, Math.min(100000, Math.floor(Number(quantity) || 0)));
+      const currentList = livePerfumesRef.current;
+      const target = currentList.find((p) => p.id === perfumeId);
+      const nextStock: BranchStockMap = {
+        ...(target?.branchStock ?? {}),
+        [branchId]: safeQty,
+      };
+
+      const nextList = currentList.map((p) =>
+        p.id === perfumeId ? { ...p, branchStock: nextStock } : p
+      );
+      livePerfumesRef.current = nextList;
+      setLivePerfumes(nextList);
+      schedulePerfumesCacheWrite(nextList, true);
+
+      try {
+        await setDoc(
+          doc(db, 'perfumes', perfumeId),
+          { branchStock: nextStock, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        scheduleDebouncedSnapshotPublish(1500);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `perfumes/${perfumeId}`);
+      }
+    },
+    [requireOwnerUid, scheduleDebouncedSnapshotPublish]
+  );
+
+  const recordPosSale = useCallback(
+    async (input: {
+      branchId: BranchId;
+      paymentMethod: PosPaymentMethod;
+      items: PosSaleItem[];
+      totalAmount: number;
+      customerNote?: string;
+    }): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      if (input.items.length === 0) {
+        throw new Error('Add at least one item to complete the sale.');
+      }
+      const saleId = `pos-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const cleanTotal = Math.max(0, Math.round(Number(input.totalAmount) * 100) / 100);
+      const cleanNote = sanitizeText(input.customerNote ?? '', 200);
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase();
+
+      try {
+        await setDoc(doc(db, 'posSales', saleId), {
+          branchId: input.branchId,
+          source: 'in-store',
+          paymentMethod: input.paymentMethod,
+          status: 'completed',
+          items: input.items,
+          totalAmount: cleanTotal,
+          customerNote: cleanNote,
+          actorEmail,
+          ownerUid,
+          createdAtMs: Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        await applyStockDeltaLocallyAndRemote(input.branchId, input.items, -1);
+        scheduleDebouncedSnapshotPublish(1500);
+
+        void writeAuditLog({
+          action: 'create',
+          section: 'pos',
+          targetId: saleId,
+          targetLabel: `${input.branchId === 'mbabane' ? 'Mbabane' : 'Manzini'} POS · R${cleanTotal.toFixed(0)}`,
+          summary: `Recorded in-store ${input.paymentMethod.toUpperCase()} sale at ${input.branchId} (R${cleanTotal.toFixed(2)})`,
+          changes: input.items.slice(0, 5).map((i) => `${i.productName} (${i.size}) × ${i.quantity}`),
+        }).catch(() => { });
+
+        return saleId;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `posSales/${saleId}`);
+      }
+    },
+    [applyStockDeltaLocallyAndRemote, requireOwnerUid, scheduleDebouncedSnapshotPublish, writeAuditLog]
+  );
+
+  const recordOnlineOrderSale = useCallback(
+    async (input: {
+      branchId: BranchId;
+      paymentMethod: PosPaymentMethod;
+      items: PosSaleItem[];
+      totalAmount: number;
+      customerNote?: string;
+    }): Promise<void> => {
+      if (input.items.length === 0) return;
+      const saleId = `onl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const cleanTotal = Math.max(0, Math.round(Number(input.totalAmount) * 100) / 100);
+      const cleanNote = sanitizeText(input.customerNote ?? '', 200);
+
+      try {
+        await setDoc(doc(db, 'posSales', saleId), {
+          branchId: input.branchId,
+          source: 'online',
+          paymentMethod: input.paymentMethod,
+          status: 'completed',
+          items: input.items,
+          totalAmount: cleanTotal,
+          customerNote: cleanNote,
+          actorEmail: 'online-customer',
+          ownerUid: auth.currentUser?.uid ?? 'guest-checkout',
+          createdAtMs: Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        await applyStockDeltaLocallyAndRemote(input.branchId, input.items, -1);
+      } catch {
+        // Non-blocking: never block WhatsApp handoff if online sale logging fails
+      }
+    },
+    [applyStockDeltaLocallyAndRemote]
+  );
+
+  const updatePosSaleStatus = useCallback(
+    async (saleId: string, status: PosSaleStatus): Promise<void> => {
+      requireOwnerUid();
+      const prev = posSales.find((s) => s.id === saleId);
+      try {
+        await setDoc(
+          doc(db, 'posSales', saleId),
+          { status, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        if (prev && prev.status !== 'cancelled' && status === 'cancelled') {
+          await applyStockDeltaLocallyAndRemote(prev.branchId, prev.items, 1);
+          scheduleDebouncedSnapshotPublish(1500);
+        } else if (prev && prev.status === 'cancelled' && status === 'completed') {
+          await applyStockDeltaLocallyAndRemote(prev.branchId, prev.items, -1);
+          scheduleDebouncedSnapshotPublish(1500);
+        }
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `posSales/${saleId}`);
+      }
+    },
+    [applyStockDeltaLocallyAndRemote, posSales, requireOwnerUid, scheduleDebouncedSnapshotPublish]
+  );
+
   const value = useMemo<StoreContextValue>(
     () => ({
       user,
@@ -4691,6 +5011,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       referralSalesLoading,
       auditLogs,
       auditLogsLoading,
+      posSales,
+      posSalesLoading,
       snapshotStatus,
       combos,
       liveCombos,
@@ -4787,6 +5109,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       referralSalesLoading,
       auditLogs,
       auditLogsLoading,
+      posSales,
+      posSalesLoading,
       snapshotStatus,
       combos,
       liveCombos,
@@ -4836,6 +5160,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveHamper,
       deleteHamper,
       importStarterHampers,
+      updatePerfumeBranchStock,
+      recordPosSale,
+      recordOnlineOrderSale,
+      updatePosSaleStatus,
     ]
   );
 

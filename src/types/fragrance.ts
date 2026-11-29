@@ -19,6 +19,7 @@ export type AvailabilityStatus = 'In Stock' | 'Low Stock' | 'Out of Stock' | 'Pr
 
 export type BranchId = 'manzini' | 'mbabane';
 export type BranchStockFilter = 'all' | BranchId;
+export type BranchStockMap = Partial<Record<BranchId, number>>;
 
 export type DeliveryMethod = 'store-pickup' | 'post-office' | 'driver-delivery';
 export type PaymentMethod = 'whatsapp-cash-momo' | 'card';
@@ -62,6 +63,8 @@ export interface FragranceProduct {
   availability: AvailabilityStatus;
   /** Stores where this perfume is currently stocked (defaults to both Manzini & Mbabane if omitted) */
   availableBranches?: BranchId[];
+  /** Unit stock count per store branch (e.g. { manzini: 6, mbabane: 4 }) */
+  branchStock?: BranchStockMap;
   featured: boolean;
   bestseller: boolean;
   concentration: string;
@@ -340,7 +343,34 @@ export type AuditSection =
   | 'referral'
   | 'referral-sale'
   | 'referral-attribution'
-  | 'referral-partner';
+  | 'referral-partner'
+  | 'pos';
+
+export type PosSaleSource = 'in-store' | 'online';
+export type PosPaymentMethod = 'cash' | 'momo' | 'card' | 'eft';
+export type PosSaleStatus = 'completed' | 'pending' | 'cancelled';
+
+export interface PosSaleItem {
+  productId: string;
+  productName: string;
+  size: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface PosSale {
+  id: string;
+  branchId: BranchId;
+  source: PosSaleSource;
+  paymentMethod: PosPaymentMethod;
+  status: PosSaleStatus;
+  items: PosSaleItem[];
+  totalAmount: number;
+  customerNote: string;
+  actorEmail: string;
+  createdAtMs: number;
+}
 
 export interface AuditLogEntry {
   id: string;

@@ -52,11 +52,15 @@ service cloud.firestore {
       allow delete: if isPrimaryOwnerEmail() && isValidId(adminId);
     }
 
-    // Perfumes — public read, admin write
+    // Perfumes — public read, admin write, and scoped guest stock decrement at checkout
     match /perfumes/{perfumeId} {
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if isAdmin() && isValidId(perfumeId);
+      allow create, delete: if isAdmin() && isValidId(perfumeId);
+      allow update: if isValidId(perfumeId) && (
+        isAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['branchStock', 'updatedAt'])
+      );
     }
 
     // Hampers — public read active, admin write
@@ -160,6 +164,16 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidId(logId);
       allow update: if false;
       allow delete: if false;
+    }
+
+    // POS & Online Sales Ledger — admin read/manage, admin + online checkout create
+    match /posSales/{saleId} {
+      allow get, list: if isOwnerEmail();
+      allow create: if isValidId(saleId) && (
+        isAdmin() ||
+        request.resource.data.source == 'online'
+      );
+      allow update, delete: if isAdmin() && isValidId(saleId);
     }
 
     // Catalogue snapshots — public read, admin write
