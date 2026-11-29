@@ -1088,8 +1088,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       p.availability === 'Out of Stock'
         ? []
         : activeBranches.length > 0
-        ? activeBranches
-        : ['manzini', 'mbabane']
+          ? activeBranches
+          : ['manzini', 'mbabane']
     );
     setPDescription(p.description);
     setPImage(p.image);
@@ -1127,8 +1127,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       p.availability === 'Out of Stock'
         ? []
         : activeBranches.length > 0
-        ? activeBranches
-        : ['manzini', 'mbabane']
+          ? activeBranches
+          : ['manzini', 'mbabane']
     );
     setPDescription(p.description);
     setPImage(p.image);
@@ -1161,8 +1161,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       nextAvailability === 'Out of Stock'
         ? []
         : existingBranches.length > 0
-        ? existingBranches
-        : ['manzini', 'mbabane'];
+          ? existingBranches
+          : ['manzini', 'mbabane'];
 
     const promise = savePerfume(
       {
@@ -1363,16 +1363,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       mode === 'new-arrivals'
         ? 'New Arrivals Hero Live'
         : draftSnapshot.enabled
-        ? 'Special Campaign Live'
-        : 'Hero Showcase Settings Saved';
+          ? 'Special Campaign Live'
+          : 'Hero Showcase Settings Saved';
     const persistPromise = saveCampaign(draftSnapshot);
     setSavingCampaign(false);
     onNotify(
       title,
-      `${
-        mode === 'new-arrivals'
-          ? draftSnapshot.newArrivalsTitle || 'New Arrivals'
-          : draftSnapshot.title
+      `${mode === 'new-arrivals'
+        ? draftSnapshot.newArrivalsTitle || 'New Arrivals'
+        : draftSnapshot.title
       } synced to storefront.`
     );
     void persistPromise.catch((err) => {
@@ -1422,7 +1421,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   const handleSaveWeeklySpecial = (e?: React.FormEvent) => {
-    if (R) e.preventDefault();
+    if (e) e.preventDefault();
     const currentWeekKey = resolvedWeeklyDraft.weekKey;
     const women500Ids = resolvedWeeklyDraft.women.under500Picks.map((c) => c.product.id);
     const women800Ids = resolvedWeeklyDraft.women.under800Picks.map((c) => c.product.id);
@@ -1452,7 +1451,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   const handleSaveExclusiveSpecial = (e?: React.FormEvent) => {
-    if (R) e.preventDefault();
+    if (e) e.preventDefault();
     if (weeklyDraft.exclusiveEnabled && (weeklyDraft.exclusiveItems?.length ?? 0) === 0) {
       onNotify(
         'Add Exclusive Perfumes First',
@@ -1546,9 +1545,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     const safeAmt =
       draftType === 'fixed'
         ? Math.min(
-            50000,
-            Math.max(0, Number.isFinite(numericVal) ? Math.round(numericVal * 100) / 100 : 0)
-          )
+          50000,
+          Math.max(0, Number.isFinite(numericVal) ? Math.round(numericVal * 100) / 100 : 0)
+        )
         : 0;
     const currentType: SpecialDiscountType =
       product.specialDiscountType === 'fixed' ? 'fixed' : 'percentage';
@@ -1710,14 +1709,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     const effPrice =
       sizeOpt.price !== null
         ? getEffectiveUnitPrice(
-            sizeOpt.price,
-            product.onSpecial,
-            product.specialDiscountPercent,
-            product.specialDiscountType,
-            product.specialDiscountAmount,
-            sizeOpt.size,
-            product.sizes
-          )
+          sizeOpt.price,
+          product.onSpecial,
+          product.specialDiscountPercent,
+          product.specialDiscountType,
+          product.specialDiscountAmount,
+          sizeOpt.size,
+          product.sizes
+        )
         : null;
     const nextPicks = [
       ...selectedComboPicks,
@@ -2149,8 +2148,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       refItem.followerDiscountType === 'percentage' && refItem.followerDiscountValue > 0
         ? ` and enjoy ${refItem.followerDiscountValue}% OFF your fragrance order`
         : refItem.followerDiscountType === 'fixed' && refItem.followerDiscountValue > 0
-        ? ` and enjoy ${formatPrice(refItem.followerDiscountValue)} OFF your fragrance order`
-        : '';
+          ? ` and enjoy ${formatPrice(refItem.followerDiscountValue)} OFF your fragrance order`
+          : '';
     const text = `Shop authentic Arabian perfumes at AuraHut Co. (Manzini & Mbabane)! Use my code ${refItem.code} or tap my link to order${perkLine}: ${link}`;
     try {
       await navigator.clipboard.writeText(text);
@@ -2501,9 +2500,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   setMobileHeaderMenuOpen(false);
                   void signOutOwner();
                 }}
-                className={`min-h-[40px] px-3 py-2 rounded-xl bg-white/10 border border-white/25 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 ${
-                  isOwner ? 'col-span-2' : 'col-span-2'
-                }`}
+                className={`min-h-[40px] px-3 py-2 rounded-xl bg-white/10 border border-white/25 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 ${isOwner ? 'col-span-2' : 'col-span-2'
+                  }`}
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign Out</span>
@@ -2578,7 +2576,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   type="email"
                   autoComplete="email"
                   value={loginId}
-                  onChange={(R) => setLoginId(e.target.value)}
+                  onChange={(e) => setLoginId(e.target.value)}
                   placeholder="Enter authorized admin email"
                   required
                   className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
@@ -2608,7 +2606,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     type={showLoginPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     value={loginPassword}
-                    onChange={(R) => setLoginPassword(e.target.value)}
+                    onChange={(e) => setLoginPassword(e.target.value)}
                     placeholder="Enter admin password"
                     required
                     className="w-full pl-3.5 pr-11 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
@@ -2785,8 +2783,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {publishingSnapshot
                         ? 'Syncing...'
                         : snapshotStatus
-                        ? `Sync Cache (${snapshotStatus.count})`
-                        : 'Sync 1-Read Cache'}
+                          ? `Sync Cache (${snapshotStatus.count})`
+                          : 'Sync 1-Read Cache'}
                     </span>
                   </button>
                   <button
@@ -2840,11 +2838,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       On Special
                     </span>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase shrink-0 ${
-                        campaign.enabled
+                      className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase shrink-0 ${campaign.enabled
                           ? 'bg-[#FACC15] text-[#0A0A0A]'
                           : 'bg-[#F4F4F5] text-[#525252]'
-                      }`}
+                        }`}
                     >
                       {campaign.enabled ? 'Live' : 'Paused'}
                     </span>
@@ -2861,11 +2858,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     setActiveTab('perfumes');
                     setInventoryFilter('low-stock');
                   }}
-                  className={`text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0 ${
-                    stockAlertPerfumes.length > 0
+                  className={`text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0 ${stockAlertPerfumes.length > 0
                       ? 'border-[#FCA5A5] hover:border-[#DC2626]'
                       : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
-                  }`}
+                    }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
@@ -2876,9 +2872,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     )}
                   </div>
                   <span
-                    className={`mt-1 block text-xl sm:text-3xl font-bold tabular-nums ${
-                      stockAlertPerfumes.length > 0 ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
-                    }`}
+                    className={`mt-1 block text-xl sm:text-3xl font-bold tabular-nums ${stockAlertPerfumes.length > 0 ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
+                      }`}
                   >
                     {stockAlertPerfumes.length}
                   </span>
@@ -2948,11 +2943,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
-                    className={`relative px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-semibold uppercase tracking-wider border transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 ${
-                      active
+                    className={`relative px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-semibold uppercase tracking-wider border transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 ${active
                         ? 'text-white border-[#0A0A0A]'
                         : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A] hover:text-[#0A0A0A]'
-                    }`}
+                      }`}
                   >
                     {active && (
                       <motion.span
@@ -2979,7 +2973,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="text"
                         value={inventorySearch}
-                        onChange={(R) => setInventorySearch(e.target.value)}
+                        onChange={(e) => setInventorySearch(e.target.value)}
                         placeholder="Search perfumes, house, category, stock..."
                         className="w-full pl-10 pr-9 py-2.5 bg-[#F6F6F7] border border-[#E5E5E5] focus:bg-white rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -2998,7 +2992,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-2.5 shrink-0">
                       <select
                         value={inventorySort}
-                        onChange={(R) => setInventorySort(e.target.value as InventorySort)}
+                        onChange={(e) => setInventorySort(e.target.value as InventorySort)}
                         aria-label="Sort inventory"
                         className="w-full sm:w-auto px-3.5 py-2.5 bg-white border border-[#D4D4D4] rounded-xl text-xs font-medium text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                       >
@@ -3057,11 +3051,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             key={chip.id}
                             type="button"
                             onClick={() => setInventoryFilter(chip.id)}
-                            className={`px-3 py-1.5 sm:py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${
-                              selected
+                            className={`px-3 py-1.5 sm:py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${selected
                                 ? 'bg-[#0A0A0A] text-white'
                                 : 'bg-[#F6F6F7] text-[#525252] hover:text-[#0A0A0A] border border-transparent hover:border-[#D4D4D4]'
-                            }`}
+                              }`}
                           >
                             {chip.label}
                           </button>
@@ -3211,11 +3204,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 return (
                                   <span
                                     key={`${product.id}-${s.size}-${sizeIdx}`}
-                                    className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] border rounded-lg tabular-nums ${
-                                      s.available
+                                    className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] border rounded-lg tabular-nums ${s.available
                                         ? 'bg-[#F8F8F9] border-[#E5E5E5] text-[#0A0A0A]'
                                         : 'opacity-45 border-[#E5E5E5] line-through'
-                                    }`}
+                                      }`}
                                   >
                                     <strong>{s.size}:</strong>{' '}
                                     {!s.available ? (
@@ -3244,7 +3236,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <select
                             value={product.availability}
                             disabled={updatingStatusId === product.id}
-                            onChange={(R) =>
+                            onChange={(e) =>
                               handleQuickAvailabilityChange(
                                 product,
                                 e.target.value as AvailabilityStatus
@@ -3270,25 +3262,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 (product.specialDiscountAmount ?? 0) > 0;
                               const nextType: SpecialDiscountType =
                                 product.specialDiscountType === 'fixed' ||
-                                product.specialDiscountType === 'percentage'
+                                  product.specialDiscountType === 'percentage'
                                   ? product.specialDiscountType
                                   : bulkSpecialType;
                               const nextPct =
                                 nextType === 'percentage'
                                   ? product.specialDiscountPercent ||
-                                    (bulkSpecialType === 'percentage'
-                                      ? Number(bulkSpecialDiscount) || 20
-                                      : 20)
+                                  (bulkSpecialType === 'percentage'
+                                    ? Number(bulkSpecialDiscount) || 20
+                                    : 20)
                                   : 0;
                               const nextAmt =
                                 nextType === 'fixed'
                                   ? product.specialDiscountAmount ||
-                                    (bulkSpecialType === 'fixed'
-                                      ? Number(bulkSpecialDiscount) || 100
-                                      : 100)
+                                  (bulkSpecialType === 'fixed'
+                                    ? Number(bulkSpecialDiscount) || 100
+                                    : 100)
                                   : hasFixed
-                                  ? product.specialDiscountAmount
-                                  : 0;
+                                    ? product.specialDiscountAmount
+                                    : 0;
                               const persistPromise = togglePerfumeSpecial(
                                 product,
                                 nextOnSpecial,
@@ -3308,11 +3300,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 );
                               });
                             }}
-                            className={`px-3 py-2 text-xs font-semibold border rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${
-                              product.onSpecial
+                            className={`px-3 py-2 text-xs font-semibold border rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${product.onSpecial
                                 ? 'bg-[#FACC15] text-[#0A0A0A] border-[#FACC15]'
                                 : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
-                            }`}
+                              }`}
                           >
                             <Flame className="w-3.5 h-3.5" />
                             <span>{product.onSpecial ? 'On Special' : 'Add Special'}</span>
@@ -3434,7 +3425,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={weeklyDraft.autoRotateWeekly}
-                          onChange={(R) =>
+                          onChange={(e) =>
                             setWeeklyDraft((prev) => ({
                               ...prev,
                               autoRotateWeekly: e.target.checked,
@@ -3449,7 +3440,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={weeklyDraft.enabled}
-                          onChange={(R) =>
+                          onChange={(e) =>
                             setWeeklyDraft((prev) => ({
                               ...prev,
                               enabled: e.target.checked,
@@ -3458,11 +3449,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${
-                            weeklyDraft.enabled
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${weeklyDraft.enabled
                               ? 'bg-[#FACC15] text-[#0A0A0A]'
                               : 'bg-[#E5E5E5] text-[#525252]'
-                          }`}
+                            }`}
                         >
                           {weeklyDraft.enabled ? 'Live' : 'Off'}
                         </span>
@@ -3492,11 +3482,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             role="tab"
                             aria-selected={isSelected}
                             onClick={() => setWeeklyAudienceTab(tabAud)}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-[0.12em] transition-all whitespace-nowrap ${
-                              isSelected
+                            className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-[0.12em] transition-all whitespace-nowrap ${isSelected
                                 ? 'bg-[#0A0A0A] text-[#FACC15]'
                                 : 'text-[#525252] hover:text-[#0A0A0A]'
-                            }`}
+                              }`}
                           >
                             For {tabAud} ({totalAudCount}/6)
                           </button>
@@ -3523,12 +3512,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <>
                         {(activeAudienceLineup.usingFallbackTiers ||
                           activeAudienceLineup.usingUnisexSupplement) && (
-                          <div className="px-4 py-3 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E]">
-                            {activeAudienceLineup.usingUnisexSupplement
-                              ? `Note: Fewer than 6 strict ${weeklyAudienceTab} fragrances matched both price tiers, so Unisex in-stock options were included to fill all 6 slots.`
-                              : `Note: Fewer than 3 in-stock ${weeklyAudienceTab} full bottles were found under R500 or 3 under R501–R800, so lower-priced decant/mid-bottle fallbacks were included to keep all slots filled.`}
-                          </div>
-                        )}
+                            <div className="px-4 py-3 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E]">
+                              {activeAudienceLineup.usingUnisexSupplement
+                                ? `Note: Fewer than 6 strict ${weeklyAudienceTab} fragrances matched both price tiers, so Unisex in-stock options were included to fill all 6 slots.`
+                                : `Note: Fewer than 3 in-stock ${weeklyAudienceTab} full bottles were found under R500 or 3 under R501–R800, so lower-priced decant/mid-bottle fallbacks were included to keep all slots filled.`}
+                            </div>
+                          )}
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                           {/* Under R500 Picks (3 Options -> Customer Picks 2) */}
@@ -3708,7 +3697,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           min={1}
                           max={10000}
                           value={weeklyDraft.fourPackPrice}
-                          onChange={(R) =>
+                          onChange={(e) =>
                             setWeeklyDraft((prev) => ({
                               ...prev,
                               fourPackPrice: Number(e.target.value || 100),
@@ -3727,7 +3716,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           min={1}
                           max={10000}
                           value={weeklyDraft.twoPackPrice}
-                          onChange={(R) =>
+                          onChange={(e) =>
                             setWeeklyDraft((prev) => ({
                               ...prev,
                               twoPackPrice: Number(e.target.value || 50),
@@ -3794,7 +3783,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="checkbox"
                         checked={Boolean(weeklyDraft.exclusiveEnabled)}
-                        onChange={(R) =>
+                        onChange={(e) =>
                           setWeeklyDraft((prev) => ({
                             ...prev,
                             exclusiveEnabled: e.target.checked,
@@ -3803,11 +3792,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         className="accent-[#0A0A0A] w-4 h-4"
                       />
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${
-                          weeklyDraft.exclusiveEnabled
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${weeklyDraft.exclusiveEnabled
                             ? 'bg-[#FACC15] text-[#0A0A0A]'
                             : 'bg-[#E5E5E5] text-[#525252]'
-                        }`}
+                          }`}
                       >
                         {weeklyDraft.exclusiveEnabled ? 'Live' : 'Off'}
                       </span>
@@ -3824,7 +3812,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={40}
                         value={weeklyDraft.exclusiveBadge ?? ''}
-                        onChange={(R) =>
+                        onChange={(e) =>
                           setWeeklyDraft((prev) => ({
                             ...prev,
                             exclusiveBadge: e.target.value,
@@ -3842,7 +3830,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={100}
                         value={weeklyDraft.exclusiveTitle ?? ''}
-                        onChange={(R) =>
+                        onChange={(e) =>
                           setWeeklyDraft((prev) => ({
                             ...prev,
                             exclusiveTitle: e.target.value,
@@ -3860,7 +3848,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={240}
                         value={weeklyDraft.exclusiveSubtitle ?? ''}
-                        onChange={(R) =>
+                        onChange={(e) =>
                           setWeeklyDraft((prev) => ({
                             ...prev,
                             exclusiveSubtitle: e.target.value,
@@ -3969,7 +3957,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     type="text"
                                     maxLength={40}
                                     value={exclusivePickerSize}
-                                    onChange={(R) => setExclusivePickerSize(e.target.value)}
+                                    onChange={(e) => setExclusivePickerSize(e.target.value)}
                                     placeholder="e.g. 10ml or 100ml"
                                     className="w-full px-2.5 py-2 bg-white border border-[#0A0A0A] rounded-xl text-xs font-bold focus:outline-none"
                                   />
@@ -3995,7 +3983,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         normalizeSizeKey(exclusivePickerSize)
                                     ) ?? '5ml'
                                   }
-                                  onChange={(R) => {
+                                  onChange={(e) => {
                                     if (e.target.value === '__custom__') {
                                       setExclusivePickerCustomMode(true);
                                     } else {
@@ -4025,7 +4013,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 max={50000}
                                 step="any"
                                 value={exclusivePickerPrice}
-                                onChange={(R) => setExclusivePickerPrice(e.target.value)}
+                                onChange={(e) => setExclusivePickerPrice(e.target.value)}
                                 className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs font-bold tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                               />
                             </div>
@@ -4117,7 +4105,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                           type="text"
                                           maxLength={40}
                                           value={entry.sizeLabel ?? '5ml'}
-                                          onChange={(R) => {
+                                          onChange={(e) => {
                                             const val = e.target.value.slice(0, 40);
                                             setWeeklyDraft((prev) => ({
                                               ...prev,
@@ -4162,7 +4150,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                               normalizeSizeKey(currentSizeLabel)
                                           ) ?? '5ml'
                                         }
-                                        onChange={(R) => {
+                                        onChange={(e) => {
                                           if (e.target.value === '__custom__') {
                                             setExclusiveCustomRowIds((prev) => ({
                                               ...prev,
@@ -4204,7 +4192,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       max={50000}
                                       step="any"
                                       value={entry.customPrice}
-                                      onChange={(R) => {
+                                      onChange={(e) => {
                                         const val = Math.max(
                                           1,
                                           Math.min(50000, Number(e.target.value || 1))
@@ -4251,7 +4239,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={Boolean(weeklyDraft.exclusiveBundleEnabled)}
-                          onChange={(R) =>
+                          onChange={(e) =>
                             setWeeklyDraft((prev) => ({
                               ...prev,
                               exclusiveBundleEnabled: e.target.checked,
@@ -4272,7 +4260,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             min={1}
                             max={50000}
                             value={weeklyDraft.exclusiveBundlePrice || ''}
-                            onChange={(R) =>
+                            onChange={(e) =>
                               setWeeklyDraft((prev) => ({
                                 ...prev,
                                 exclusiveBundlePrice: Math.max(0, Number(e.target.value || 0)),
@@ -4299,1096 +4287,1018 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </form>
 
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
-                {/* Campaign Banner & Timer Configurator */}
-                <div className="lg:col-span-5 space-y-5 sm:space-y-6">
-                  {/* Live Storefront Hero Preview */}
-                  <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#0A0A0A] text-white p-4 sm:p-6 space-y-4 border border-white/10">
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -top-12 -right-10 w-56 h-56 rounded-full"
-                      style={{
-                        background:
-                          'radial-gradient(circle, rgba(250,204,21,0.18) 0%, rgba(10,10,10,0) 72%)',
-                      }}
-                    />
-                    <div className="relative z-10 flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FACC15]">
-                        Live Hero Card Preview
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-medium text-white/80">
-                        {previewShowingNewArrivals
-                          ? previewMode === 'auto'
-                            ? 'Auto Fallback · New Arrivals'
-                            : 'New Arrivals Mode'
-                          : campaignDraft.enabled
-                          ? 'Specials Live'
-                          : 'Specials Preview'}
-                      </span>
+                  {/* Campaign Banner & Timer Configurator */}
+                  <div className="lg:col-span-5 space-y-5 sm:space-y-6">
+                    {/* Live Storefront Hero Preview */}
+                    <div className="relative overflow-hidden rounded-2xl sm:rounded-3xl bg-[#0A0A0A] text-white p-4 sm:p-6 space-y-4 border border-white/10">
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute -top-12 -right-10 w-56 h-56 rounded-full"
+                        style={{
+                          background:
+                            'radial-gradient(circle, rgba(250,204,21,0.18) 0%, rgba(10,10,10,0) 72%)',
+                        }}
+                      />
+                      <div className="relative z-10 flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#FACC15]">
+                          Live Hero Card Preview
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-[10px] font-medium text-white/80">
+                          {previewShowingNewArrivals
+                            ? previewMode === 'auto'
+                              ? 'Auto Fallback · New Arrivals'
+                              : 'New Arrivals Mode'
+                            : campaignDraft.enabled
+                              ? 'Specials Live'
+                              : 'Specials Preview'}
+                        </span>
+                      </div>
+
+                      <div className="relative z-10 space-y-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FACC15]">
+                          {previewShowingNewArrivals
+                            ? campaignDraft.newArrivalsBadge || 'JUST LANDED'
+                            : campaignDraft.badgeText || 'FEATURED SPECIALS'}
+                        </p>
+                        <h3 className="text-2xl font-bold italic leading-tight tracking-tight">
+                          <span className="text-white block">{previewHeadline[0]}</span>
+                          <span className="text-[#FACC15] block">{previewHeadline[1]}</span>
+                        </h3>
+
+                        {previewShowingNewArrivals ? (
+                          <div className="space-y-2">
+                            <p className="text-xs text-white/75 leading-relaxed line-clamp-2">
+                              {campaignDraft.newArrivalsSubtitle ||
+                                'Freshly landed Arabian extraits & travel decants stocked in Manzini and Mbabane.'}
+                            </p>
+                            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-[#FACC15]/45 text-[10px] font-semibold uppercase tracking-wider text-[#FACC15]">
+                              <Sparkles className="w-3 h-3" />
+                              <span>
+                                {newArrivalPerfumes.length > 0
+                                  ? `${newArrivalPerfumes.length} Marked New Arrivals`
+                                  : 'Auto-showing latest storefront releases'}
+                              </span>
+                            </div>
+                          </div>
+                        ) : (
+                          <AdminCountdownCards endsAt={campaignDraft.endsAt} />
+                        )}
+                      </div>
                     </div>
 
-                    <div className="relative z-10 space-y-3">
-                      <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#FACC15]">
-                        {previewShowingNewArrivals
-                          ? campaignDraft.newArrivalsBadge || 'JUST LANDED'
-                          : campaignDraft.badgeText || 'FEATURED SPECIALS'}
-                      </p>
-                      <h3 className="text-2xl font-bold italic leading-tight tracking-tight">
-                        <span className="text-white block">{previewHeadline[0]}</span>
-                        <span className="text-[#FACC15] block">{previewHeadline[1]}</span>
-                      </h3>
-
-                      {previewShowingNewArrivals ? (
-                        <div className="space-y-2">
-                          <p className="text-xs text-white/75 leading-relaxed line-clamp-2">
-                            {campaignDraft.newArrivalsSubtitle ||
-                              'Freshly landed Arabian extraits & travel decants stocked in Manzini and Mbabane.'}
+                    <form
+                      onSubmit={handleSaveCampaign}
+                      className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 space-y-5"
+                    >
+                      <div className="flex items-start justify-between gap-4 border-b border-[#E5E5E5] pb-4">
+                        <div>
+                          <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
+                            Hero Showcase &amp; Promo Event
                           </p>
-                          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.06] border border-[#FACC15]/45 text-[10px] font-semibold uppercase tracking-wider text-[#FACC15]">
-                            <Sparkles className="w-3 h-3" />
-                            <span>
-                              {newArrivalPerfumes.length > 0
-                                ? `${newArrivalPerfumes.length} Marked New Arrivals`
-                                : 'Auto-showing latest storefront releases'}
-                            </span>
+                          <h2 className="text-2xl font-bold text-[#0A0A0A]">
+                            Specials &amp; Hero Mode
+                          </h2>
+                        </div>
+                        <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={campaignDraft.enabled}
+                            onChange={(e) =>
+                              setCampaignDraft((d) => ({ ...d, enabled: e.target.checked }))
+                            }
+                            className="accent-[#0A0A0A] w-4 h-4"
+                          />
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${campaignDraft.enabled
+                                ? 'bg-[#FACC15] text-[#0A0A0A]'
+                                : 'bg-[#F4F4F5] text-[#525252]'
+                              }`}
+                          >
+                            {campaignDraft.enabled ? 'Live' : 'Off'}
+                          </span>
+                        </label>
+                      </div>
+
+                      {/* Hero Showcase Display Mode */}
+                      <div className="p-3.5 rounded-2xl bg-[#F6F6F7] border border-[#E5E5E5] space-y-2.5">
+                        <span className="block text-[11px] uppercase tracking-wider text-[#0A0A0A] font-bold">
+                          Hero Section Mode
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {(
+                            [
+                              {
+                                id: 'auto' as const,
+                                label: 'Auto (Recommended)',
+                                hint: 'Specials when active, else New Arrivals',
+                              },
+                              {
+                                id: 'new-arrivals' as const,
+                                label: 'New Arrivals',
+                                hint: 'Force New Arrivals on Hero',
+                              },
+                              {
+                                id: 'specials' as const,
+                                label: 'Specials Only',
+                                hint: 'Keep Specials hero only',
+                              },
+                            ] as const
+                          ).map((opt) => {
+                            const selected = (campaignDraft.heroMode ?? 'auto') === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() =>
+                                  setCampaignDraft((d) => ({ ...d, heroMode: opt.id }))
+                                }
+                                className={`p-2.5 rounded-xl border text-left transition-colors ${selected
+                                    ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                                    : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                                  }`}
+                              >
+                                <span
+                                  className={`block text-xs font-bold ${selected ? 'text-[#FACC15]' : 'text-[#0A0A0A]'
+                                    }`}
+                                >
+                                  {opt.label}
+                                </span>
+                                <span
+                                  className={`block text-[10px] mt-0.5 leading-snug ${selected ? 'text-white/75' : 'text-[#666666]'
+                                    }`}
+                                >
+                                  {opt.hint}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* New Arrivals Hero Copy Settings */}
+                      <div className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0A0A0A]">
+                            <Sparkles className="w-3.5 h-3.5 text-[#0A0A0A]" />
+                            <span>New Arrivals Hero Copy</span>
+                          </span>
+                          <span className="text-[10px] font-medium text-[#666666]">
+                            Shown when Hero is in New Arrivals
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
+                              New Arrivals Headline
+                            </label>
+                            <input
+                              type="text"
+                              maxLength={100}
+                              value={campaignDraft.newArrivalsTitle ?? 'New Arrivals'}
+                              onChange={(e) =>
+                                setCampaignDraft((d) => ({
+                                  ...d,
+                                  newArrivalsTitle: e.target.value,
+                                }))
+                              }
+                              placeholder="New Arrivals"
+                              className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
+                              New Arrivals Badge
+                            </label>
+                            <input
+                              type="text"
+                              maxLength={40}
+                              value={campaignDraft.newArrivalsBadge ?? 'JUST LANDED'}
+                              onChange={(e) =>
+                                setCampaignDraft((d) => ({
+                                  ...d,
+                                  newArrivalsBadge: e.target.value,
+                                }))
+                              }
+                              placeholder="JUST LANDED"
+                              className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
+                            />
                           </div>
                         </div>
-                      ) : (
-                        <AdminCountdownCards endsAt={campaignDraft.endsAt} />
-                      )}
-                    </div>
-                  </div>
 
-                  <form
-                    onSubmit={handleSaveCampaign}
-                    className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 space-y-5"
-                  >
-                    <div className="flex items-start justify-between gap-4 border-b border-[#E5E5E5] pb-4">
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
-                          Hero Showcase &amp; Promo Event
-                        </p>
-                        <h2 className="text-2xl font-bold text-[#0A0A0A]">
-                          Specials &amp; Hero Mode
-                        </h2>
+                        <div className="space-y-1">
+                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
+                            New Arrivals Subtitle
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={200}
+                            value={
+                              campaignDraft.newArrivalsSubtitle ??
+                              'Freshly landed Arabian extraits & travel decants stocked in Manzini and Mbabane.'
+                            }
+                            onChange={(e) =>
+                              setCampaignDraft((d) => ({
+                                ...d,
+                                newArrivalsSubtitle: e.target.value,
+                              }))
+                            }
+                            placeholder="Freshly landed Arabian extraits & travel decants..."
+                            className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
+                          />
+                        </div>
                       </div>
-                      <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={campaignDraft.enabled}
-                          onChange={(R) =>
-                            setCampaignDraft((d) => ({ ...d, enabled: e.target.checked }))
-                          }
-                          className="accent-[#0A0A0A] w-4 h-4"
-                        />
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
-                            campaignDraft.enabled
-                              ? 'bg-[#FACC15] text-[#0A0A0A]'
-                              : 'bg-[#F4F4F5] text-[#525252]'
-                          }`}
-                        >
-                          {campaignDraft.enabled ? 'Live' : 'Off'}
-                        </span>
-                      </label>
-                    </div>
 
-                    {/* Hero Showcase Display Mode */}
-                    <div className="p-3.5 rounded-2xl bg-[#F6F6F7] border border-[#E5E5E5] space-y-2.5">
-                      <span className="block text-[11px] uppercase tracking-wider text-[#0A0A0A] font-bold">
-                        Hero Section Mode
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        {(
-                          [
+                      {/* Quick Campaign Presets */}
+                      <div className="space-y-1.5">
+                        <span className="block text-[11px] uppercase tracking-wider text-[#666666] font-medium">
+                          Quick Event Templates
+                        </span>
+                        <div className="flex flex-wrap gap-2">
+                          {[
                             {
-                              id: 'auto' as const,
-                              label: 'Auto (Recommended)',
-                              hint: 'Specials when active, else New Arrivals',
+                              label: 'Black Friday',
+                              title: 'Black Friday Specials',
+                              badgeText: 'BLACK FRIDAY',
+                              announcementText:
+                                'Black Friday Specials Live Now — Limited-time pricing on selected Arabian extraits & decants.',
                             },
                             {
-                              id: 'new-arrivals' as const,
-                              label: 'New Arrivals',
-                              hint: 'Force New Arrivals on Hero',
+                              label: 'Festive Edit',
+                              title: 'Festive Scent Specials',
+                              badgeText: 'FESTIVE OFFER',
+                              announcementText:
+                                'Festive Scent Specials — Curated Arabian fragrance gifts across Manzini & Mbabane.',
                             },
                             {
-                              id: 'specials' as const,
-                              label: 'Specials Only',
-                              hint: 'Keep Specials hero only',
+                              label: 'Weekend Flash',
+                              title: 'Weekend Private Special',
+                              badgeText: 'LIMITED OFFER',
+                              announcementText:
+                                'Weekend Private Special — Selected Arabian houses reduced until Sunday.',
                             },
-                          ] as const
-                        ).map((opt) => {
-                          const selected = (campaignDraft.heroMode ?? 'auto') === opt.id;
-                          return (
+                          ].map((preset) => (
                             <button
-                              key={opt.id}
+                              key={preset.label}
                               type="button"
                               onClick={() =>
-                                setCampaignDraft((d) => ({ ...d, heroMode: opt.id }))
+                                setCampaignDraft((d) => ({
+                                  ...d,
+                                  title: preset.title,
+                                  badgeText: preset.badgeText,
+                                  announcementText: preset.announcementText,
+                                  enabled: true,
+                                }))
                               }
-                              className={`p-2.5 rounded-xl border text-left transition-colors ${
-                                selected
-                                  ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
-                                  : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
-                              }`}
+                              className="px-3.5 py-1.5 border border-[#D4D4D4] hover:border-[#0A0A0A] rounded-full text-xs font-medium"
                             >
-                              <span
-                                className={`block text-xs font-bold ${
-                                  selected ? 'text-[#FACC15]' : 'text-[#0A0A0A]'
-                                }`}
-                              >
-                                {opt.label}
-                              </span>
-                              <span
-                                className={`block text-[10px] mt-0.5 leading-snug ${
-                                  selected ? 'text-white/75' : 'text-[#666666]'
-                                }`}
-                              >
-                                {opt.hint}
-                              </span>
+                              {preset.label}
                             </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* New Arrivals Hero Copy Settings */}
-                    <div className="p-4 rounded-2xl bg-[#FAFAFA] border border-[#E5E5E5] space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#0A0A0A]">
-                          <Sparkles className="w-3.5 h-3.5 text-[#0A0A0A]" />
-                          <span>New Arrivals Hero Copy</span>
-                        </span>
-                        <span className="text-[10px] font-medium text-[#666666]">
-                          Shown when Hero is in New Arrivals
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-                            New Arrivals Headline
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={100}
-                            value={campaignDraft.newArrivalsTitle ?? 'New Arrivals'}
-                            onChange={(R) =>
-                              setCampaignDraft((d) => ({
-                                ...d,
-                                newArrivalsTitle: e.target.value,
-                              }))
-                            }
-                            placeholder="New Arrivals"
-                            className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
-                          />
-                        </div>
-                        <div className="space-y-1">
-                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-                            New Arrivals Badge
-                          </label>
-                          <input
-                            type="text"
-                            maxLength={40}
-                            value={campaignDraft.newArrivalsBadge ?? 'JUST LANDED'}
-                            onChange={(R) =>
-                              setCampaignDraft((d) => ({
-                                ...d,
-                                newArrivalsBadge: e.target.value,
-                              }))
-                            }
-                            placeholder="JUST LANDED"
-                            className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
-                          />
+                          ))}
                         </div>
                       </div>
 
-                      <div className="space-y-1">
-                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-                          New Arrivals Subtitle
-                        </label>
-                        <input
-                          type="text"
-                          maxLength={200}
-                          value={
-                            campaignDraft.newArrivalsSubtitle ??
-                            'Freshly landed Arabian extraits & travel decants stocked in Manzini and Mbabane.'
-                          }
-                          onChange={(R) =>
-                            setCampaignDraft((d) => ({
-                              ...d,
-                              newArrivalsSubtitle: e.target.value,
-                            }))
-                          }
-                          placeholder="Freshly landed Arabian extraits & travel decants..."
-                          className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Quick Campaign Presets */}
-                    <div className="space-y-1.5">
-                      <span className="block text-[11px] uppercase tracking-wider text-[#666666] font-medium">
-                        Quick Event Templates
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        {[
-                          {
-                            label: 'Black Friday',
-                            title: 'Black Friday Specials',
-                            badgeText: 'BLACK FRIDAY',
-                            announcementText:
-                              'Black Friday Specials Live Now — Limited-time pricing on selected Arabian extraits & decants.',
-                          },
-                          {
-                            label: 'Festive Edit',
-                            title: 'Festive Scent Specials',
-                            badgeText: 'FESTIVE OFFER',
-                            announcementText:
-                              'Festive Scent Specials — Curated Arabian fragrance gifts across Manzini & Mbabane.',
-                          },
-                          {
-                            label: 'Weekend Flash',
-                            title: 'Weekend Private Special',
-                            badgeText: 'LIMITED OFFER',
-                            announcementText:
-                              'Weekend Private Special — Selected Arabian houses reduced until Sunday.',
-                          },
-                        ].map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() =>
-                              setCampaignDraft((d) => ({
-                                ...d,
-                                title: preset.title,
-                                badgeText: preset.badgeText,
-                                announcementText: preset.announcementText,
-                                enabled: true,
-                              }))
-                            }
-                            className="px-3.5 py-1.5 border border-[#D4D4D4] hover:border-[#0A0A0A] rounded-full text-xs font-medium"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold uppercase tracking-wider">
-                        Hero Headline (Splits Across 2 Lines)
-                      </label>
-                      <input
-                        type="text"
-                        value={campaignDraft.title}
-                        onChange={(R) =>
-                          setCampaignDraft((d) => ({ ...d, title: e.target.value }))
-                        }
-                        required
-                        maxLength={100}
-                        className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
                         <label className="block text-xs font-semibold uppercase tracking-wider">
-                          Badge Label
+                          Hero Headline (Splits Across 2 Lines)
                         </label>
                         <input
                           type="text"
-                          value={campaignDraft.badgeText}
-                          onChange={(R) =>
-                            setCampaignDraft((d) => ({ ...d, badgeText: e.target.value }))
+                          value={campaignDraft.title}
+                          onChange={(e) =>
+                            setCampaignDraft((d) => ({ ...d, title: e.target.value }))
                           }
                           required
-                          maxLength={40}
-                          placeholder="BLACK FRIDAY"
+                          maxLength={100}
                           className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                         />
                       </div>
-                      <div className="space-y-1.5">
-                        <label className="block text-xs font-semibold uppercase tracking-wider">
-                          Internal Social Code Note
-                        </label>
-                        <input
-                          type="text"
-                          value={campaignDraft.promoCodeHint}
-                          onChange={(R) =>
-                            setCampaignDraft((d) => ({
-                              ...d,
-                              promoCodeHint: e.target.value.toUpperCase(),
-                            }))
-                          }
-                          maxLength={32}
-                          placeholder="Not shown on site"
-                          className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm font-mono uppercase focus:outline-none focus:border-[#0A0A0A]"
-                        />
-                      </div>
-                    </div>
 
-                    {/* How Long Specials Run */}
-                    <div className="p-4 rounded-2xl bg-[#F6F6F7] border border-[#E5E5E5] space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]">
-                          How Long Specials Run
-                        </label>
-                        {campaignDraft.endsAt && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCampaignDraft((d) => ({ ...d, endsAt: '' }))
-                            }
-                            className="text-[11px] font-medium underline text-[#525252] hover:text-[#0A0A0A]"
-                          >
-                            Clear Timer
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex flex-wrap gap-1.5">
-                        {[
-                          { label: '24 Hours', hours: 24 },
-                          { label: '3 Days', hours: 72 },
-                          { label: '7 Days', hours: 168 },
-                          { label: '14 Days', hours: 336 },
-                          { label: '30 Days', hours: 720 },
-                        ].map((preset) => (
-                          <button
-                            key={preset.label}
-                            type="button"
-                            onClick={() =>
-                              setCampaignDraft((d) => ({
-                                ...d,
-                                endsAt: new Date(
-                                  Date.now() + preset.hours * 3600000
-                                ).toISOString(),
-                              }))
-                            }
-                            className="px-3 py-1.5 bg-white border border-[#D4D4D4] hover:border-[#0A0A0A] rounded-full text-[11px] font-semibold text-[#0A0A0A]"
-                          >
-                            {preset.label}
-                          </button>
-                        ))}
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                        <div className="space-y-1">
-                          <span className="block text-[10px] uppercase tracking-wider text-[#666666]">
-                            Set Custom Days
-                          </span>
-                          <div className="flex gap-1.5">
-                            <input
-                              type="number"
-                              min={1}
-                              max={365}
-                              value={customDurationDays}
-                              onChange={(R) => setCustomDurationDays(e.target.value)}
-                              className="w-20 px-2.5 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs tabular-nums focus:outline-none focus:border-[#0A0A0A]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const days = Math.min(
-                                  365,
-                                  Math.max(1, Number.parseInt(customDurationDays || '7', 10) || 7)
-                                );
-                                setCampaignDraft((d) => ({
-                                  ...d,
-                                  endsAt: new Date(Date.now() + days * 86400000).toISOString(),
-                                }));
-                              }}
-                              className="px-3 py-2 rounded-xl border border-[#0A0A0A] bg-white hover:bg-[#0A0A0A] hover:text-white text-[11px] font-semibold uppercase tracking-wider transition-colors"
-                            >
-                              Apply Days
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="space-y-1">
-                          <label
-                            htmlFor="campaign-ends-at"
-                            className="block text-[10px] uppercase tracking-wider text-[#666666]"
-                          >
-                            Exact End Date &amp; Time
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold uppercase tracking-wider">
+                            Badge Label
                           </label>
                           <input
-                            id="campaign-ends-at"
-                            type="datetime-local"
-                            value={toLocalDateTimeInput(campaignDraft.endsAt)}
-                            onChange={(R) => {
-                              const val = e.target.value;
-                              if (!val) {
-                                setCampaignDraft((d) => ({ ...d, endsAt: '' }));
-                                return;
-                              }
-                              const parsed = new Date(val);
-                              if (!Number.isNaN(parsed.getTime())) {
-                                setCampaignDraft((d) => ({
-                                  ...d,
-                                  endsAt: parsed.toISOString(),
-                                }));
-                              }
-                            }}
-                            className="w-full px-2.5 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
+                            type="text"
+                            value={campaignDraft.badgeText}
+                            onChange={(e) =>
+                              setCampaignDraft((d) => ({ ...d, badgeText: e.target.value }))
+                            }
+                            required
+                            maxLength={40}
+                            placeholder="BLACK FRIDAY"
+                            className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="block text-xs font-semibold uppercase tracking-wider">
+                            Internal Social Code Note
+                          </label>
+                          <input
+                            type="text"
+                            value={campaignDraft.promoCodeHint}
+                            onChange={(e) =>
+                              setCampaignDraft((d) => ({
+                                ...d,
+                                promoCodeHint: e.target.value.toUpperCase(),
+                              }))
+                            }
+                            maxLength={32}
+                            placeholder="Not shown on site"
+                            className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm font-mono uppercase focus:outline-none focus:border-[#0A0A0A]"
                           />
                         </div>
                       </div>
 
-                      <AdminCountdownHint endsAt={campaignDraft.endsAt} />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-semibold uppercase tracking-wider">
-                        Top Announcement Bar Text (When Live)
-                      </label>
-                      <input
-                        type="text"
-                        value={campaignDraft.announcementText}
-                        onChange={(R) =>
-                          setCampaignDraft((d) => ({
-                            ...d,
-                            announcementText: e.target.value,
-                          }))
-                        }
-                        maxLength={240}
-                        className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
-                      />
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={savingCampaign}
-                      className="w-full py-3.5 px-5 bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-50 rounded-full text-xs font-semibold uppercase tracking-[0.14em]"
-                    >
-                      {savingCampaign ? 'Saving Campaign...' : 'Save Campaign & Timer'}
-                    </button>
-                  </form>
-                </div>
-
-                {/* Specials Curated Perfume List */}
-                <div className="lg:col-span-7 space-y-6">
-                  {livePerfumes.length === 0 ? (
-                    <div className="bg-white border border-[#E5E5E5] rounded-3xl p-8 text-center space-y-4">
-                      <p className="text-2xl font-bold text-[#0A0A0A]">
-                        Import or Add Perfumes First
-                      </p>
-                      <p className="text-sm text-[#525252]">
-                        Once your perfumes are saved in the database, you can select which fragrances appear on your Specials list.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleImportStarter}
-                        disabled={importingStarter}
-                        className="px-6 py-3 bg-[#0A0A0A] text-white rounded-full text-xs font-semibold uppercase tracking-wider"
-                      >
-                        {importingStarter ? 'Importing...' : 'Import 8 Starter Perfumes'}
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      {/* Active Specials List */}
-                      <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
-                          <div>
-                            <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
-                              Perfumes on Special ({specialPerfumes.length})
-                            </h3>
-                            <p className="text-xs text-[#666666]">
-                              Discounts apply automatically to each perfume&apos;s highest full-bottle size. Decant sizes remain at regular price.
-                            </p>
-                          </div>
-                          {specialPerfumes.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2">
-                              <div
-                                className="inline-flex rounded-full border border-[#D4D4D4] bg-[#F6F6F7] p-0.5 text-[11px] font-bold"
-                                role="group"
-                                aria-label="Bulk special reduction mode"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setBulkSpecialType('percentage');
-                                    if (bulkSpecialDiscount === '100') {
-                                      setBulkSpecialDiscount('20');
-                                    }
-                                  }}
-                                  className={`px-2.5 py-1 rounded-full transition-colors ${
-                                    bulkSpecialType === 'percentage'
-                                      ? 'bg-[#0A0A0A] text-white'
-                                      : 'text-[#525252] hover:text-[#0A0A0A]'
-                                  }`}
-                                >
-                                  % Off
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setBulkSpecialType('fixed');
-                                    if (bulkSpecialDiscount === '20') {
-                                      setBulkSpecialDiscount('100');
-                                    }
-                                  }}
-                                  className={`px-2.5 py-1 rounded-full transition-colors ${
-                                    bulkSpecialType === 'fixed'
-                                      ? 'bg-[#0A0A0A] text-white'
-                                      : 'text-[#525252] hover:text-[#0A0A0A]'
-                                  }`}
-                                >
-                                  -E Off
-                                </button>
-                              </div>
-
-                              <div className="relative flex items-center">
-                                {bulkSpecialType === 'fixed' && (
-                                  <span className="text-xs font-bold text-[#525252] mr-1">
-                                    -E
-                                  </span>
-                                )}
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={bulkSpecialType === 'percentage' ? 90 : 50000}
-                                  step={bulkSpecialType === 'fixed' ? '1' : '1'}
-                                  value={bulkSpecialDiscount}
-                                  onChange={(R) => setBulkSpecialDiscount(e.target.value)}
-                                  className="w-20 px-2 py-1.5 border border-[#D4D4D4] rounded-xl text-xs text-center tabular-nums"
-                                  aria-label={
-                                    bulkSpecialType === 'fixed'
-                                      ? 'Bulk special price reduction in Rands'
-                                      : 'Bulk special discount percentage'
-                                  }
-                                />
-                                {bulkSpecialType === 'percentage' && (
-                                  <span className="text-xs font-bold text-[#525252] ml-1">
-                                    %
-                                  </span>
-                                )}
-                              </div>
-                              <button
-                                type="button"
-                                disabled={applyingBulkSpecial}
-                                onClick={handleApplyBulkSpecialDiscount}
-                                className="px-3.5 py-1.5 bg-[#0A0A0A] text-white disabled:opacity-50 rounded-full text-xs font-semibold whitespace-nowrap"
-                              >
-                                {applyingBulkSpecial
-                                  ? 'Applying...'
-                                  : bulkSpecialType === 'fixed'
-                                  ? 'Apply -E to All'
-                                  : 'Apply % to All'}
-                              </button>
-                            </div>
+                      {/* How Long Specials Run */}
+                      <div className="p-4 rounded-2xl bg-[#F6F6F7] border border-[#E5E5E5] space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]">
+                            How Long Specials Run
+                          </label>
+                          {campaignDraft.endsAt && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setCampaignDraft((d) => ({ ...d, endsAt: '' }))
+                              }
+                              className="text-[11px] font-medium underline text-[#525252] hover:text-[#0A0A0A]"
+                            >
+                              Clear Timer
+                            </button>
                           )}
                         </div>
 
-                        {specialPerfumes.some((s) => s.availability === 'Out of Stock') && (
-                          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                            <strong>Heads up:</strong>{' '}
-                            {specialPerfumes.filter((s) => s.availability === 'Out of Stock').length}{' '}
-                            special perfume(s) marked <strong>Out of Stock</strong> will stay hidden from the front page until availability is changed back to In Stock or Low Stock.
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { label: '24 Hours', hours: 24 },
+                            { label: '3 Days', hours: 72 },
+                            { label: '7 Days', hours: 168 },
+                            { label: '14 Days', hours: 336 },
+                            { label: '30 Days', hours: 720 },
+                          ].map((preset) => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() =>
+                                setCampaignDraft((d) => ({
+                                  ...d,
+                                  endsAt: new Date(
+                                    Date.now() + preset.hours * 3600000
+                                  ).toISOString(),
+                                }))
+                              }
+                              className="px-3 py-1.5 bg-white border border-[#D4D4D4] hover:border-[#0A0A0A] rounded-full text-[11px] font-semibold text-[#0A0A0A]"
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                          <div className="space-y-1">
+                            <span className="block text-[10px] uppercase tracking-wider text-[#666666]">
+                              Set Custom Days
+                            </span>
+                            <div className="flex gap-1.5">
+                              <input
+                                type="number"
+                                min={1}
+                                max={365}
+                                value={customDurationDays}
+                                onChange={(e) => setCustomDurationDays(e.target.value)}
+                                className="w-20 px-2.5 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs tabular-nums focus:outline-none focus:border-[#0A0A0A]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const days = Math.min(
+                                    365,
+                                    Math.max(1, Number.parseInt(customDurationDays || '7', 10) || 7)
+                                  );
+                                  setCampaignDraft((d) => ({
+                                    ...d,
+                                    endsAt: new Date(Date.now() + days * 86400000).toISOString(),
+                                  }));
+                                }}
+                                className="px-3 py-2 rounded-xl border border-[#0A0A0A] bg-white hover:bg-[#0A0A0A] hover:text-white text-[11px] font-semibold uppercase tracking-wider transition-colors"
+                              >
+                                Apply Days
+                              </button>
+                            </div>
                           </div>
-                        )}
 
-                        {specialPerfumes.length === 0 ? (
-                          <p className="text-sm text-[#525252] py-4">
-                            No perfumes are marked on special yet. Select perfumes below to add them to your Specials list.
-                          </p>
-                        ) : (
-                          <div className="space-y-3">
-                            {specialPerfumes.map((p) => {
-                              const savedType: SpecialDiscountType =
-                                p.specialDiscountType === 'fixed' ? 'fixed' : 'percentage';
-                              const savedValue =
-                                savedType === 'fixed'
-                                  ? p.specialDiscountAmount ?? 0
-                                  : p.specialDiscountPercent ?? 0;
-                              const editEntry = discountEdits[p.id];
-                              const draftType: SpecialDiscountType =
-                                editEntry?.type ?? savedType;
-                              const draftValue =
-                                editEntry?.value ?? String(savedValue);
-                              const numDraft = Number(draftValue || 0);
-                              const previewSummary = getProductPriceSummary({
-                                ...p,
-                                onSpecial: true,
-                                specialDiscountType: draftType,
-                                specialDiscountPercent:
-                                  draftType === 'percentage'
-                                    ? Math.min(90, Math.max(0, numDraft))
-                                    : 0,
-                                specialDiscountAmount:
-                                  draftType === 'fixed'
-                                    ? Math.min(50000, Math.max(0, numDraft))
-                                    : 0,
-                              });
-                              const previewTarget =
-                                !previewSummary.hasDiscount &&
-                                previewSummary.specialTargetOption
-                                  ? previewSummary.specialTargetOption
-                                  : previewSummary.highestEffective !== null
-                                  ? {
-                                      size: previewSummary.highestSize ?? '',
-                                      effectivePrice: previewSummary.highestEffective,
-                                      originalPrice:
-                                        previewSummary.highestOriginal ??
-                                        previewSummary.highestEffective,
-                                    }
-                                  : null;
-                              const isDirty =
-                                editEntry !== undefined &&
-                                (editEntry.type !== savedType ||
-                                  Number(editEntry.value || 0) !== savedValue);
-
-                              return (
-                                <div
-                                  key={p.id}
-                                  data-special-row={p.id}
-                                  className="p-3.5 bg-[#F7F7F8] border border-[#E5E5E5] rounded-2xl flex flex-col gap-3"
-                                >
-                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                      <div className="w-14 h-14 bg-white border border-[#F0F0F0] rounded-xl shrink-0 overflow-hidden">
-                                        <ResilientImage
-                                          src={p.image}
-                                          alt={p.name}
-                                          loading="lazy"
-                                          variant="thumb"
-                                          className="w-full h-full object-cover saturate-[1.12] contrast-[1.03]"
-                                        />
-                                      </div>
-                                      <div className="min-w-0 space-y-0.5">
-                                        <p className="text-[11px] uppercase tracking-wider text-[#525252] font-semibold">
-                                          {p.brand}
-                                        </p>
-                                        <p className="text-base font-bold text-[#0A0A0A] truncate">
-                                          {p.name}
-                                        </p>
-                                        {p.availability === 'Out of Stock' && (
-                                          <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
-                                            Out of Stock · Hidden on Front Page
-                                          </span>
-                                        )}
-                                        {previewTarget && (
-                                          <p className="text-xs tabular-nums flex flex-wrap items-center gap-1.5">
-                                            {previewTarget.size && (
-                                              <span className="text-[10px] font-semibold uppercase tracking-wider text-[#525252]">
-                                                {previewTarget.size}:
-                                              </span>
-                                            )}
-                                            <span className="text-[#DC2626] font-bold">
-                                              {formatPrice(previewTarget.effectivePrice)}
-                                            </span>
-                                            {previewTarget.originalPrice >
-                                              previewTarget.effectivePrice && (
-                                              <>
-                                                <span className="text-[#737373] line-through">
-                                                  {formatPrice(previewTarget.originalPrice)}
-                                                </span>
-                                                <span className="text-[10px] font-semibold text-[#92400E] bg-[#FEF3C7] px-1.5 py-0.5 rounded-full">
-                                                  Save{' '}
-                                                  {formatPrice(
-                                                    previewTarget.originalPrice -
-                                                      previewTarget.effectivePrice
-                                                  )}
-                                                </span>
-                                              </>
-                                            )}
-                                          </p>
-                                        )}
-                                      </div>
-                                    </div>
-
-                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                    <div
-                                      className="inline-flex rounded-full border border-[#D4D4D4] bg-white p-0.5 text-[11px] font-bold"
-                                      role="group"
-                                      aria-label={`Discount mode for ${p.name}`}
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setDiscountEdits((prev) => ({
-                                            ...prev,
-                                            [p.id]: {
-                                              type: 'percentage',
-                                              value:
-                                                savedType === 'percentage'
-                                                  ? String(savedValue)
-                                                  : editEntry?.type === 'percentage'
-                                                  ? editEntry.value
-                                                  : '20',
-                                            },
-                                          }))
-                                        }
-                                        className={`px-2 py-1 rounded-full transition-colors ${
-                                          draftType === 'percentage'
-                                            ? 'bg-[#0A0A0A] text-white'
-                                            : 'text-[#525252] hover:text-[#0A0A0A]'
-                                        }`}
-                                      >
-                                        %
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setDiscountEdits((prev) => ({
-                                            ...prev,
-                                            [p.id]: {
-                                              type: 'fixed',
-                                              value:
-                                                savedType === 'fixed'
-                                                  ? String(savedValue)
-                                                  : editEntry?.type === 'fixed'
-                                                  ? editEntry.value
-                                                  : '100',
-                                            },
-                                          }))
-                                        }
-                                        className={`px-2 py-1 rounded-full transition-colors ${
-                                          draftType === 'fixed'
-                                            ? 'bg-[#0A0A0A] text-white'
-                                            : 'text-[#525252] hover:text-[#0A0A0A]'
-                                        }`}
-                                      >
-                                        E
-                                      </button>
-                                    </div>
-
-                                    <div className="flex items-center gap-1">
-                                      {draftType === 'fixed' && (
-                                        <span className="text-xs text-[#525252] font-bold">
-                                          -E
-                                        </span>
-                                      )}
-                                      <input
-                                        type="number"
-                                        min={0}
-                                        max={draftType === 'percentage' ? 90 : 50000}
-                                        step="1"
-                                        value={draftValue}
-                                        onChange={(R) =>
-                                          setDiscountEdits((prev) => ({
-                                            ...prev,
-                                            [p.id]: {
-                                              type: draftType,
-                                              value: e.target.value,
-                                            },
-                                          }))
-                                        }
-                                        onBlur={(R) => {
-                                          const nextTarget =
-                                            e.relatedTarget as HTMLElement | null;
-                                          if (
-                                            nextTarget?.closest(
-                                              `[data-special-row="${p.id}"]`
-                                            )
-                                          ) {
-                                            return;
-                                          }
-                                          void handleCommitSingleSpecialDiscount(
-                                            p,
-                                            draftType,
-                                            draftValue
-                                          );
-                                        }}
-                                        onKeyDown={(R) => {
-                                          if (e.key === 'Enter') {
-                                            e.preventDefault();
-                                            void handleCommitSingleSpecialDiscount(
-                                              p,
-                                              draftType,
-                                              draftValue
-                                            );
-                                          }
-                                        }}
-                                        aria-label={
-                                          draftType === 'fixed'
-                                            ? `Price reduction amount in Rands for ${p.name}`
-                                            : `Discount percent for ${p.name}`
-                                        }
-                                        className="w-20 px-2 py-1.5 bg-white border border-[#D4D4D4] rounded-lg text-xs font-bold text-center tabular-nums focus:outline-none focus:border-[#0A0A0A]"
-                                      />
-                                      <span className="text-xs text-[#525252] font-medium">
-                                        {draftType === 'fixed' ? 'off' : '%'}
-                                      </span>
-                                      {isDirty && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            handleCommitSingleSpecialDiscount(
-                                              p,
-                                              draftType,
-                                              draftValue
-                                            )
-                                          }
-                                          className="px-2.5 py-1.5 bg-[#FACC15] text-[#0A0A0A] rounded-full text-[11px] font-bold"
-                                        >
-                                          Save
-                                        </button>
-                                      )}
-                                    </div>
-
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setDiscountEdits((prev) => {
-                                            if (!(p.id in prev)) return prev;
-                                            const next = { ...prev };
-                                            delete next[p.id];
-                                            return next;
-                                          });
-                                          const persistPromise = togglePerfumeSpecial(
-                                            p,
-                                            false,
-                                            0,
-                                            '',
-                                            'percentage',
-                                            0,
-                                            false
-                                          );
-                                          onNotify('Removed', `${p.name} removed from specials.`);
-                                          void persistPromise.catch((err) => {
-                                            onNotify(
-                                              'Update Failed',
-                                              extractReadableError(err, 'Could not remove from specials.')
-                                            );
-                                          });
-                                        }}
-                                        className="px-3.5 py-1.5 border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] rounded-full text-xs font-medium"
-                                      >
-                                        Remove
-                                      </button>
-                                    </div>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Add More to Specials */}
-                      <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <h3 className="text-xl font-bold text-[#0A0A0A]">
-                            Add Perfumes to Specials ({nonSpecialPerfumes.length})
-                          </h3>
-                          <div className="relative w-full sm:w-56">
-                            <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <div className="space-y-1">
+                            <label
+                              htmlFor="campaign-ends-at"
+                              className="block text-[10px] uppercase tracking-wider text-[#666666]"
+                            >
+                              Exact End Date &amp; Time
+                            </label>
                             <input
-                              type="text"
-                              value={specialPickerSearch}
-                              onChange={(R) => setSpecialPickerSearch(e.target.value)}
-                              placeholder="Search fragrances..."
-                              className="w-full pl-8 pr-3 py-1.5 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
+                              id="campaign-ends-at"
+                              type="datetime-local"
+                              value={toLocalDateTimeInput(campaignDraft.endsAt)}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                if (!val) {
+                                  setCampaignDraft((d) => ({ ...d, endsAt: '' }));
+                                  return;
+                                }
+                                const parsed = new Date(val);
+                                if (!Number.isNaN(parsed.getTime())) {
+                                  setCampaignDraft((d) => ({
+                                    ...d,
+                                    endsAt: parsed.toISOString(),
+                                  }));
+                                }
+                              }}
+                              className="w-full px-2.5 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                             />
                           </div>
                         </div>
 
-                        {nonSpecialPerfumes.length === 0 ? (
-                          <p className="text-xs text-[#666666]">
-                            {specialPickerSearch
-                              ? 'No matching fragrances found outside Specials.'
-                              : 'Every perfume in your catalogue is currently in the Specials list.'}
-                          </p>
-                        ) : (
-                          <div className="space-y-3">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[460px] overflow-y-auto pr-1">
-                              {visibleNonSpecialPerfumes.map((p) => {
-                                const highestBottle = getSpecialTargetSizeOption(p.sizes);
-                                return (
-                                  <div
-                                    key={p.id}
-                                    className="p-3.5 border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3 bg-white hover:border-[#0A0A0A]/40 transition-colors"
-                                  >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                      <div className="w-10 h-10 bg-white border border-[#F0F0F0] rounded-lg shrink-0 overflow-hidden">
-                                        <ResilientImage
-                                          src={p.image}
-                                          alt={p.name}
-                                          loading="lazy"
-                                          variant="thumb"
-                                          className="w-full h-full object-cover saturate-[1.12]"
-                                        />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <p className="text-[10px] uppercase tracking-wider text-[#666666]">
-                                          {p.brand}
-                                        </p>
-                                        <p className="text-sm font-bold text-[#0A0A0A] truncate">
-                                          {p.name}
-                                        </p>
-                                        {highestBottle ? (
-                                          <p className="text-[11px] text-[#525252] tabular-nums">
-                                            {highestBottle.size}
-                                            {highestBottle.price !== null
-                                              ? ` · ${formatPrice(highestBottle.price)}`
-                                              : ''}
-                                          </p>
-                                        ) : (
-                                          <p className="text-[10px] text-[#737373]">
-                                            No full bottle size
-                                          </p>
-                                        )}
-                                        {p.availability === 'Out of Stock' && (
-                                          <p className="text-[10px] font-semibold text-amber-700">
-                                            Out of Stock (hidden on front page)
-                                          </p>
-                                        )}
-                                      </div>
-                                    </div>
+                        <AdminCountdownHint endsAt={campaignDraft.endsAt} />
+                      </div>
 
-                                    <button
-                                      type="button"
-                                      disabled={!highestBottle}
-                                      onClick={() => {
-                                        if (!highestBottle) return;
-                                        const rawNum = Number(bulkSpecialDiscount || 0);
-                                        const addPct =
-                                          bulkSpecialType === 'percentage'
-                                            ? Math.min(90, Math.max(0, rawNum || 20))
-                                            : 0;
-                                        const addAmt =
-                                          bulkSpecialType === 'fixed'
-                                            ? Math.min(50000, Math.max(0, rawNum || 100))
-                                            : 0;
-                                        const persistPromise = togglePerfumeSpecial(
-                                          p,
-                                          true,
-                                          addPct,
-                                          campaignDraft.badgeText || 'Special Offer',
-                                          bulkSpecialType,
-                                          addAmt,
-                                          false
-                                        );
-                                        onNotify(
-                                          'Added to Specials',
-                                          `${p.name} (${highestBottle.size}) added to Specials.`
-                                        );
-                                        void persistPromise.catch((err) => {
-                                          onNotify(
-                                            'Special Failed',
-                                            extractReadableError(err, 'Could not add special.')
-                                          );
-                                        });
-                                      }}
-                                      className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
-                                    >
-                                      {highestBottle ? '+ Add' : 'Decants Only'}
-                                    </button>
-                                  </div>
-                                );
-                              })}
+                      <div className="space-y-1.5">
+                        <label className="block text-xs font-semibold uppercase tracking-wider">
+                          Top Announcement Bar Text (When Live)
+                        </label>
+                        <input
+                          type="text"
+                          value={campaignDraft.announcementText}
+                          onChange={(e) =>
+                            setCampaignDraft((d) => ({
+                              ...d,
+                              announcementText: e.target.value,
+                            }))
+                          }
+                          maxLength={240}
+                          className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
+                        />
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={savingCampaign}
+                        className="w-full py-3.5 px-5 bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-50 rounded-full text-xs font-semibold uppercase tracking-[0.14em]"
+                      >
+                        {savingCampaign ? 'Saving Campaign...' : 'Save Campaign & Timer'}
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Specials Curated Perfume List */}
+                  <div className="lg:col-span-7 space-y-6">
+                    {livePerfumes.length === 0 ? (
+                      <div className="bg-white border border-[#E5E5E5] rounded-3xl p-8 text-center space-y-4">
+                        <p className="text-2xl font-bold text-[#0A0A0A]">
+                          Import or Add Perfumes First
+                        </p>
+                        <p className="text-sm text-[#525252]">
+                          Once your perfumes are saved in the database, you can select which fragrances appear on your Specials list.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleImportStarter}
+                          disabled={importingStarter}
+                          className="px-6 py-3 bg-[#0A0A0A] text-white rounded-full text-xs font-semibold uppercase tracking-wider"
+                        >
+                          {importingStarter ? 'Importing...' : 'Import 8 Starter Perfumes'}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        {/* Active Specials List */}
+                        <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
+                            <div>
+                              <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
+                                Perfumes on Special ({specialPerfumes.length})
+                              </h3>
+                              <p className="text-xs text-[#666666]">
+                                Discounts apply automatically to each perfume&apos;s highest full-bottle size. Decant sizes remain at regular price.
+                              </p>
                             </div>
-                            {nonSpecialPerfumes.length > specialPickerVisibleCount && (
-                              <div className="flex items-center justify-between pt-1">
-                                <span className="text-[11px] text-[#666666] tabular-nums">
-                                  Showing {visibleNonSpecialPerfumes.length} of {nonSpecialPerfumes.length} perfumes
-                                </span>
+                            {specialPerfumes.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <div
+                                  className="inline-flex rounded-full border border-[#D4D4D4] bg-[#F6F6F7] p-0.5 text-[11px] font-bold"
+                                  role="group"
+                                  aria-label="Bulk special reduction mode"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setBulkSpecialType('percentage');
+                                      if (bulkSpecialDiscount === '100') {
+                                        setBulkSpecialDiscount('20');
+                                      }
+                                    }}
+                                    className={`px-2.5 py-1 rounded-full transition-colors ${bulkSpecialType === 'percentage'
+                                        ? 'bg-[#0A0A0A] text-white'
+                                        : 'text-[#525252] hover:text-[#0A0A0A]'
+                                      }`}
+                                  >
+                                    % Off
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setBulkSpecialType('fixed');
+                                      if (bulkSpecialDiscount === '20') {
+                                        setBulkSpecialDiscount('100');
+                                      }
+                                    }}
+                                    className={`px-2.5 py-1 rounded-full transition-colors ${bulkSpecialType === 'fixed'
+                                        ? 'bg-[#0A0A0A] text-white'
+                                        : 'text-[#525252] hover:text-[#0A0A0A]'
+                                      }`}
+                                  >
+                                    -E Off
+                                  </button>
+                                </div>
+
+                                <div className="relative flex items-center">
+                                  {bulkSpecialType === 'fixed' && (
+                                    <span className="text-xs font-bold text-[#525252] mr-1">
+                                      -E
+                                    </span>
+                                  )}
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={bulkSpecialType === 'percentage' ? 90 : 50000}
+                                    step={bulkSpecialType === 'fixed' ? '1' : '1'}
+                                    value={bulkSpecialDiscount}
+                                    onChange={(e) => setBulkSpecialDiscount(e.target.value)}
+                                    className="w-20 px-2 py-1.5 border border-[#D4D4D4] rounded-xl text-xs text-center tabular-nums"
+                                    aria-label={
+                                      bulkSpecialType === 'fixed'
+                                        ? 'Bulk special price reduction in Rands'
+                                        : 'Bulk special discount percentage'
+                                    }
+                                  />
+                                  {bulkSpecialType === 'percentage' && (
+                                    <span className="text-xs font-bold text-[#525252] ml-1">
+                                      %
+                                    </span>
+                                  )}
+                                </div>
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setSpecialPickerVisibleCount((prev) => prev + 24)
-                                  }
-                                  className="px-4 py-1.5 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] transition-colors"
+                                  disabled={applyingBulkSpecial}
+                                  onClick={handleApplyBulkSpecialDiscount}
+                                  className="px-3.5 py-1.5 bg-[#0A0A0A] text-white disabled:opacity-50 rounded-full text-xs font-semibold whitespace-nowrap"
                                 >
-                                  Show More (+24)
+                                  {applyingBulkSpecial
+                                    ? 'Applying...'
+                                    : bulkSpecialType === 'fixed'
+                                      ? 'Apply -E to All'
+                                      : 'Apply % to All'}
                                 </button>
                               </div>
                             )}
                           </div>
-                        )}
-                      </div>
 
-                      {/* Hero New Arrivals Showcase Lineup */}
-                      <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
-                          <div>
-                            <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
-                              New Arrivals Hero Lineup ({newArrivalPerfumes.length})
-                            </h3>
-                            <p className="text-xs text-[#666666]">
-                              Shown automatically when no specials are active (or when New Arrivals Hero is selected). If none are picked, the newest bottles appear automatically.
+                          {specialPerfumes.some((s) => s.availability === 'Out of Stock') && (
+                            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+                              <strong>Heads up:</strong>{' '}
+                              {specialPerfumes.filter((s) => s.availability === 'Out of Stock').length}{' '}
+                              special perfume(s) marked <strong>Out of Stock</strong> will stay hidden from the front page until availability is changed back to In Stock or Low Stock.
+                            </div>
+                          )}
+
+                          {specialPerfumes.length === 0 ? (
+                            <p className="text-sm text-[#525252] py-4">
+                              No perfumes are marked on special yet. Select perfumes below to add them to your Specials list.
                             </p>
-                          </div>
+                          ) : (
+                            <div className="space-y-3">
+                              {specialPerfumes.map((p) => {
+                                const savedType: SpecialDiscountType =
+                                  p.specialDiscountType === 'fixed' ? 'fixed' : 'percentage';
+                                const savedValue =
+                                  savedType === 'fixed'
+                                    ? p.specialDiscountAmount ?? 0
+                                    : p.specialDiscountPercent ?? 0;
+                                const editEntry = discountEdits[p.id];
+                                const draftType: SpecialDiscountType =
+                                  editEntry?.type ?? savedType;
+                                const draftValue =
+                                  editEntry?.value ?? String(savedValue);
+                                const numDraft = Number(draftValue || 0);
+                                const previewSummary = getProductPriceSummary({
+                                  ...p,
+                                  onSpecial: true,
+                                  specialDiscountType: draftType,
+                                  specialDiscountPercent:
+                                    draftType === 'percentage'
+                                      ? Math.min(90, Math.max(0, numDraft))
+                                      : 0,
+                                  specialDiscountAmount:
+                                    draftType === 'fixed'
+                                      ? Math.min(50000, Math.max(0, numDraft))
+                                      : 0,
+                                });
+                                const previewTarget =
+                                  !previewSummary.hasDiscount &&
+                                    previewSummary.specialTargetOption
+                                    ? previewSummary.specialTargetOption
+                                    : previewSummary.highestEffective !== null
+                                      ? {
+                                        size: previewSummary.highestSize ?? '',
+                                        effectivePrice: previewSummary.highestEffective,
+                                        originalPrice:
+                                          previewSummary.highestOriginal ??
+                                          previewSummary.highestEffective,
+                                      }
+                                      : null;
+                                const isDirty =
+                                  editEntry !== undefined &&
+                                  (editEntry.type !== savedType ||
+                                    Number(editEntry.value || 0) !== savedValue);
+
+                                return (
+                                  <div
+                                    key={p.id}
+                                    data-special-row={p.id}
+                                    className="p-3.5 bg-[#F7F7F8] border border-[#E5E5E5] rounded-2xl flex flex-col gap-3"
+                                  >
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                      <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-14 h-14 bg-white border border-[#F0F0F0] rounded-xl shrink-0 overflow-hidden">
+                                          <ResilientImage
+                                            src={p.image}
+                                            alt={p.name}
+                                            loading="lazy"
+                                            variant="thumb"
+                                            className="w-full h-full object-cover saturate-[1.12] contrast-[1.03]"
+                                          />
+                                        </div>
+                                        <div className="min-w-0 space-y-0.5">
+                                          <p className="text-[11px] uppercase tracking-wider text-[#525252] font-semibold">
+                                            {p.brand}
+                                          </p>
+                                          <p className="text-base font-bold text-[#0A0A0A] truncate">
+                                            {p.name}
+                                          </p>
+                                          {p.availability === 'Out of Stock' && (
+                                            <span className="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-900">
+                                              Out of Stock · Hidden on Front Page
+                                            </span>
+                                          )}
+                                          {previewTarget && (
+                                            <p className="text-xs tabular-nums flex flex-wrap items-center gap-1.5">
+                                              {previewTarget.size && (
+                                                <span className="text-[10px] font-semibold uppercase tracking-wider text-[#525252]">
+                                                  {previewTarget.size}:
+                                                </span>
+                                              )}
+                                              <span className="text-[#DC2626] font-bold">
+                                                {formatPrice(previewTarget.effectivePrice)}
+                                              </span>
+                                              {previewTarget.originalPrice >
+                                                previewTarget.effectivePrice && (
+                                                  <>
+                                                    <span className="text-[#737373] line-through">
+                                                      {formatPrice(previewTarget.originalPrice)}
+                                                    </span>
+                                                    <span className="text-[10px] font-semibold text-[#92400E] bg-[#FEF3C7] px-1.5 py-0.5 rounded-full">
+                                                      Save{' '}
+                                                      {formatPrice(
+                                                        previewTarget.originalPrice -
+                                                        previewTarget.effectivePrice
+                                                      )}
+                                                    </span>
+                                                  </>
+                                                )}
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                        <div
+                                          className="inline-flex rounded-full border border-[#D4D4D4] bg-white p-0.5 text-[11px] font-bold"
+                                          role="group"
+                                          aria-label={`Discount mode for ${p.name}`}
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setDiscountEdits((prev) => ({
+                                                ...prev,
+                                                [p.id]: {
+                                                  type: 'percentage',
+                                                  value:
+                                                    savedType === 'percentage'
+                                                      ? String(savedValue)
+                                                      : editEntry?.type === 'percentage'
+                                                        ? editEntry.value
+                                                        : '20',
+                                                },
+                                              }))
+                                            }
+                                            className={`px-2 py-1 rounded-full transition-colors ${draftType === 'percentage'
+                                                ? 'bg-[#0A0A0A] text-white'
+                                                : 'text-[#525252] hover:text-[#0A0A0A]'
+                                              }`}
+                                          >
+                                            %
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setDiscountEdits((prev) => ({
+                                                ...prev,
+                                                [p.id]: {
+                                                  type: 'fixed',
+                                                  value:
+                                                    savedType === 'fixed'
+                                                      ? String(savedValue)
+                                                      : editEntry?.type === 'fixed'
+                                                        ? editEntry.value
+                                                        : '100',
+                                                },
+                                              }))
+                                            }
+                                            className={`px-2 py-1 rounded-full transition-colors ${draftType === 'fixed'
+                                                ? 'bg-[#0A0A0A] text-white'
+                                                : 'text-[#525252] hover:text-[#0A0A0A]'
+                                              }`}
+                                          >
+                                            E
+                                          </button>
+                                        </div>
+
+                                        <div className="flex items-center gap-1">
+                                          {draftType === 'fixed' && (
+                                            <span className="text-xs text-[#525252] font-bold">
+                                              -E
+                                            </span>
+                                          )}
+                                          <input
+                                            type="number"
+                                            min={0}
+                                            max={draftType === 'percentage' ? 90 : 50000}
+                                            step="1"
+                                            value={draftValue}
+                                            onChange={(e) =>
+                                              setDiscountEdits((prev) => ({
+                                                ...prev,
+                                                [p.id]: {
+                                                  type: draftType,
+                                                  value: e.target.value,
+                                                },
+                                              }))
+                                            }
+                                            onBlur={(e) => {
+                                              const nextTarget =
+                                                e.relatedTarget as HTMLElement | null;
+                                              if (
+                                                nextTarget?.closest(
+                                                  `[data-special-row="${p.id}"]`
+                                                )
+                                              ) {
+                                                return;
+                                              }
+                                              void handleCommitSingleSpecialDiscount(
+                                                p,
+                                                draftType,
+                                                draftValue
+                                              );
+                                            }}
+                                            onKeyDown={(e) => {
+                                              if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                void handleCommitSingleSpecialDiscount(
+                                                  p,
+                                                  draftType,
+                                                  draftValue
+                                                );
+                                              }
+                                            }}
+                                            aria-label={
+                                              draftType === 'fixed'
+                                                ? `Price reduction amount in Rands for ${p.name}`
+                                                : `Discount percent for ${p.name}`
+                                            }
+                                            className="w-20 px-2 py-1.5 bg-white border border-[#D4D4D4] rounded-lg text-xs font-bold text-center tabular-nums focus:outline-none focus:border-[#0A0A0A]"
+                                          />
+                                          <span className="text-xs text-[#525252] font-medium">
+                                            {draftType === 'fixed' ? 'off' : '%'}
+                                          </span>
+                                          {isDirty && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                handleCommitSingleSpecialDiscount(
+                                                  p,
+                                                  draftType,
+                                                  draftValue
+                                                )
+                                              }
+                                              className="px-2.5 py-1.5 bg-[#FACC15] text-[#0A0A0A] rounded-full text-[11px] font-bold"
+                                            >
+                                              Save
+                                            </button>
+                                          )}
+                                        </div>
+
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setDiscountEdits((prev) => {
+                                              if (!(p.id in prev)) return prev;
+                                              const next = { ...prev };
+                                              delete next[p.id];
+                                              return next;
+                                            });
+                                            const persistPromise = togglePerfumeSpecial(
+                                              p,
+                                              false,
+                                              0,
+                                              '',
+                                              'percentage',
+                                              0,
+                                              false
+                                            );
+                                            onNotify('Removed', `${p.name} removed from specials.`);
+                                            void persistPromise.catch((err) => {
+                                              onNotify(
+                                                'Update Failed',
+                                                extractReadableError(err, 'Could not remove from specials.')
+                                              );
+                                            });
+                                          }}
+                                          className="px-3.5 py-1.5 border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] rounded-full text-xs font-medium"
+                                        >
+                                          Remove
+                                        </button>
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
                         </div>
 
-                        {newArrivalPerfumes.length > 0 && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {newArrivalPerfumes.map((p) => (
-                              <div
-                                key={`na-${p.id}`}
-                                className="p-3 bg-[#F7F7F8] border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3"
-                              >
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <div className="w-10 h-10 bg-white border border-[#F0F0F0] rounded-lg shrink-0 overflow-hidden">
-                                    <ResilientImage
-                                      src={p.image}
-                                      alt={p.name}
-                                      loading="lazy"
-                                      variant="thumb"
-                                      className="w-full h-full object-cover saturate-[1.12]"
-                                    />
-                                  </div>
-                                  <div className="min-w-0">
-                                    <p className="text-[10px] uppercase tracking-wider text-[#666666]">
-                                      {p.brand}
-                                    </p>
-                                    <p className="text-sm font-bold text-[#0A0A0A] truncate">
-                                      {p.name}
-                                    </p>
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const persistPromise = togglePerfumeNewArrival(p, false);
-                                    onNotify('Removed', `${p.name} removed from New Arrivals.`);
-                                    void persistPromise.catch((err) => {
-                                      onNotify(
-                                        'Update Failed',
-                                        extractReadableError(err, 'Could not update New Arrival status.')
-                                      );
-                                    });
-                                  }}
-                                  className="px-3 py-1.5 border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] rounded-full text-xs font-medium shrink-0"
-                                >
-                                  Remove
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="pt-2 space-y-3">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                            <span className="text-xs font-bold uppercase tracking-wider text-[#525252]">
-                              Add Perfumes to New Arrivals ({nonNewArrivalPerfumes.length})
-                            </span>
+                        {/* Add More to Specials */}
+                        <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <h3 className="text-xl font-bold text-[#0A0A0A]">
+                              Add Perfumes to Specials ({nonSpecialPerfumes.length})
+                            </h3>
                             <div className="relative w-full sm:w-56">
                               <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
                               <input
                                 type="text"
-                                value={newArrivalPickerSearch}
-                                onChange={(R) => setNewArrivalPickerSearch(e.target.value)}
+                                value={specialPickerSearch}
+                                onChange={(e) => setSpecialPickerSearch(e.target.value)}
                                 placeholder="Search fragrances..."
                                 className="w-full pl-8 pr-3 py-1.5 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                               />
                             </div>
                           </div>
 
-                          {nonNewArrivalPerfumes.length === 0 ? (
+                          {nonSpecialPerfumes.length === 0 ? (
                             <p className="text-xs text-[#666666]">
-                              {newArrivalPickerSearch
-                                ? 'No matching fragrances found outside New Arrivals.'
-                                : 'Every perfume in your catalogue is currently marked as a New Arrival.'}
+                              {specialPickerSearch
+                                ? 'No matching fragrances found outside Specials.'
+                                : 'Every perfume in your catalogue is currently in the Specials list.'}
                             </p>
                           ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[320px] overflow-y-auto pr-1">
-                              {nonNewArrivalPerfumes.slice(0, 30).map((p) => (
+                            <div className="space-y-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[460px] overflow-y-auto pr-1">
+                                {visibleNonSpecialPerfumes.map((p) => {
+                                  const highestBottle = getSpecialTargetSizeOption(p.sizes);
+                                  return (
+                                    <div
+                                      key={p.id}
+                                      className="p-3.5 border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3 bg-white hover:border-[#0A0A0A]/40 transition-colors"
+                                    >
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="w-10 h-10 bg-white border border-[#F0F0F0] rounded-lg shrink-0 overflow-hidden">
+                                          <ResilientImage
+                                            src={p.image}
+                                            alt={p.name}
+                                            loading="lazy"
+                                            variant="thumb"
+                                            className="w-full h-full object-cover saturate-[1.12]"
+                                          />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="text-[10px] uppercase tracking-wider text-[#666666]">
+                                            {p.brand}
+                                          </p>
+                                          <p className="text-sm font-bold text-[#0A0A0A] truncate">
+                                            {p.name}
+                                          </p>
+                                          {highestBottle ? (
+                                            <p className="text-[11px] text-[#525252] tabular-nums">
+                                              {highestBottle.size}
+                                              {highestBottle.price !== null
+                                                ? ` · ${formatPrice(highestBottle.price)}`
+                                                : ''}
+                                            </p>
+                                          ) : (
+                                            <p className="text-[10px] text-[#737373]">
+                                              No full bottle size
+                                            </p>
+                                          )}
+                                          {p.availability === 'Out of Stock' && (
+                                            <p className="text-[10px] font-semibold text-amber-700">
+                                              Out of Stock (hidden on front page)
+                                            </p>
+                                          )}
+                                        </div>
+                                      </div>
+
+                                      <button
+                                        type="button"
+                                        disabled={!highestBottle}
+                                        onClick={() => {
+                                          if (!highestBottle) return;
+                                          const rawNum = Number(bulkSpecialDiscount || 0);
+                                          const addPct =
+                                            bulkSpecialType === 'percentage'
+                                              ? Math.min(90, Math.max(0, rawNum || 20))
+                                              : 0;
+                                          const addAmt =
+                                            bulkSpecialType === 'fixed'
+                                              ? Math.min(50000, Math.max(0, rawNum || 100))
+                                              : 0;
+                                          const persistPromise = togglePerfumeSpecial(
+                                            p,
+                                            true,
+                                            addPct,
+                                            campaignDraft.badgeText || 'Special Offer',
+                                            bulkSpecialType,
+                                            addAmt,
+                                            false
+                                          );
+                                          onNotify(
+                                            'Added to Specials',
+                                            `${p.name} (${highestBottle.size}) added to Specials.`
+                                          );
+                                          void persistPromise.catch((err) => {
+                                            onNotify(
+                                              'Special Failed',
+                                              extractReadableError(err, 'Could not add special.')
+                                            );
+                                          });
+                                        }}
+                                        className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                                      >
+                                        {highestBottle ? '+ Add' : 'Decants Only'}
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                              {nonSpecialPerfumes.length > specialPickerVisibleCount && (
+                                <div className="flex items-center justify-between pt-1">
+                                  <span className="text-[11px] text-[#666666] tabular-nums">
+                                    Showing {visibleNonSpecialPerfumes.length} of {nonSpecialPerfumes.length} perfumes
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setSpecialPickerVisibleCount((prev) => prev + 24)
+                                    }
+                                    className="px-4 py-1.5 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] transition-colors"
+                                  >
+                                    Show More (+24)
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        {/* Hero New Arrivals Showcase Lineup */}
+                        <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
+                            <div>
+                              <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
+                                New Arrivals Hero Lineup ({newArrivalPerfumes.length})
+                              </h3>
+                              <p className="text-xs text-[#666666]">
+                                Shown automatically when no specials are active (or when New Arrivals Hero is selected). If none are picked, the newest bottles appear automatically.
+                              </p>
+                            </div>
+                          </div>
+
+                          {newArrivalPerfumes.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {newArrivalPerfumes.map((p) => (
                                 <div
-                                  key={`add-na-${p.id}`}
-                                  className="p-3 border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3 hover:border-[#0A0A0A]/40 transition-colors"
+                                  key={`na-${p.id}`}
+                                  className="p-3 bg-[#F7F7F8] border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3"
                                 >
                                   <div className="flex items-center gap-2.5 min-w-0">
                                     <div className="w-10 h-10 bg-white border border-[#F0F0F0] rounded-lg shrink-0 overflow-hidden">
@@ -5412,28 +5322,98 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => {
-                                      const persistPromise = togglePerfumeNewArrival(p, true);
-                                      onNotify('Added', `${p.name} marked as New Arrival.`);
+                                      const persistPromise = togglePerfumeNewArrival(p, false);
+                                      onNotify('Removed', `${p.name} removed from New Arrivals.`);
                                       void persistPromise.catch((err) => {
                                         onNotify(
                                           'Update Failed',
-                                          extractReadableError(err, 'Could not mark New Arrival.')
+                                          extractReadableError(err, 'Could not update New Arrival status.')
                                         );
                                       });
                                     }}
-                                    className="px-3 py-1.5 bg-[#0A0A0A] text-[#FACC15] rounded-full text-xs font-semibold shrink-0 hover:bg-[#262626]"
+                                    className="px-3 py-1.5 border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] rounded-full text-xs font-medium shrink-0"
                                   >
-                                    + New Arrival
+                                    Remove
                                   </button>
                                 </div>
                               ))}
                             </div>
                           )}
+
+                          <div className="pt-2 space-y-3">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                              <span className="text-xs font-bold uppercase tracking-wider text-[#525252]">
+                                Add Perfumes to New Arrivals ({nonNewArrivalPerfumes.length})
+                              </span>
+                              <div className="relative w-full sm:w-56">
+                                <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={newArrivalPickerSearch}
+                                  onChange={(e) => setNewArrivalPickerSearch(e.target.value)}
+                                  placeholder="Search fragrances..."
+                                  className="w-full pl-8 pr-3 py-1.5 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
+                                />
+                              </div>
+                            </div>
+
+                            {nonNewArrivalPerfumes.length === 0 ? (
+                              <p className="text-xs text-[#666666]">
+                                {newArrivalPickerSearch
+                                  ? 'No matching fragrances found outside New Arrivals.'
+                                  : 'Every perfume in your catalogue is currently marked as a New Arrival.'}
+                              </p>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[320px] overflow-y-auto pr-1">
+                                {nonNewArrivalPerfumes.slice(0, 30).map((p) => (
+                                  <div
+                                    key={`add-na-${p.id}`}
+                                    className="p-3 border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3 hover:border-[#0A0A0A]/40 transition-colors"
+                                  >
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <div className="w-10 h-10 bg-white border border-[#F0F0F0] rounded-lg shrink-0 overflow-hidden">
+                                        <ResilientImage
+                                          src={p.image}
+                                          alt={p.name}
+                                          loading="lazy"
+                                          variant="thumb"
+                                          className="w-full h-full object-cover saturate-[1.12]"
+                                        />
+                                      </div>
+                                      <div className="min-w-0">
+                                        <p className="text-[10px] uppercase tracking-wider text-[#666666]">
+                                          {p.brand}
+                                        </p>
+                                        <p className="text-sm font-bold text-[#0A0A0A] truncate">
+                                          {p.name}
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const persistPromise = togglePerfumeNewArrival(p, true);
+                                        onNotify('Added', `${p.name} marked as New Arrival.`);
+                                        void persistPromise.catch((err) => {
+                                          onNotify(
+                                            'Update Failed',
+                                            extractReadableError(err, 'Could not mark New Arrival.')
+                                          );
+                                        });
+                                      }}
+                                      className="px-3 py-1.5 bg-[#0A0A0A] text-[#FACC15] rounded-full text-xs font-semibold shrink-0 hover:bg-[#262626]"
+                                    >
+                                      + New Arrival
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </>
-                  )}
-                </div>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -5510,7 +5490,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       type="text"
                       disabled={Boolean(editingCouponCode)}
                       value={cCode}
-                      onChange={(R) => setCCode(e.target.value.toUpperCase())}
+                      onChange={(e) => setCCode(e.target.value.toUpperCase())}
                       placeholder="e.g. AURALIVE20"
                       maxLength={32}
                       required
@@ -5525,7 +5505,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </label>
                       <select
                         value={cType}
-                        onChange={(R) => setCType(e.target.value as CouponDiscountType)}
+                        onChange={(e) => setCType(e.target.value as CouponDiscountType)}
                         className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl bg-white text-sm focus:outline-none focus:border-[#0A0A0A]"
                       >
                         <option value="percentage">Percentage (% Off)</option>
@@ -5542,7 +5522,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         max={cType === 'percentage' ? 95 : 50000}
                         step="any"
                         value={cValue}
-                        onChange={(R) => setCValue(e.target.value)}
+                        onChange={(e) => setCValue(e.target.value)}
                         required
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -5559,7 +5539,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         min={0}
                         max={100000}
                         value={cMinSpend}
-                        onChange={(R) => setCMinSpend(e.target.value)}
+                        onChange={(e) => setCMinSpend(e.target.value)}
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                       />
                     </div>
@@ -5569,7 +5549,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </label>
                       <select
                         value={cScope}
-                        onChange={(R) => setCScope(e.target.value as CouponScope)}
+                        onChange={(e) => setCScope(e.target.value as CouponScope)}
                         className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl bg-white text-sm focus:outline-none focus:border-[#0A0A0A]"
                       >
                         <option value="all">All Fragrances</option>
@@ -5586,7 +5566,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <input
                       type="text"
                       value={cDescription}
-                      onChange={(R) => setCDescription(e.target.value)}
+                      onChange={(e) => setCDescription(e.target.value)}
                       placeholder="e.g. Friday TikTok Live Drop — 20% Off"
                       maxLength={200}
                       className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -5597,7 +5577,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <input
                       type="checkbox"
                       checked={cActive}
-                      onChange={(R) => setCActive(e.target.checked)}
+                      onChange={(e) => setCActive(e.target.checked)}
                       className="accent-[#0A0A0A] w-4 h-4"
                     />
                     <span>Coupon is active for checkout entry</span>
@@ -5611,8 +5591,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {savingCoupon
                       ? 'Saving Coupon...'
                       : editingCouponCode
-                      ? 'Update Coupon'
-                      : 'Create Coupon Code'}
+                        ? 'Update Coupon'
+                        : 'Create Coupon Code'}
                   </button>
                 </form>
 
@@ -5667,11 +5647,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 )}
                               </button>
                               <span
-                                className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${
-                                  coupon.active
+                                className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${coupon.active
                                     ? 'bg-[#FACC15] text-[#0A0A0A]'
                                     : 'bg-[#E5E5E5] text-[#737373]'
-                                }`}
+                                  }`}
                               >
                                 {coupon.active ? 'Active' : 'Paused'}
                               </span>
@@ -5688,8 +5667,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 {coupon.appliesTo === 'all'
                                   ? 'All fragrances'
                                   : coupon.appliesTo === 'specials'
-                                  ? 'Specials only'
-                                  : 'Full bottles (30ml+)'}
+                                    ? 'Specials only'
+                                    : 'Full bottles (30ml+)'}
                               </span>
                               {coupon.minOrderAmount > 0 && (
                                 <span className="font-normal text-[#525252]">
@@ -5876,7 +5855,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="text"
                           value={comboPickerSearch}
-                          onChange={(R) => setComboPickerSearch(e.target.value)}
+                          onChange={(e) => setComboPickerSearch(e.target.value)}
                           placeholder="Search Yara, Asad, Khamrah, Lattafa..."
                           className="w-full pl-8 pr-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -5934,14 +5913,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   const eff =
                                     sz.price !== null
                                       ? getEffectiveUnitPrice(
-                                          sz.price,
-                                          item.onSpecial,
-                                          item.specialDiscountPercent,
-                                          item.specialDiscountType,
-                                          item.specialDiscountAmount,
-                                          sz.size,
-                                          item.sizes
-                                        )
+                                        sz.price,
+                                        item.onSpecial,
+                                        item.specialDiscountPercent,
+                                        item.specialDiscountType,
+                                        item.specialDiscountAmount,
+                                        sz.size,
+                                        item.sizes
+                                      )
                                       : null;
                                   return (
                                     <button
@@ -5970,7 +5949,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={140}
                         value={comboTitle}
-                        onChange={(R) => setComboTitle(e.target.value)}
+                        onChange={(e) => setComboTitle(e.target.value)}
                         placeholder="e.g. Signature Two-Bottle Duo"
                         required
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -5984,7 +5963,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="text"
                         value={comboPerfumesText}
-                        onChange={(R) => setComboPerfumesText(e.target.value)}
+                        onChange={(e) => setComboPerfumesText(e.target.value)}
                         placeholder="e.g. Yara, Bade'e Al Oud"
                         required
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -6000,7 +5979,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="text"
                           maxLength={60}
                           value={comboSizeLabel}
-                          onChange={(R) => setComboSizeLabel(e.target.value)}
+                          onChange={(e) => setComboSizeLabel(e.target.value)}
                           placeholder="2 × 30ml / Duo Pack"
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6013,7 +5992,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="text"
                           maxLength={40}
                           value={comboTag}
-                          onChange={(R) => setComboTag(e.target.value)}
+                          onChange={(e) => setComboTag(e.target.value)}
                           placeholder="Save R50"
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6031,7 +6010,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           max={100000}
                           step="any"
                           value={comboRegularPrice}
-                          onChange={(R) => setComboRegularPrice(e.target.value)}
+                          onChange={(e) => setComboRegularPrice(e.target.value)}
                           required
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6046,7 +6025,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           max={100000}
                           step="any"
                           value={comboPrice}
-                          onChange={(R) => setComboPrice(e.target.value)}
+                          onChange={(e) => setComboPrice(e.target.value)}
                           required
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6061,7 +6040,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={300}
                         value={comboSubtitle}
-                        onChange={(R) => setComboSubtitle(e.target.value)}
+                        onChange={(e) => setComboSubtitle(e.target.value)}
                         placeholder="Buy these 2 perfumes together for R550 instead of R600."
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -6072,7 +6051,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={comboFeatured}
-                          onChange={(R) => setComboFeatured(e.target.checked)}
+                          onChange={(e) => setComboFeatured(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span>Highlight Card (Dark Featured)</span>
@@ -6081,7 +6060,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={comboActive}
-                          onChange={(R) => setComboActive(e.target.checked)}
+                          onChange={(e) => setComboActive(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span>Active on Storefront</span>
@@ -6096,8 +6075,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {savingCombo
                         ? 'Saving Combo...'
                         : editingComboId
-                        ? 'Update Combo Deal'
-                        : 'Publish Combo Deal'}
+                          ? 'Update Combo Deal'
+                          : 'Publish Combo Deal'}
                     </button>
                   </form>
 
@@ -6137,11 +6116,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   {combo.title}
                                 </span>
                                 <span
-                                  className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${
-                                    combo.active
+                                  className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${combo.active
                                       ? 'bg-[#FACC15] text-[#0A0A0A]'
                                       : 'bg-[#E5E5E5] text-[#737373]'
-                                  }`}
+                                    }`}
                                 >
                                   {combo.active ? 'Active' : 'Paused'}
                                 </span>
@@ -6282,7 +6260,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={140}
                         value={layerTitle}
-                        onChange={(R) => setLayerTitle(e.target.value)}
+                        onChange={(e) => setLayerTitle(e.target.value)}
                         placeholder="e.g. Velvet Oud & Whipped Vanilla"
                         required
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -6299,7 +6277,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           list="layering-catalog-names"
                           maxLength={140}
                           value={layerBasePerfume}
-                          onChange={(R) => setLayerBasePerfume(e.target.value)}
+                          onChange={(e) => setLayerBasePerfume(e.target.value)}
                           placeholder="e.g. Bade'e Al Oud"
                           required
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -6314,7 +6292,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           list="layering-catalog-names"
                           maxLength={140}
                           value={layerTopPerfume}
-                          onChange={(R) => setLayerTopPerfume(e.target.value)}
+                          onChange={(e) => setLayerTopPerfume(e.target.value)}
                           placeholder="e.g. Yara"
                           required
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -6331,7 +6309,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="text"
                           maxLength={60}
                           value={layerVibe}
-                          onChange={(R) => setLayerVibe(e.target.value)}
+                          onChange={(e) => setLayerVibe(e.target.value)}
                           placeholder="Sweet Smoked Oud"
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6344,7 +6322,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="text"
                           maxLength={80}
                           value={layerSprayRatio}
-                          onChange={(R) => setLayerSprayRatio(e.target.value)}
+                          onChange={(e) => setLayerSprayRatio(e.target.value)}
                           placeholder="2 sprays base · 2 sprays top"
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6359,7 +6337,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={120}
                         value={layerOccasion}
-                        onChange={(R) => setLayerOccasion(e.target.value)}
+                        onChange={(e) => setLayerOccasion(e.target.value)}
                         placeholder="Evening & Date Night"
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -6373,7 +6351,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         rows={3}
                         maxLength={500}
                         value={layerWhyItWorks}
-                        onChange={(R) => setLayerWhyItWorks(e.target.value)}
+                        onChange={(e) => setLayerWhyItWorks(e.target.value)}
                         placeholder="Explain how the base and top notes complement each other..."
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -6383,7 +6361,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="checkbox"
                         checked={layerActive}
-                        onChange={(R) => setLayerActive(e.target.checked)}
+                        onChange={(e) => setLayerActive(e.target.checked)}
                         className="accent-[#0A0A0A] w-4 h-4"
                       />
                       <span>Active on Storefront</span>
@@ -6397,8 +6375,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {savingLayer
                         ? 'Saving Idea...'
                         : editingLayerId
-                        ? 'Update Layering Idea'
-                        : 'Publish Layering Idea'}
+                          ? 'Update Layering Idea'
+                          : 'Publish Layering Idea'}
                     </button>
                   </form>
 
@@ -6438,11 +6416,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   {idea.title}
                                 </span>
                                 <span
-                                  className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${
-                                    idea.active
+                                  className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${idea.active
                                       ? 'bg-[#FACC15] text-[#0A0A0A]'
                                       : 'bg-[#E5E5E5] text-[#737373]'
-                                  }`}
+                                    }`}
                                 >
                                   {idea.active ? 'Active' : 'Paused'}
                                 </span>
@@ -6601,7 +6578,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={140}
                         value={hTitle}
-                        onChange={(R) => setHTitle(e.target.value)}
+                        onChange={(e) => setHTitle(e.target.value)}
                         placeholder="e.g. Her Signature Rose & Body Mist Box"
                         required
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -6615,7 +6592,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </label>
                         <select
                           value={hOccasion}
-                          onChange={(R) => setHOccasion(e.target.value)}
+                          onChange={(e) => setHOccasion(e.target.value)}
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm bg-white focus:outline-none focus:border-[#0A0A0A]"
                         >
                           {GIFT_HAMPER_OCCASIONS.map((occ) => (
@@ -6632,7 +6609,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </label>
                         <select
                           value={hAvailability}
-                          onChange={(R) => setHAvailability(e.target.value as AvailabilityStatus)}
+                          onChange={(e) => setHAvailability(e.target.value as AvailabilityStatus)}
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm bg-white focus:outline-none focus:border-[#0A0A0A]"
                         >
                           <option value="In Stock">In Stock</option>
@@ -6650,7 +6627,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <textarea
                         rows={4}
                         value={hItemsText}
-                        onChange={(R) => setHItemsText(e.target.value)}
+                        onChange={(e) => setHItemsText(e.target.value)}
                         placeholder={'100ml Full Arabian Bottle\nFine Fragrance Body Mist\n10ml Handbag Decant\nRibbon Gift Box & Card'}
                         required
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-xs leading-relaxed focus:outline-none focus:border-[#0A0A0A]"
@@ -6668,7 +6645,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           max={100000}
                           step="any"
                           value={hRegularPrice}
-                          onChange={(R) => setHRegularPrice(e.target.value)}
+                          onChange={(e) => setHRegularPrice(e.target.value)}
                           required
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6683,7 +6660,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           max={100000}
                           step="any"
                           value={hHamperPrice}
-                          onChange={(R) => setHHamperPrice(e.target.value)}
+                          onChange={(e) => setHHamperPrice(e.target.value)}
                           required
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -6698,7 +6675,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={300}
                         value={hSubtitle}
-                        onChange={(R) => setHSubtitle(e.target.value)}
+                        onChange={(e) => setHSubtitle(e.target.value)}
                         placeholder="A ready-to-present gift box pairing rose EDP, body mist, and discovery decant."
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -6712,7 +6689,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={200}
                         value={hGiftWrapNote}
-                        onChange={(R) => setHGiftWrapNote(e.target.value)}
+                        onChange={(e) => setHGiftWrapNote(e.target.value)}
                         placeholder="Includes complimentary ribbon wrap & handwritten card"
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -6726,7 +6703,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={500}
                         value={hImage}
-                        onChange={(R) => setHImage(e.target.value)}
+                        onChange={(e) => setHImage(e.target.value)}
                         placeholder={DEFAULT_HAMPER_IMAGE}
                         className="w-full px-3.5 py-2 border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -6760,7 +6737,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={hFeatured}
-                          onChange={(R) => setHFeatured(e.target.checked)}
+                          onChange={(e) => setHFeatured(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span>Featured Hamper</span>
@@ -6769,7 +6746,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={hActive}
-                          onChange={(R) => setHActive(e.target.checked)}
+                          onChange={(e) => setHActive(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span>Active on Storefront</span>
@@ -6784,8 +6761,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {savingHamper
                         ? 'Saving Gift Hamper...'
                         : editingHamperId
-                        ? 'Update Gift Hamper'
-                        : 'Publish Gift Hamper'}
+                          ? 'Update Gift Hamper'
+                          : 'Publish Gift Hamper'}
                     </button>
                   </form>
 
@@ -6834,11 +6811,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     {hamper.title}
                                   </span>
                                   <span
-                                    className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${
-                                      hamper.active && hamper.availability !== 'Out of Stock'
+                                    className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${hamper.active && hamper.availability !== 'Out of Stock'
                                         ? 'bg-[#FACC15] text-[#0A0A0A]'
                                         : 'bg-[#E5E5E5] text-[#525252]'
-                                    }`}
+                                      }`}
                                   >
                                     {hamper.active ? hamper.availability : 'Paused'}
                                   </span>
@@ -7060,7 +7036,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <input
                             type="text"
                             value={rInfluencerName}
-                            onChange={(R) => setRInfluencerName(e.target.value)}
+                            onChange={(e) => setRInfluencerName(e.target.value)}
                             placeholder="e.g. Nomsa Dlamini"
                             maxLength={120}
                             required
@@ -7074,7 +7050,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <input
                             type="text"
                             value={rSocialHandle}
-                            onChange={(R) => setRSocialHandle(e.target.value)}
+                            onChange={(e) => setRSocialHandle(e.target.value)}
                             placeholder="@nomsaglow · TikTok"
                             maxLength={100}
                             className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -7090,7 +7066,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="text"
                           disabled={Boolean(editingReferralCode)}
                           value={rCode}
-                          onChange={(R) => setRCode(e.target.value.toUpperCase())}
+                          onChange={(e) => setRCode(e.target.value.toUpperCase())}
                           placeholder="e.g. NOMSA10"
                           maxLength={32}
                           required
@@ -7109,7 +7085,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </label>
                           <select
                             value={rCommissionType}
-                            onChange={(R) =>
+                            onChange={(e) =>
                               setRCommissionType(e.target.value as ReferralCommissionType)
                             }
                             className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl bg-white text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -7130,7 +7106,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             max={rCommissionType === 'percentage' ? 90 : 50000}
                             step="any"
                             value={rCommissionValue}
-                            onChange={(R) => setRCommissionValue(e.target.value)}
+                            onChange={(e) => setRCommissionValue(e.target.value)}
                             required
                             className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                           />
@@ -7144,7 +7120,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </label>
                           <select
                             value={rFollowerDiscountType}
-                            onChange={(R) =>
+                            onChange={(e) =>
                               setRFollowerDiscountType(
                                 e.target.value as ReferralFollowerDiscountType
                               )
@@ -7161,8 +7137,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             {rFollowerDiscountType === 'percentage'
                               ? 'Follower % Off'
                               : rFollowerDiscountType === 'fixed'
-                              ? 'Follower E Off'
-                              : 'Follower Discount'}
+                                ? 'Follower E Off'
+                                : 'Follower Discount'}
                           </label>
                           <input
                             type="number"
@@ -7175,7 +7151,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 ? '0'
                                 : rFollowerDiscountValue
                             }
-                            onChange={(R) => setRFollowerDiscountValue(e.target.value)}
+                            onChange={(e) => setRFollowerDiscountValue(e.target.value)}
                             className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums disabled:bg-[#F5F5F5] focus:outline-none focus:border-[#0A0A0A]"
                           />
                         </div>
@@ -7188,7 +7164,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="text"
                           value={rPayoutNote}
-                          onChange={(R) => setRPayoutNote(e.target.value)}
+                          onChange={(e) => setRPayoutNote(e.target.value)}
                           placeholder="e.g. MoMo 76xx xxxx · Settle every Friday"
                           maxLength={200}
                           className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -7199,7 +7175,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={rActive}
-                          onChange={(R) => setRActive(e.target.checked)}
+                          onChange={(e) => setRActive(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span>Referral link &amp; code active for storefront orders</span>
@@ -7213,8 +7189,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         {savingReferral
                           ? 'Saving...'
                           : editingReferralCode
-                          ? 'Update Influencer'
-                          : 'Create Influencer Code'}
+                            ? 'Update Influencer'
+                            : 'Create Influencer Code'}
                       </button>
                     </form>
 
@@ -7244,7 +7220,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </label>
                         <select
                           value={saleReferralCode || referrals[0]?.code || ''}
-                          onChange={(R) => setSaleReferralCode(e.target.value)}
+                          onChange={(e) => setSaleReferralCode(e.target.value)}
                           disabled={referrals.length === 0}
                           className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl bg-white text-sm focus:outline-none focus:border-[#0A0A0A] disabled:bg-[#F5F5F5]"
                         >
@@ -7271,7 +7247,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="text"
                           value={saleOrderSummary}
-                          onChange={(R) => setSaleOrderSummary(e.target.value)}
+                          onChange={(e) => setSaleOrderSummary(e.target.value)}
                           placeholder="e.g. Lattafa Khamrah 100ml + Yara 10ml"
                           maxLength={240}
                           required
@@ -7290,7 +7266,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             max={250000}
                             step="any"
                             value={saleSubtotal}
-                            onChange={(R) => setSaleSubtotal(e.target.value)}
+                            onChange={(e) => setSaleSubtotal(e.target.value)}
                             placeholder="550"
                             required
                             className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
@@ -7306,7 +7282,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             max={250000}
                             step="any"
                             value={saleDiscount}
-                            onChange={(R) => setSaleDiscount(e.target.value)}
+                            onChange={(e) => setSaleDiscount(e.target.value)}
                             className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                           />
                         </div>
@@ -7319,7 +7295,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </label>
                           <select
                             value={saleStatus}
-                            onChange={(R) =>
+                            onChange={(e) =>
                               setSaleStatus(e.target.value as ReferralSaleStatus)
                             }
                             className="w-full px-3 py-2.5 border border-[#D4D4D4] rounded-xl bg-white text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -7336,7 +7312,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <input
                             type="text"
                             value={saleCustomerRef}
-                            onChange={(R) => setSaleCustomerRef(e.target.value)}
+                            onChange={(e) => setSaleCustomerRef(e.target.value)}
                             placeholder="Manzini Pickup"
                             maxLength={120}
                             className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
@@ -7408,8 +7384,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               app.status === 'active'
                                 ? 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]'
                                 : app.status === 'paused'
-                                ? 'bg-[#F4F4F5] text-[#525252] border-[#D4D4D4]'
-                                : 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]';
+                                  ? 'bg-[#F4F4F5] text-[#525252] border-[#D4D4D4]'
+                                  : 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]';
 
                             return (
                               <div
@@ -7549,8 +7525,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         {isToggling
                                           ? 'Saving...'
                                           : app.status === 'active'
-                                          ? 'Pause Portal'
-                                          : 'Reactivate Portal'}
+                                            ? 'Pause Portal'
+                                            : 'Reactivate Portal'}
                                       </button>
                                     )}
                                   </div>
@@ -7564,7 +7540,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     <input
                                       type="text"
                                       value={draft.code}
-                                      onChange={(R) =>
+                                      onChange={(e) =>
                                         updatePartnerDraft(app.uid, app, {
                                           code: sanitizePromoCode(e.target.value),
                                         })
@@ -7581,7 +7557,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     <div className="flex gap-1">
                                       <select
                                         value={draft.commissionType}
-                                        onChange={(R) =>
+                                        onChange={(e) =>
                                           updatePartnerDraft(app.uid, app, {
                                             commissionType: e.target
                                               .value as ReferralCommissionType,
@@ -7597,7 +7573,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         min="0"
                                         step="any"
                                         value={draft.commissionValue}
-                                        onChange={(R) =>
+                                        onChange={(e) =>
                                           updatePartnerDraft(app.uid, app, {
                                             commissionValue: e.target.value,
                                           })
@@ -7614,7 +7590,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     <div className="flex gap-1">
                                       <select
                                         value={draft.followerDiscountType}
-                                        onChange={(R) =>
+                                        onChange={(e) =>
                                           updatePartnerDraft(app.uid, app, {
                                             followerDiscountType: e.target
                                               .value as ReferralFollowerDiscountType,
@@ -7632,7 +7608,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                           min="0"
                                           step="any"
                                           value={draft.followerDiscountValue}
-                                          onChange={(R) =>
+                                          onChange={(e) =>
                                             updatePartnerDraft(app.uid, app, {
                                               followerDiscountValue: e.target.value,
                                             })
@@ -7660,9 +7636,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                             commissionValue: commVal,
                                             followerDiscountType: draft.followerDiscountType,
                                             followerDiscountValue: discVal,
-                                            payoutNote: `${app.payoutMethod.toUpperCase()}${
-                                              app.payoutAccount ? ` · ${app.payoutAccount}` : ''
-                                            }`,
+                                            payoutNote: `${app.payoutMethod.toUpperCase()}${app.payoutAccount ? ` · ${app.payoutAccount}` : ''
+                                              }`,
                                             active: draft.active,
                                           });
 
@@ -7725,8 +7700,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       {isApproving
                                         ? 'Linking...'
                                         : app.assignedCode
-                                        ? 'Update Link'
-                                        : 'Approve & Link'}
+                                          ? 'Update Link'
+                                          : 'Approve & Link'}
                                     </button>
                                   </div>
                                 </div>
@@ -7735,11 +7710,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   const notice = partnerEmailNotices[app.uid];
                                   return (
                                     <div
-                                      className={`rounded-2xl p-3.5 border text-xs space-y-2.5 ${
-                                        notice.status === 'sent'
+                                      className={`rounded-2xl p-3.5 border text-xs space-y-2.5 ${notice.status === 'sent'
                                           ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
                                           : 'bg-[#FFFBEB] border-[#FCD34D] text-[#78350F]'
-                                      }`}
+                                        }`}
                                     >
                                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                                         <div className="flex items-start sm:items-center gap-2 font-semibold min-w-0">
@@ -7748,8 +7722,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                             {notice.status === 'sent'
                                               ? `Approval email automatically sent to ${notice.content.toEmail}`
                                               : notice.status === 'failed'
-                                              ? `Auto-email failed (${notice.error}). Send manually to ${notice.content.toEmail}:`
-                                              : `Ready to email confirmation to ${notice.content.toEmail}`}
+                                                ? `Auto-email failed (${notice.error}). Send manually to ${notice.content.toEmail}:`
+                                                : `Ready to email confirmation to ${notice.content.toEmail}`}
                                           </span>
                                         </div>
                                         <button
@@ -7877,11 +7851,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         </span>
                                       )}
                                       <span
-                                        className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${
-                                          refItem.active
+                                        className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${refItem.active
                                             ? 'bg-[#FACC15] text-[#0A0A0A]'
                                             : 'bg-[#E5E5E5] text-[#737373]'
-                                        }`}
+                                          }`}
                                       >
                                         {refItem.active ? 'Active' : 'Paused'}
                                       </span>
@@ -7902,14 +7875,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       ·{' '}
                                       <span>
                                         {refItem.followerDiscountType === 'percentage' &&
-                                        refItem.followerDiscountValue > 0
+                                          refItem.followerDiscountValue > 0
                                           ? `Followers get ${refItem.followerDiscountValue}% Off`
                                           : refItem.followerDiscountType === 'fixed' &&
                                             refItem.followerDiscountValue > 0
-                                          ? `Followers get ${formatPrice(
+                                            ? `Followers get ${formatPrice(
                                               refItem.followerDiscountValue
                                             )} Off`
-                                          : 'No follower discount (track only)'}
+                                            : 'No follower discount (track only)'}
                                       </span>
                                     </p>
 
@@ -8174,7 +8147,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       max={250000}
                                       step="any"
                                       value={draft.subtotal}
-                                      onChange={(R) =>
+                                      onChange={(e) =>
                                         setAttributionEdits((prev) => ({
                                           ...prev,
                                           [attr.id]: {
@@ -8197,7 +8170,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       max={250000}
                                       step="any"
                                       value={draft.discount}
-                                      onChange={(R) =>
+                                      onChange={(e) =>
                                         setAttributionEdits((prev) => ({
                                           ...prev,
                                           [attr.id]: {
@@ -8291,7 +8264,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto shrink-0">
                           <select
                             value={ledgerCodeFilter}
-                            onChange={(R) => setLedgerCodeFilter(e.target.value)}
+                            onChange={(e) => setLedgerCodeFilter(e.target.value)}
                             aria-label="Filter sales by influencer"
                             className="w-full sm:w-auto min-w-0 px-3 py-2 sm:py-1.5 border border-[#D4D4D4] rounded-full bg-white text-xs font-medium focus:outline-none focus:border-[#0A0A0A]"
                           >
@@ -8304,7 +8277,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </select>
                           <select
                             value={ledgerStatusFilter}
-                            onChange={(R) =>
+                            onChange={(e) =>
                               setLedgerStatusFilter(
                                 e.target.value as 'all' | ReferralSaleStatus
                               )
@@ -8342,10 +8315,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               sale.commissionStatus === 'paid'
                                 ? 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]'
                                 : sale.commissionStatus === 'confirmed'
-                                ? 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]'
-                                : sale.commissionStatus === 'cancelled'
-                                ? 'bg-[#F4F4F5] text-[#737373] border-[#E5E5E5]'
-                                : 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]';
+                                  ? 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]'
+                                  : sale.commissionStatus === 'cancelled'
+                                    ? 'bg-[#F4F4F5] text-[#737373] border-[#E5E5E5]'
+                                    : 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]';
 
                             return (
                               <div
@@ -8424,32 +8397,32 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                                   {(sale.commissionStatus === 'pending' ||
                                     sale.commissionStatus === 'confirmed') && (
-                                    <button
-                                      type="button"
-                                      onClick={async () => {
-                                        try {
-                                          await updateReferralSaleStatus(sale.id, 'paid');
-                                          onNotify(
-                                            'Commission Marked Paid',
-                                            `Settled ${formatPrice(
-                                              sale.commissionAmount
-                                            )} for ${sale.referralCode}.`
-                                          );
-                                        } catch (err) {
-                                          onNotify(
-                                            'Update Failed',
-                                            extractReadableError(
-                                              err,
-                                              'Could not mark commission paid.'
-                                            )
-                                          );
-                                        }
-                                      }}
-                                      className="px-3 py-1.5 bg-[#166534] text-white hover:opacity-90 rounded-full text-xs font-semibold"
-                                    >
-                                      Mark Paid
-                                    </button>
-                                  )}
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          try {
+                                            await updateReferralSaleStatus(sale.id, 'paid');
+                                            onNotify(
+                                              'Commission Marked Paid',
+                                              `Settled ${formatPrice(
+                                                sale.commissionAmount
+                                              )} for ${sale.referralCode}.`
+                                            );
+                                          } catch (err) {
+                                            onNotify(
+                                              'Update Failed',
+                                              extractReadableError(
+                                                err,
+                                                'Could not mark commission paid.'
+                                              )
+                                            );
+                                          }
+                                        }}
+                                        className="px-3 py-1.5 bg-[#166534] text-white hover:opacity-90 rounded-full text-xs font-semibold"
+                                      >
+                                        Mark Paid
+                                      </button>
+                                    )}
 
                                   {sale.commissionStatus === 'paid' && (
                                     <button
@@ -8577,11 +8550,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setAuditActorFilter('ALL')}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                            auditActorFilter === 'ALL'
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${auditActorFilter === 'ALL'
                               ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
                               : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A]'
-                          }`}
+                            }`}
                         >
                           All Admins ({auditLogs.length})
                         </button>
@@ -8594,11 +8566,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 auditActorFilter === actor.key ? 'ALL' : actor.key
                               )
                             }
-                            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                              auditActorFilter === actor.key
+                            className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${auditActorFilter === actor.key
                                 ? 'bg-[#0A0A0A] text-[#FACC15] border-[#0A0A0A]'
                                 : 'bg-[#F7F7F8] text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
-                            }`}
+                              }`}
                           >
                             @{actor.username} ({actor.count})
                           </button>
@@ -8614,7 +8585,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="text"
                         value={auditSearch}
-                        onChange={(R) => setAuditSearch(e.target.value)}
+                        onChange={(e) => setAuditSearch(e.target.value)}
                         placeholder="Search user, perfume, price, or change..."
                         aria-label="Search audit trail"
                         className="w-full pl-10 pr-4 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
@@ -8623,7 +8594,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                     <select
                       value={auditActorFilter}
-                      onChange={(R) => setAuditActorFilter(e.target.value)}
+                      onChange={(e) => setAuditActorFilter(e.target.value)}
                       aria-label="Filter by admin username"
                       className="px-3.5 py-2.5 bg-white border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
                     >
@@ -8637,7 +8608,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                     <select
                       value={auditSectionFilter}
-                      onChange={(R) =>
+                      onChange={(e) =>
                         setAuditSectionFilter(e.target.value as 'all' | AuditSection)
                       }
                       aria-label="Filter by dashboard section"
@@ -8659,7 +8630,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                     <select
                       value={auditActionFilter}
-                      onChange={(R) =>
+                      onChange={(e) =>
                         setAuditActionFilter(e.target.value as 'all' | AuditAction)
                       }
                       aria-label="Filter by action type"
@@ -8697,19 +8668,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           entry.action === 'create'
                             ? 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]'
                             : entry.action === 'delete'
-                            ? 'bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]'
-                            : entry.action === 'import'
-                            ? 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]'
-                            : 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]';
+                              ? 'bg-[#FEE2E2] text-[#991B1B] border-[#FCA5A5]'
+                              : entry.action === 'import'
+                                ? 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]'
+                                : 'bg-[#DBEAFE] text-[#1E40AF] border-[#BFDBFE]';
 
                         const actionLabel =
                           entry.action === 'create'
                             ? 'Created'
                             : entry.action === 'delete'
-                            ? 'Deleted'
-                            : entry.action === 'import'
-                            ? 'Imported'
-                            : 'Updated';
+                              ? 'Deleted'
+                              : entry.action === 'import'
+                                ? 'Imported'
+                                : 'Updated';
 
                         const sectionLabelMap: Record<AuditSection, string> = {
                           perfume: 'Perfume',
@@ -8848,7 +8819,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={140}
                         value={pName}
-                        onChange={(R) => setPName(e.target.value)}
+                        onChange={(e) => setPName(e.target.value)}
                         placeholder="e.g. Khamrah Qahwa"
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -8860,7 +8831,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </label>
                       <select
                         value={pBrandSelect}
-                        onChange={(R) => {
+                        onChange={(e) => {
                           const val = e.target.value;
                           setPBrandSelect(val);
                           if (val !== 'Custom' && houseImages[val] && !editingPerfumeId) {
@@ -8882,7 +8853,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           required
                           maxLength={100}
                           value={pCustomBrand}
-                          onChange={(R) => setPCustomBrand(e.target.value)}
+                          onChange={(e) => setPCustomBrand(e.target.value)}
                           placeholder="Enter fragrance house name"
                           className="mt-2 w-full px-3.5 py-2 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -8897,7 +8868,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </label>
                       <select
                         value={pCategory}
-                        onChange={(R) => setPCategory(e.target.value as FragranceCategory)}
+                        onChange={(e) => setPCategory(e.target.value as FragranceCategory)}
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl bg-white text-sm focus:outline-none focus:border-[#0A0A0A]"
                       >
                         <option value="Men">Men</option>
@@ -8914,7 +8885,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="text"
                         maxLength={100}
                         value={pConcentration}
-                        onChange={(R) => setPConcentration(e.target.value)}
+                        onChange={(e) => setPConcentration(e.target.value)}
                         placeholder="Extrait de Parfum"
                         className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -8925,7 +8896,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </label>
                       <select
                         value={pAvailability}
-                        onChange={(R) => {
+                        onChange={(e) => {
                           const next = e.target.value as AvailabilityStatus;
                           setPAvailability(next);
                           if (next === 'Out of Stock') {
@@ -8961,16 +8932,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         return (
                           <label
                             key={branchId}
-                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
-                              checked
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${checked
                                 ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
                                 : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
-                            }`}
+                              }`}
                           >
                             <input
                               type="checkbox"
                               checked={checked}
-                              onChange={(R) => {
+                              onChange={(e) => {
                                 const isChecked = e.target.checked;
                                 const next = isChecked
                                   ? normalizeBranches([...pBranches, branchId])
@@ -8985,11 +8955,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               className="sr-only"
                             />
                             <span
-                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[10px] ${
-                                checked
+                              className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[10px] ${checked
                                   ? 'bg-[#FACC15] text-[#0A0A0A] border-[#FACC15]'
                                   : 'bg-white border-[#D4D4D4]'
-                              }`}
+                                }`}
                             >
                               {checked ? '✓' : ''}
                             </span>
@@ -9022,7 +8991,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               type="text"
                               maxLength={24}
                               value={slot.size}
-                              onChange={(R) => {
+                              onChange={(e) => {
                                 const next = [...pSizes];
                                 next[idx] = { ...next[idx], size: e.target.value };
                                 setPSizes(next);
@@ -9034,7 +9003,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <input
                               type="checkbox"
                               checked={slot.available}
-                              onChange={(R) => {
+                              onChange={(e) => {
                                 const next = [...pSizes];
                                 next[idx] = { ...next[idx], available: e.target.checked };
                                 setPSizes(next);
@@ -9066,7 +9035,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               step="any"
                               disabled={!slot.available}
                               value={slot.price === null ? '' : slot.price}
-                              onChange={(R) => {
+                              onChange={(e) => {
                                 const val = e.target.value;
                                 const next = [...pSizes];
                                 next[idx] = {
@@ -9099,11 +9068,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               type="button"
                               disabled={alreadyAdded}
                               onClick={() => handleAddSizeSlot(preset)}
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${
-                                alreadyAdded
+                              className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${alreadyAdded
                                   ? 'bg-[#E5E5E5]/60 text-[#999999] border-[#E5E5E5] cursor-default'
                                   : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
-                              }`}
+                                }`}
                             >
                               + {preset}
                             </button>
@@ -9116,8 +9084,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="text"
                           maxLength={24}
                           value={customSizeInput}
-                          onChange={(R) => setCustomSizeInput(e.target.value)}
-                          onKeyDown={(R) => {
+                          onChange={(e) => setCustomSizeInput(e.target.value)}
+                          onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
                               handleAddSizeSlot(customSizeInput);
@@ -9163,11 +9131,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 type="button"
                                 onClick={() => setPImage(imgPath)}
                                 title={house}
-                                className={`aspect-square border rounded-xl overflow-hidden bg-white transition-all ${
-                                  selected
+                                className={`aspect-square border rounded-xl overflow-hidden bg-white transition-all ${selected
                                     ? 'border-2 border-[#0A0A0A] ring-2 ring-[#FACC15]'
                                     : 'border-[#E5E5E5] opacity-75 hover:opacity-100'
-                                }`}
+                                  }`}
                               >
                                 <ResilientImage
                                   src={imgPath}
@@ -9182,7 +9149,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="text"
                           maxLength={500}
                           value={pImage}
-                          onChange={(R) => setPImage(e.target.value)}
+                          onChange={(e) => setPImage(e.target.value)}
                           placeholder="/assets/images/... or https://..."
                           className="w-full px-3.5 py-2 border border-[#D4D4D4] rounded-xl text-xs font-mono focus:outline-none focus:border-[#0A0A0A]"
                         />
@@ -9199,7 +9166,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       rows={3}
                       maxLength={2000}
                       value={pDescription}
-                      onChange={(R) => setPDescription(e.target.value)}
+                      onChange={(e) => setPDescription(e.target.value)}
                       placeholder="Describe the scent profile, longevity, and occasion..."
                       className="w-full px-3.5 py-2.5 border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
                     />
@@ -9213,7 +9180,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="text"
                         value={pTopNotes}
-                        onChange={(R) => setPTopNotes(e.target.value)}
+                        onChange={(e) => setPTopNotes(e.target.value)}
                         placeholder="Saffron, Bergamot"
                         className="w-full px-3 py-2 border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -9225,7 +9192,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="text"
                         value={pHeartNotes}
-                        onChange={(R) => setPHeartNotes(e.target.value)}
+                        onChange={(e) => setPHeartNotes(e.target.value)}
                         placeholder="Rose, Praline"
                         className="w-full px-3 py-2 border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -9237,7 +9204,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <input
                         type="text"
                         value={pBaseNotes}
-                        onChange={(R) => setPBaseNotes(e.target.value)}
+                        onChange={(e) => setPBaseNotes(e.target.value)}
                         placeholder="Oud, Vanilla, Musk"
                         className="w-full px-3 py-2 border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                       />
@@ -9251,7 +9218,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={pBestseller}
-                          onChange={(R) => setPBestseller(e.target.checked)}
+                          onChange={(e) => setPBestseller(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span>Show in Best Sellers</span>
@@ -9260,7 +9227,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={pFeatured}
-                          onChange={(R) => setPFeatured(e.target.checked)}
+                          onChange={(e) => setPFeatured(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <span>Featured Listing</span>
@@ -9269,7 +9236,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={pUnboxed}
-                          onChange={(R) => setPUnboxed(e.target.checked)}
+                          onChange={(e) => setPUnboxed(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <Package className="w-3.5 h-3.5" />
@@ -9279,7 +9246,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={pIsNewArrival}
-                          onChange={(R) => setPIsNewArrival(e.target.checked)}
+                          onChange={(e) => setPIsNewArrival(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <Sparkles className="w-3.5 h-3.5" />
@@ -9289,7 +9256,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         <input
                           type="checkbox"
                           checked={pOnSpecial}
-                          onChange={(R) => setPOnSpecial(e.target.checked)}
+                          onChange={(e) => setPOnSpecial(e.target.checked)}
                           className="accent-[#0A0A0A] w-4 h-4"
                         />
                         <Sparkles className="w-3.5 h-3.5" />
@@ -9308,7 +9275,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               type="text"
                               maxLength={60}
                               value={pSpecialLabel}
-                              onChange={(R) => setPSpecialLabel(e.target.value)}
+                              onChange={(e) => setPSpecialLabel(e.target.value)}
                               placeholder="Black Friday Special"
                               className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
                             />
@@ -9328,22 +9295,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setPSpecialDiscountType('percentage')}
-                                  className={`px-2.5 py-0.5 rounded-full transition-colors ${
-                                    pSpecialDiscountType === 'percentage'
+                                  className={`px-2.5 py-0.5 rounded-full transition-colors ${pSpecialDiscountType === 'percentage'
                                       ? 'bg-[#0A0A0A] text-white'
                                       : 'text-[#525252] hover:text-[#0A0A0A]'
-                                  }`}
+                                    }`}
                                 >
                                   % Off
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setPSpecialDiscountType('fixed')}
-                                  className={`px-2.5 py-0.5 rounded-full transition-colors ${
-                                    pSpecialDiscountType === 'fixed'
+                                  className={`px-2.5 py-0.5 rounded-full transition-colors ${pSpecialDiscountType === 'fixed'
                                       ? 'bg-[#0A0A0A] text-white'
                                       : 'text-[#525252] hover:text-[#0A0A0A]'
-                                  }`}
+                                    }`}
                                 >
                                   -E Amount
                                 </button>
@@ -9360,7 +9325,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   max={50000}
                                   step="1"
                                   value={pSpecialDiscountAmount}
-                                  onChange={(R) =>
+                                  onChange={(e) =>
                                     setPSpecialDiscountAmount(e.target.value)
                                   }
                                   placeholder="100"
@@ -9373,7 +9338,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 min={0}
                                 max={90}
                                 value={pSpecialDiscount}
-                                onChange={(R) => setPSpecialDiscount(e.target.value)}
+                                onChange={(e) => setPSpecialDiscount(e.target.value)}
                                 className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs tabular-nums focus:outline-none focus:border-[#0A0A0A]"
                               />
                             )}
@@ -9433,8 +9398,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {savingPerfume
                         ? 'Saving...'
                         : editingPerfumeId
-                        ? 'Update Perfume'
-                        : 'Save Perfume'}
+                          ? 'Update Perfume'
+                          : 'Save Perfume'}
                     </button>
                   </div>
                 </form>
@@ -9498,7 +9463,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         id="new-owner-password"
                         type={showNewOwnerPassword ? 'text' : 'password'}
                         value={newOwnerPassword}
-                        onChange={(R) => setNewOwnerPassword(e.target.value)}
+                        onChange={(e) => setNewOwnerPassword(e.target.value)}
                         placeholder="Enter password"
                         minLength={6}
                         required
@@ -9530,7 +9495,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       id="confirm-owner-password"
                       type={showNewOwnerPassword ? 'text' : 'password'}
                       value={confirmOwnerPassword}
-                      onChange={(R) => setConfirmOwnerPassword(e.target.value)}
+                      onChange={(e) => setConfirmOwnerPassword(e.target.value)}
                       placeholder="Re-enter password"
                       minLength={6}
                       required
