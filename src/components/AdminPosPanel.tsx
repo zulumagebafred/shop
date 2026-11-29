@@ -24,7 +24,10 @@ import {
   PosSaleItem,
 } from '../types/fragrance';
 import { getEffectiveUnitPrice, getHighestAvailableSize } from '../utils/pricing';
-import { SearchablePerfumeSelect } from './SearchablePerfumeSelect';
+import {
+  SearchablePerfumeOption,
+  SearchablePerfumeSelect,
+} from './SearchablePerfumeSelect';
 
 interface AdminPosPanelProps {
   onNotify: (title: string, subtitle: string) => void;
@@ -133,6 +136,20 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
       mbabaneValue,
     };
   }, [posSales, perfumes, todayStartMs]);
+
+  const posPerfumeOptions = useMemo<SearchablePerfumeOption[]>(
+    () =>
+      perfumes.map((p) => {
+        const refPrice = getReferenceUnitPrice(p);
+        const branchQty = p.branchStock?.[posBranch];
+        return {
+          product: p,
+          detailLabel: `${p.brand} · ${formatPrice(refPrice)}`,
+          badgeText: typeof branchQty === 'number' ? `${branchQty} in stock` : undefined,
+        };
+      }),
+    [perfumes, posBranch]
+  );
 
   const selectedPerfume = useMemo(
     () => perfumes.find((p) => p.id === selectedPerfumeId) ?? null,
@@ -381,10 +398,11 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               Add Perfume to Sale
             </label>
             <SearchablePerfumeSelect
-              perfumes={perfumes}
+              options={posPerfumeOptions}
               value={selectedPerfumeId}
               onChange={handleSelectPosPerfume}
-              placeholder="Search perfume by name or brand..."
+              placeholder="Select perfume for sale..."
+              searchPlaceholder="Search perfume by name or brand..."
               ariaLabel="Select perfume for POS sale"
             />
 
