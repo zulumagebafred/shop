@@ -229,6 +229,8 @@ function detectInitialPage(): AppPage {
   const hash = window.location.hash.toLowerCase();
   if (hash === '#referral-dashboard') return 'referral-dashboard';
   if (hash === '#referral-auth' || hash === '#partners') return 'referral-auth';
+  const productParam = new URLSearchParams(window.location.search).get('product')?.trim();
+  if (productParam) return 'product';
   return 'home';
 }
 
@@ -243,9 +245,32 @@ function AppContent() {
   const [syncBannerDismissed, setSyncBannerDismissed] = useState(false);
 
   const [currentPage, setCurrentPage] = useState<AppPage>(detectInitialPage);
-  const [selectedProductId, setSelectedProductId] = useState<string>(
-    perfumes[0]?.id ?? 'sample-01'
-  );
+  const [selectedProductId, setSelectedProductId] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      const param = new URLSearchParams(window.location.search).get('product')?.trim();
+      if (param) {
+        const match = perfumes.find(
+          (p) => p.slug === param || p.id === param || p.slug.toLowerCase() === param.toLowerCase()
+        );
+        if (match) return match.id;
+      }
+    }
+    return perfumes[0]?.id ?? 'sample-01';
+  });
+
+  // Resolve ?product=<slug|id> once live catalogue loads from Firestore
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const param = new URLSearchParams(window.location.search).get('product')?.trim();
+    if (!param) return;
+    const match = perfumes.find(
+      (p) => p.slug === param || p.id === param || p.slug.toLowerCase() === param.toLowerCase()
+    );
+    if (match) {
+      setSelectedProductId(match.id);
+      setCurrentPage('product');
+    }
+  }, [perfumes]);
 
   // Sync selectedProduct cleanly with latest live perfume data
   const selectedProduct =
@@ -420,6 +445,20 @@ function AppContent() {
         setCurrentPage('referral-dashboard');
       } else if (hash === '#referral-auth' || hash === '#partners') {
         setCurrentPage('referral-auth');
+      } else {
+        const productParam = new URLSearchParams(window.location.search).get('product')?.trim();
+        if (productParam) {
+          const match = perfumes.find(
+            (p) =>
+              p.slug === productParam ||
+              p.id === productParam ||
+              p.slug.toLowerCase() === productParam.toLowerCase()
+          );
+          if (match) setSelectedProductId(match.id);
+          setCurrentPage('product');
+        } else {
+          setCurrentPage('home');
+        }
       }
     };
     window.addEventListener('hashchange', syncPortalFromLocation);
@@ -428,7 +467,7 @@ function AppContent() {
       window.removeEventListener('hashchange', syncPortalFromLocation);
       window.removeEventListener('popstate', syncPortalFromLocation);
     };
-  }, []);
+  }, [perfumes]);
 
   useEffect(() => {
     document.title =
@@ -564,11 +603,14 @@ function AppContent() {
       } else if (
         isPrivatePortalLocation(window.location.pathname, window.location.hash) ||
         new URLSearchParams(window.location.search).get('app')?.toLowerCase() === 'admin' ||
+        Boolean(new URLSearchParams(window.location.search).get('product')) ||
         ['#referral-auth', '#referral-dashboard', '#partners'].includes(
           window.location.hash.toLowerCase()
         )
       ) {
-        window.history.replaceState(null, '', '/');
+        if (page !== 'product') {
+          window.history.replaceState(null, '', '/');
+        }
       }
       setCurrentPage(page);
       forceScrollTopInstant();
@@ -580,6 +622,10 @@ function AppContent() {
     (product: FragranceProduct) => {
       setSelectedProductId(product.id);
       setCurrentPage('product');
+      if (typeof window !== 'undefined') {
+        const slugOrId = encodeURIComponent(product.slug || product.id);
+        window.history.pushState(null, '', `/?product=${slugOrId}`);
+      }
       forceScrollTopInstant();
     },
     [forceScrollTopInstant]

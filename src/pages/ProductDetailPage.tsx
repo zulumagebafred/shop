@@ -5,8 +5,10 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Link2,
   Minus,
   Plus,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
@@ -103,6 +105,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [copiedMessage, setCopiedMessage] = useState(false);
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [showNumberNotice, setShowNumberNotice] = useState(false);
   const [postOfficeError, setPostOfficeError] = useState(false);
   const [deliveryAddressError, setDeliveryAddressError] = useState(false);
@@ -245,9 +248,44 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
     }
   };
 
+  const directProductUrl = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return `${window.location.origin}/?product=${encodeURIComponent(
+      product.slug || product.id
+    )}`;
+  }, [product.slug, product.id]);
+
+  const handleCopyShareLink = async () => {
+    if (!directProductUrl) return;
+    try {
+      await navigator.clipboard.writeText(directProductUrl);
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 2200);
+    } catch {
+      // Ignore clipboard permission denial
+    }
+  };
+
+  const handleNativeShare = async () => {
+    if (!directProductUrl) return;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `${product.name} by ${product.brand} — AuraHut Co.`,
+          text: `${product.name} by ${product.brand} — Available at AuraHut Co. Manzini & Mbabane`,
+          url: directProductUrl,
+        });
+        return;
+      } catch {
+        // Fallback to copy if user cancels or share fails
+      }
+    }
+    await handleCopyShareLink();
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 pb-24 lg:pb-14 space-y-16">
-      <div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBackToShop}
@@ -256,6 +294,34 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Catalogue</span>
         </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleCopyShareLink}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] transition-colors"
+          >
+            {copiedShareLink ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                <span>Link Copied</span>
+              </>
+            ) : (
+              <>
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Copy Perfume Link</span>
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleNativeShare}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold transition-colors"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Share</span>
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
