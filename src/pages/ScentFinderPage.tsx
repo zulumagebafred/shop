@@ -10,7 +10,8 @@ import {
 } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
-import { BottleSize, FragranceProduct } from '../types/fragrance';
+import { BottleSize, FragranceProduct, PriceRangeFilter } from '../types/fragrance';
+import { matchesPriceRange } from '../utils/pricing';
 
 interface ScentFinderPageProps {
   onSelectProduct: (product: FragranceProduct) => void;
@@ -29,7 +30,16 @@ interface QuizAnswers {
   event: EventType | null;
   vibe: ScentVibe | null;
   strength: StrengthLevel | null;
+  budget: PriceRangeFilter | null;
 }
+
+const BUDGET_LABELS: Record<PriceRangeFilter, string> = {
+  'under-300': 'Under R300',
+  'under-500': 'Under R500',
+  'under-800': 'Under R800',
+  '800-plus': 'R800+',
+  all: 'Any Budget',
+};
 
 const EVENT_KEYWORDS: Record<EventType, string[]> = {
   everyday: ['bergamot', 'citrus', 'lavender', 'musk', 'apple', 'fresh', 'clean', 'sage', 'mint', 'neroli'],
@@ -141,6 +151,16 @@ function scoreProductForQuiz(
   if (product.featured) score += 5;
   if (product.onSpecial) score += 3;
 
+  // 5. Budget match
+  if (answers.budget && answers.budget !== 'all') {
+    if (matchesPriceRange(product, answers.budget)) {
+      score += 35;
+      reasons.push(`Fits your ${BUDGET_LABELS[answers.budget]} budget`);
+    } else {
+      score -= 45;
+    }
+  }
+
   if (reasons.length === 0) {
     reasons.push('Balanced signature blend from our curated house');
   }
@@ -161,9 +181,10 @@ export const ScentFinderPage: React.FC<ScentFinderPageProps> = ({
     event: null,
     vibe: null,
     strength: null,
+    budget: null,
   });
 
-  const totalSteps = 4;
+  const totalSteps = 5;
   const isComplete = step >= totalSteps;
 
   const recommendations = useMemo(() => {
@@ -179,7 +200,7 @@ export const ScentFinderPage: React.FC<ScentFinderPageProps> = ({
   }, [isComplete, perfumes, answers]);
 
   const handleRestart = () => {
-    setAnswers({ gender: null, event: null, vibe: null, strength: null });
+    setAnswers({ gender: null, event: null, vibe: null, strength: null, budget: null });
     setStep(0);
   };
 
@@ -204,7 +225,7 @@ export const ScentFinderPage: React.FC<ScentFinderPageProps> = ({
             Find Your Signature Scent
           </h1>
           <p className="text-sm sm:text-base text-white/75 max-w-2xl mx-auto leading-relaxed">
-            New to fragrances or dressing for a special event? Answer 4 quick questions and we&apos;ll recommend 3 perfumes tailored to your vibe and occasion.
+            New to fragrances or dressing for a special event? Answer 5 quick questions and we&apos;ll recommend 3 perfumes tailored to your vibe, occasion, and budget.
           </p>
         </div>
       </section>
@@ -383,7 +404,7 @@ export const ScentFinderPage: React.FC<ScentFinderPageProps> = ({
                         How strong do you want your scent to be?
                       </h2>
                       <p className="text-xs sm:text-sm text-[#525252]">
-                        Final step — we&apos;ll pick your top 3 matches right after this.
+                        Almost done — just your budget left after this.
                       </p>
                     </div>
                     <div className="grid grid-cols-1 gap-3">
@@ -409,6 +430,55 @@ export const ScentFinderPage: React.FC<ScentFinderPageProps> = ({
                             <p
                               className={`text-xs mt-0.5 ${
                                 answers.strength === opt.id ? 'text-white/75' : 'text-[#525252]'
+                              }`}
+                            >
+                              {opt.desc}
+                            </p>
+                          </div>
+                          <ArrowRight className="w-4 h-4 shrink-0 opacity-60" />
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                {step === 4 && (
+                  <>
+                    <div className="space-y-1.5">
+                      <h2 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
+                        How much are you willing to spend?
+                      </h2>
+                      <p className="text-xs sm:text-sm text-[#525252]">
+                        Final step — we&apos;ll pick your top 3 matches right after this.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {(
+                        [
+                          { id: 'under-300', title: 'Under R300', desc: '5ml / 10ml decants & everyday finds' },
+                          { id: 'under-500', title: 'Under R500', desc: 'Travel sprays & value bottles' },
+                          { id: 'under-800', title: 'Under R800', desc: 'Popular full bottles & mid-sizes' },
+                          { id: '800-plus', title: 'R800+', desc: 'Signature luxury houses & 100ml+ bottles' },
+                          { id: 'all', title: 'Any Budget', desc: 'Just show me my best scent matches' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => selectAndAdvance('budget', opt.id)}
+                          className={`p-4 rounded-2xl border text-left transition-all flex items-center justify-between gap-3 ${
+                            opt.id === 'all' ? 'sm:col-span-2' : ''
+                          } ${
+                            answers.budget === opt.id
+                              ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                              : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                          }`}
+                        >
+                          <div>
+                            <p className="text-sm font-bold">{opt.title}</p>
+                            <p
+                              className={`text-xs mt-0.5 ${
+                                answers.budget === opt.id ? 'text-white/75' : 'text-[#525252]'
                               }`}
                             >
                               {opt.desc}
@@ -464,6 +534,12 @@ export const ScentFinderPage: React.FC<ScentFinderPageProps> = ({
                   <strong className="text-[#0A0A0A]">
                     {answers.vibe ? VIBE_LABELS[answers.vibe] : 'signature style'}
                   </strong>
+                  {answers.budget && answers.budget !== 'all' && (
+                    <>
+                      {' '}
+                      · <strong className="text-[#0A0A0A]">{BUDGET_LABELS[answers.budget]}</strong>
+                    </>
+                  )}
                   . Tip: You can also try any of these in a 5ml or 10ml decant first!
                 </p>
               </div>

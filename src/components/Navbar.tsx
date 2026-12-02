@@ -179,7 +179,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   }[] = [
     {
       label: 'Scent Finder Quiz',
-      subtitle: 'Answer 4 quick questions to get 3 perfume matches',
+      subtitle: 'Answer 5 quick questions to get 3 perfume matches',
       page: 'scent-finder',
       icon: Compass,
     },
