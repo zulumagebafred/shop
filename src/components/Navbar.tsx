@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useScroll, useSpring } from 'motion/react';
 import {
   ChevronDown,
+  Compass,
   Flame,
   Gift,
   Layers,
@@ -176,6 +177,12 @@ export const Navbar: React.FC<NavbarProps> = ({
     page: AppPage;
     icon: typeof Sparkles;
   }[] = [
+    {
+      label: 'Scent Finder Quiz',
+      subtitle: 'Answer 4 quick questions to get 3 perfume matches',
+      page: 'scent-finder',
+      icon: Compass,
+    },
     {
       label: 'Discover Decants & 5ml Weekly',
       subtitle: '5ml, 10ml & 22ml travel vials + Weekly R50/R100 Special',
@@ -420,7 +427,28 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </button>
 
-            {/* 4. Decants & Combos Dropdown */}
+            {/* 4. Scent Finder */}
+            <button
+              type="button"
+              onClick={() => navigateClean('scent-finder')}
+              className={`relative py-1.5 text-[13px] tracking-wide whitespace-nowrap shrink-0 inline-flex items-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A] ${
+                currentPage === 'scent-finder'
+                  ? 'text-[#0A0A0A] font-semibold'
+                  : 'text-[#525252] hover:text-[#0A0A0A] font-medium'
+              }`}
+            >
+              <Compass className="w-3.5 h-3.5" />
+              <span>Scent Finder</span>
+              {currentPage === 'scent-finder' && (
+                <motion.span
+                  layoutId="nav-underline"
+                  transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute left-0 right-0 -bottom-0.5 h-[1.5px] bg-[#0A0A0A]"
+                />
+              )}
+            </button>
+
+            {/* 5. Decants & Combos Dropdown */}
             <div
               className="relative"
               onMouseEnter={() => handleDropdownEnter('explore')}

@@ -390,6 +390,7 @@ export type AppPage =
   | 'home'
   | 'shop'
   | 'product'
+  | 'scent-finder'
   | 'combos'
   | 'decants'
   | 'gifts'

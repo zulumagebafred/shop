@@ -23,6 +23,9 @@ const ShopPage = lazy(() =>
 const ComboLayeringPage = lazy(() =>
   import('./pages/ComboLayeringPage').then((m) => ({ default: m.ComboLayeringPage }))
 );
+const ScentFinderPage = lazy(() =>
+  import('./pages/ScentFinderPage').then((m) => ({ default: m.ScentFinderPage }))
+);
 const ProductDetailPage = lazy(() =>
   import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
 );
@@ -1131,6 +1134,17 @@ function AppContent() {
                   onBackToShop={() => handleNavigate('shop')}
                   onSelectProduct={handleSelectProduct}
                   onQuickWhatsApp={handleQuickWhatsApp}
+                />
+              )}
+
+              {currentPage === 'scent-finder' && (
+                <ScentFinderPage
+                  onSelectProduct={handleSelectProduct}
+                  onQuickWhatsApp={handleQuickWhatsApp}
+                  onAddToBasket={handleAddToBasketWrapped}
+                  onExploreShop={() =>
+                    handleNavigate('shop', { category: 'All', brand: 'All', size: 'All' })
+                  }
                 />
               )}
 
