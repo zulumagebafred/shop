@@ -568,9 +568,9 @@ function decodeCompactPerfumes(jsonStr: string): FragranceProduct[] {
       : undefined,
     branchStock: row.bst
       ? {
-          ...(typeof row.bst.mz === 'number' ? { manzini: Math.max(0, Math.floor(row.bst.mz)) } : {}),
-          ...(typeof row.bst.mb === 'number' ? { mbabane: Math.max(0, Math.floor(row.bst.mb)) } : {}),
-        }
+        ...(typeof row.bst.mz === 'number' ? { manzini: Math.max(0, Math.floor(row.bst.mz)) } : {}),
+        ...(typeof row.bst.mb === 'number' ? { mbabane: Math.max(0, Math.floor(row.bst.mb)) } : {}),
+      }
       : undefined,
     featured: Boolean(row.f),
     bestseller: Boolean(row.bs),
@@ -739,17 +739,17 @@ function readCachedWeeklySpecial(): WeeklyFiveMlSpecial | null {
         ? parsed.under800Ids.map(String).slice(0, 3)
         : [],
       womenUnder500Ids: Array.isArray(parsed.womenUnder500Ids)
-        ? parsed.womenUnder500Ids.map(String).slice(0, 3)
-        : [],
+          ? parsed.womenUnder500Ids.map(String).slice(0, 4)
+          : [],
       womenUnder800Ids: Array.isArray(parsed.womenUnder800Ids)
-        ? parsed.womenUnder800Ids.map(String).slice(0, 3)
-        : [],
+          ? parsed.womenUnder800Ids.map(String).slice(0, 2)
+          : [],
       menUnder500Ids: Array.isArray(parsed.menUnder500Ids)
-        ? parsed.menUnder500Ids.map(String).slice(0, 3)
-        : [],
+          ? parsed.menUnder500Ids.map(String).slice(0, 4)
+          : [],
       menUnder800Ids: Array.isArray(parsed.menUnder800Ids)
-        ? parsed.menUnder800Ids.map(String).slice(0, 3)
-        : [],
+          ? parsed.menUnder800Ids.map(String).slice(0, 2)
+          : [],
       fourPackPrice: Number(parsed.fourPackPrice ?? 100) || 100,
       twoPackPrice: Number(parsed.twoPackPrice ?? 50) || 50,
       exclusiveEnabled: Boolean(parsed.exclusiveEnabled),
@@ -1538,17 +1538,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
                   ? d.under800Ids.map(String).slice(0, 3)
                   : [],
                 womenUnder500Ids: Array.isArray(d.womenUnder500Ids)
-                  ? d.womenUnder500Ids.map(String).slice(0, 3)
-                  : [],
+                    ? d.womenUnder500Ids.map(String).slice(0, 4)
+                    : [],
                 womenUnder800Ids: Array.isArray(d.womenUnder800Ids)
-                  ? d.womenUnder800Ids.map(String).slice(0, 3)
-                  : [],
+                    ? d.womenUnder800Ids.map(String).slice(0, 2)
+                    : [],
                 menUnder500Ids: Array.isArray(d.menUnder500Ids)
-                  ? d.menUnder500Ids.map(String).slice(0, 3)
-                  : [],
+                    ? d.menUnder500Ids.map(String).slice(0, 4)
+                    : [],
                 menUnder800Ids: Array.isArray(d.menUnder800Ids)
-                  ? d.menUnder800Ids.map(String).slice(0, 3)
-                  : [],
+                    ? d.menUnder800Ids.map(String).slice(0, 2)
+                    : [],
                 fourPackPrice:
                   Number.isFinite(fourPrice) && fourPrice > 0 ? fourPrice : 100,
                 twoPackPrice:
@@ -1855,8 +1855,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             rawCreated && typeof rawCreated.toMillis === 'function'
               ? rawCreated.toMillis()
               : typeof d.createdAtMs === 'number'
-              ? d.createdAtMs
-              : Date.now();
+                ? d.createdAtMs
+                : Date.now();
           const rawItems = Array.isArray(d.items) ? d.items : [];
           const mappedItems: PosSaleItem[] = rawItems.map((it: Record<string, unknown>) => ({
             productId: String(it.productId ?? ''),
@@ -4270,26 +4270,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           .filter((id) => Boolean(id) && (!exclude || !exclude.has(id)))
           .slice(0, maxLen);
 
-      const womenUnder500Ids = sanitizeList(next.womenUnder500Ids ?? [], 3);
+      const womenUnder500Ids = sanitizeList(next.womenUnder500Ids ?? [], 4);
       const womenUnder800Ids = sanitizeList(
         next.womenUnder800Ids ?? [],
-        3,
+        2,
         new Set(womenUnder500Ids)
       );
-      const menUnder500Ids = sanitizeList(next.menUnder500Ids ?? [], 3);
+      const menUnder500Ids = sanitizeList(next.menUnder500Ids ?? [], 4);
       const menUnder800Ids = sanitizeList(
         next.menUnder800Ids ?? [],
-        3,
+        2,
         new Set(menUnder500Ids)
       );
 
       const under500Ids = sanitizeList(
         next.under500Ids.length > 0 ? next.under500Ids : womenUnder500Ids,
-        3
+        4
       );
       const under800Ids = sanitizeList(
         next.under800Ids.length > 0 ? next.under800Ids : womenUnder800Ids,
-        3,
+        2,
         new Set(under500Ids)
       );
 

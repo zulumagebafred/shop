@@ -191,14 +191,14 @@ function buildTierCandidate(
   );
   const fiveMlPrice = fiveMlOption
     ? getEffectiveUnitPrice(
-        fiveMlOption.price,
-        product.onSpecial,
-        product.specialDiscountPercent,
-        product.specialDiscountType,
-        product.specialDiscountAmount,
-        fiveMlOption.size,
-        product.sizes
-      )
+      fiveMlOption.price,
+      product.onSpecial,
+      product.specialDiscountPercent,
+      product.specialDiscountType,
+      product.specialDiscountAmount,
+      fiveMlOption.size,
+      product.sizes
+    )
     : null;
 
   return {
@@ -223,7 +223,7 @@ function buildTierPoolsFromProducts(eligibleProducts: FragranceProduct[]): {
   const baseCandidates = baseEligible.map((p) => buildTierCandidate(p, true));
 
   const strictUnder500 = baseCandidates.filter(
-    (c) => c.tierPrice !== null && c.tierPrice <= 500
+      (c) => c.tierPrice !== null && c.tierPrice < 400
   );
   const strictUnder500Ids = new Set(strictUnder500.map((c) => c.product.id));
 
@@ -231,444 +231,443 @@ function buildTierPoolsFromProducts(eligibleProducts: FragranceProduct[]): {
     (c) =>
       !strictUnder500Ids.has(c.product.id) &&
       c.tierPrice !== null &&
-      c.tierPrice > 500 &&
-      c.tierPrice <= 800
+      c.tierPrice >= 400
   );
 
   let under500Pool = [...strictUnder500];
   let under800Pool = [...strictUnder800];
   let usingFallbackTiers = false;
 
-  if (under500Pool.length < 3) {
-    usingFallbackTiers = true;
-    const usedIds = new Set([
-      ...under500Pool.map((c) => c.product.id),
-      ...under800Pool.map((c) => c.product.id),
-    ]);
-    const budgetFallback = baseCandidates
-      .filter(
-        (c) =>
-          !usedIds.has(c.product.id) && matchesPriceRange(c.product, 'under-500')
-      )
-      .sort((a, b) => (a.tierPrice ?? 99999) - (b.tierPrice ?? 99999))
-      .map((c) => ({ ...c, isStrictTierMatch: false }));
-
-    under500Pool = [...under500Pool, ...budgetFallback];
-
-    if (under500Pool.length < 3) {
-      const stillUsed = new Set([
+    if (under500Pool.length < 4) {
+      usingFallbackTiers = true;
+      const usedIds = new Set([
         ...under500Pool.map((c) => c.product.id),
         ...under800Pool.map((c) => c.product.id),
       ]);
-      const sortedRest = baseCandidates
-        .filter((c) => !stillUsed.has(c.product.id))
-        .sort((a, b) => (a.tierPrice ?? 99999) - (b.tierPrice ?? 99999))
-        .map((c) => ({ ...c, isStrictTierMatch: false }));
-      for (const candidate of sortedRest) {
-        if (under500Pool.length >= Math.max(3, Math.floor(baseCandidates.length / 2))) {
-          break;
-        }
-        under500Pool.push(candidate);
-      }
-    }
-  }
-
-  const assignedTo500Ids = new Set(under500Pool.map((c) => c.product.id));
-  under800Pool = under800Pool.filter((c) => !assignedTo500Ids.has(c.product.id));
-
-  if (under800Pool.length < 3) {
-    usingFallbackTiers = true;
-    const under800Fallback = baseCandidates
-      .filter(
-        (c) =>
-          !assignedTo500Ids.has(c.product.id) &&
-          !under800Pool.some((u) => u.product.id === c.product.id) &&
-          matchesPriceRange(c.product, 'under-800')
-      )
-      .sort((a, b) => (a.tierPrice ?? 99999) - (b.tierPrice ?? 99999))
-      .map((c) => ({ ...c, isStrictTierMatch: false }));
-
-    under800Pool = [...under800Pool, ...under800Fallback];
-
-    if (under800Pool.length < 3) {
-      const usedSet = new Set([
-        ...assignedTo500Ids,
-        ...under800Pool.map((c) => c.product.id),
-      ]);
-      const rest = baseCandidates
-        .filter((c) => !usedSet.has(c.product.id))
-        .sort((a, b) => (a.tierPrice ?? 99999) - (b.tierPrice ?? 99999))
-        .map((c) => ({ ...c, isStrictTierMatch: false }));
-      under800Pool = [...under800Pool, ...rest];
-    }
-  }
-
-  return { under500Pool, under800Pool, usingFallbackTiers };
-}
-
-/**
- * Separates in-stock fragrances into Under E500 and Under E800 pools across all categories.
- */
-export function buildWeeklyTierPools(perfumes: FragranceProduct[]): {
-  under500Pool: WeeklyTierCandidate[];
-  under800Pool: WeeklyTierCandidate[];
-  usingFallbackTiers: boolean;
-} {
-  const inStock = perfumes.filter((p) => p.availability !== 'Out of Stock');
-  return buildTierPoolsFromProducts(inStock);
-}
-
-/**
- * Builds Under E500 and Under E800 pools specifically for 'Women' or 'Men'.
- * Strictly prioritizes `p.category === audience`, supplements with `Unisex` only when needed
- * to ensure both tiers have at least 2 picks, and excludes Out of Stock perfumes.
- */
-export function buildWeeklyTierPoolsForAudience(
-  perfumes: FragranceProduct[],
-  audience: WeeklyFiveMlAudience
-): {
-  under500Pool: WeeklyTierCandidate[];
-  under800Pool: WeeklyTierCandidate[];
-  usingFallbackTiers: boolean;
-  usingUnisexSupplement: boolean;
-} {
-  const inStock = perfumes.filter((p) => p.availability !== 'Out of Stock');
-  const strictAudience = inStock.filter((p) => p.category === audience);
-  const unisexProducts = inStock.filter((p) => p.category === 'Unisex');
-
-  const strictAttempt = buildTierPoolsFromProducts(strictAudience);
-  const strictHasEnough =
-    strictAttempt.under500Pool.length >= 3 &&
-    strictAttempt.under800Pool.length >= 3 &&
-    strictAudience.length >= 6;
-
-  // Include Unisex in the admin dropdown / supplemental pool when strict pool lacks depth,
-  // while keeping strict audience picks prioritized in random selection.
-  if (strictHasEnough && !strictAttempt.usingFallbackTiers) {
-    // Still append Unisex options sorted after strict options so admin pickers can browse both if desired
-    const unisexAttempt = buildTierPoolsFromProducts(unisexProducts);
-    const seen500 = new Set(strictAttempt.under500Pool.map((c) => c.product.id));
-    const seen800 = new Set(strictAttempt.under800Pool.map((c) => c.product.id));
-    return {
-      under500Pool: [
-        ...strictAttempt.under500Pool,
-        ...unisexAttempt.under500Pool.filter(
-          (c) => !seen500.has(c.product.id) && !seen800.has(c.product.id)
-        ),
-      ],
-      under800Pool: [
-        ...strictAttempt.under800Pool,
-        ...unisexAttempt.under800Pool.filter(
-          (c) => !seen800.has(c.product.id) && !seen500.has(c.product.id)
-        ),
-      ],
-      usingFallbackTiers: false,
-      usingUnisexSupplement: false,
-    };
-  }
-
-  const audiencePlusUnisex = [...strictAudience, ...unisexProducts];
-  if (audiencePlusUnisex.length >= 6) {
-    const combinedAttempt = buildTierPoolsFromProducts(audiencePlusUnisex);
-    return {
-      ...combinedAttempt,
-      usingUnisexSupplement: true,
-    };
-  }
-
-  const allInStockAttempt = buildTierPoolsFromProducts(inStock);
-  return {
-    ...allInStockAttempt,
-    usingUnisexSupplement: true,
-  };
-}
-
-/**
- * Deterministically picks 2 Under-E500 + 2 Under-E800 perfumes for a specific gender lineup.
- */
-export function pickRandomWeeklyAudienceIds(
-  perfumes: FragranceProduct[],
-  audience: WeeklyFiveMlAudience,
-  weekKey: string,
-  seedOffset: number = 0
-): { under500Ids: string[]; under800Ids: string[] } {
-  const { under500Pool, under800Pool } = buildWeeklyTierPoolsForAudience(perfumes, audience);
-
-  const sortBucketed = (pool: WeeklyTierCandidate[], salt: string) => {
-    const strictFirst = pool.filter((c) => c.product.category === audience);
-    const unisexNext = pool.filter((c) => c.product.category === 'Unisex');
-    const restLast = pool.filter(
-      (c) => c.product.category !== audience && c.product.category !== 'Unisex'
-    );
-    return [
-      ...seededShuffle(strictFirst, `${salt}:strict`),
-      ...seededShuffle(unisexNext, `${salt}:unisex`),
-      ...seededShuffle(restLast, `${salt}:rest`),
-    ];
-  };
-
-  const tag = audience.toLowerCase();
-  const shuffled500 = sortBucketed(under500Pool, `${weekKey}:${tag}:u500:${seedOffset}`);
-  const picked500 = shuffled500.slice(0, 3);
-  const picked500Ids = new Set(picked500.map((c) => c.product.id));
-
-  const distinct800Pool = under800Pool.filter((c) => !picked500Ids.has(c.product.id));
-  const shuffled800 = sortBucketed(distinct800Pool, `${weekKey}:${tag}:u800:${seedOffset}`);
-  const picked800 = shuffled800.slice(0, 3);
-
-  return {
-    under500Ids: picked500.map((c) => c.product.id),
-    under800Ids: picked800.map((c) => c.product.id),
-  };
-}
-
-/**
- * Legacy helper returning a general draw across both genders (kept for compatibility).
- */
-export function pickRandomWeeklyIds(
-  perfumes: FragranceProduct[],
-  weekKey: string,
-  seedOffset: number = 0
-): { under500Ids: string[]; under800Ids: string[] } {
-  return pickRandomWeeklyAudienceIds(perfumes, 'Women', weekKey, seedOffset);
-}
-
-function resolveAudienceLineup(
-  perfumes: FragranceProduct[],
-  audience: WeeklyFiveMlAudience,
-  savedUnder500Ids: string[],
-  savedUnder800Ids: string[],
-  weekKey: string,
-  seedOffset: number,
-  shouldUseSavedOverrides: boolean
-): ResolvedWeeklyAudienceLineup {
-  const {
-    under500Pool,
-    under800Pool,
-    usingFallbackTiers,
-    usingUnisexSupplement,
-  } = buildWeeklyTierPoolsForAudience(perfumes, audience);
-
-  const randomFallback = pickRandomWeeklyAudienceIds(
-    perfumes,
-    audience,
-    weekKey,
-    seedOffset
-  );
-
-  const pool500ById = new Map(under500Pool.map((c) => [c.product.id, c]));
-  const pool800ById = new Map(under800Pool.map((c) => [c.product.id, c]));
-  const inStockMatchingById = new Map(
-    perfumes
-      .filter(
-        (p) =>
-          p.availability !== 'Out of Stock' &&
-          (p.category === audience || p.category === 'Unisex')
-      )
-      .map((p) => [p.id, buildTierCandidate(p, false)])
-  );
-  const anyInStockById = new Map(
-    perfumes
-      .filter((p) => p.availability !== 'Out of Stock')
-      .map((p) => [p.id, buildTierCandidate(p, false)])
-  );
-
-  const findCandidate = (
-    id: string,
-    primaryPool: Map<string, WeeklyTierCandidate>
-  ): WeeklyTierCandidate | undefined => {
-    return (
-      primaryPool.get(id) ??
-      inStockMatchingById.get(id) ??
-      (under500Pool.length + under800Pool.length < 6 ? anyInStockById.get(id) : undefined)
-    );
-  };
-
-  const resolved500: WeeklyTierCandidate[] = [];
-  const chosenIds = new Set<string>();
-
-  if (shouldUseSavedOverrides) {
-    for (const id of savedUnder500Ids) {
-      if (resolved500.length >= 3) break;
-      if (chosenIds.has(id)) continue;
-      const candidate = findCandidate(id, pool500ById);
-      if (candidate) {
-        resolved500.push(candidate);
-        chosenIds.add(id);
-      }
-    }
-  }
-
-  for (const id of randomFallback.under500Ids) {
-    if (resolved500.length >= 3) break;
-    if (chosenIds.has(id)) continue;
-    const candidate = pool500ById.get(id) ?? anyInStockById.get(id);
-    if (candidate) {
-      resolved500.push(candidate);
-      chosenIds.add(id);
-    }
-  }
-
-  const resolved800: WeeklyTierCandidate[] = [];
-
-  if (shouldUseSavedOverrides) {
-    for (const id of savedUnder800Ids) {
-      if (resolved800.length >= 3) break;
-      if (chosenIds.has(id)) continue;
-      const candidate = findCandidate(id, pool800ById);
-      if (candidate) {
-        resolved800.push(candidate);
-        chosenIds.add(id);
-      }
-    }
-  }
-
-  for (const id of randomFallback.under800Ids) {
-    if (resolved800.length >= 3) break;
-    if (chosenIds.has(id)) continue;
-    const candidate = pool800ById.get(id) ?? anyInStockById.get(id);
-    if (candidate) {
-      resolved800.push(candidate);
-      chosenIds.add(id);
-    }
-  }
-
-  return {
-    audience,
-    under500Picks: resolved500,
-    under800Picks: resolved800,
-    allFourPicks: [...resolved500.slice(0, 2), ...resolved800.slice(0, 2)],
-    under500Pool,
-    under800Pool,
-    usingFallbackTiers,
-    usingUnisexSupplement,
-    isManualOverrideForWeek:
-      shouldUseSavedOverrides &&
-      (savedUnder500Ids.length > 0 || savedUnder800Ids.length > 0),
-  };
-}
-
-/**
- * Resolves the active Weekly 5ml Special lineup for both Women and Men.
- * Automatically rotates picks on a new week when autoRotateWeekly is enabled,
- * and replaces any Out of Stock items cleanly with valid same-tier candidates.
- */
-export function resolveWeeklyFiveMlSelection(
-  perfumes: FragranceProduct[],
-  config: WeeklyFiveMlSpecial = DEFAULT_WEEKLY_FIVE_ML_SPECIAL,
-  nowMs: number = Date.now()
-): ResolvedWeeklyFiveMl {
-  const windowInfo = getWeekWindowBounds(nowMs);
-
-  const isStaleWeek =
-    Boolean(config.autoRotateWeekly) &&
-    Boolean(config.weekKey) &&
-    config.weekKey !== windowInfo.weekKey;
-
-  const effectiveSeedOffset = isStaleWeek ? 0 : Math.max(0, Number(config.seedOffset ?? 0));
-  const shouldUseSavedOverrides = !isStaleWeek;
-
-  const womenLineup = resolveAudienceLineup(
-    perfumes,
-    'Women',
-    config.womenUnder500Ids ?? [],
-    config.womenUnder800Ids ?? [],
-    windowInfo.weekKey,
-    effectiveSeedOffset,
-    shouldUseSavedOverrides
-  );
-
-  const menLineup = resolveAudienceLineup(
-    perfumes,
-    'Men',
-    config.menUnder500Ids ?? [],
-    config.menUnder800Ids ?? [],
-    windowInfo.weekKey,
-    effectiveSeedOffset,
-    shouldUseSavedOverrides
-  );
-
-  const fourPackPrice =
-    Number.isFinite(Number(config.fourPackPrice)) && config.fourPackPrice > 0
-      ? config.fourPackPrice
-      : 100;
-  const twoPackPrice =
-    Number.isFinite(Number(config.twoPackPrice)) && config.twoPackPrice > 0
-      ? Math.min(fourPackPrice, config.twoPackPrice)
-      : 50;
-
-  return {
-    enabled: Boolean(config.enabled),
-    weekKey: windowInfo.weekKey,
-    weekLabel: windowInfo.label,
-    weekEndMs: windowInfo.endMs,
-    fourPackPrice,
-    twoPackPrice,
-    women: womenLineup,
-    men: menLineup,
-    under500Picks: womenLineup.under500Picks,
-    under800Picks: womenLineup.under800Picks,
-    allFourPicks: womenLineup.allFourPicks,
-    under500Pool: womenLineup.under500Pool,
-    under800Pool: womenLineup.under800Pool,
-    usingFallbackTiers:
-      womenLineup.usingFallbackTiers || menLineup.usingFallbackTiers,
-    isManualOverrideForWeek:
-      womenLineup.isManualOverrideForWeek || menLineup.isManualOverrideForWeek,
-  };
-}
-
-/**
- * Resolves owner-curated Exclusive 5ml Special items against live catalogue products,
- * preserving each owner-picked custom 5ml price and filtering out Out of Stock items.
- */
-export function resolveExclusiveFiveMlItems(
-  perfumes: FragranceProduct[],
-  config: WeeklyFiveMlSpecial = DEFAULT_WEEKLY_FIVE_ML_SPECIAL
-): ResolvedExclusiveFiveMlItem[] {
-  const byId = new Map(perfumes.map((p) => [p.id, p]));
-  const items = Array.isArray(config.exclusiveItems) ? config.exclusiveItems : [];
-  const seen = new Set<string>();
-  const resolved: ResolvedExclusiveFiveMlItem[] = [];
-
-  const normalizeSizeKey = (label: string) => label.trim().toLowerCase().replace(/\s+/g, '');
-
-  for (const entry of items) {
-    if (!entry || !entry.perfumeId || seen.has(entry.perfumeId)) continue;
-    const product = byId.get(entry.perfumeId);
-    if (!product || product.availability === 'Out of Stock') continue;
-    const customPrice = Number(entry.customPrice);
-    if (!Number.isFinite(customPrice) || customPrice <= 0) continue;
-
-    const sizeLabel = (entry.sizeLabel ?? '').trim().slice(0, 40) || '5ml';
-    const targetKey = normalizeSizeKey(sizeLabel);
-
-    seen.add(entry.perfumeId);
-    const matchingSizeOpt = product.sizes.find(
-      (s) =>
-        s.available &&
-        s.price !== null &&
-        normalizeSizeKey(s.size) === targetKey
-    );
-    const catalogueFiveMlPrice = matchingSizeOpt
-      ? getEffectiveUnitPrice(
-          matchingSizeOpt.price,
-          product.onSpecial,
-          product.specialDiscountPercent,
-          product.specialDiscountType,
-          product.specialDiscountAmount,
-          matchingSizeOpt.size,
-          product.sizes
+      const budgetFallback = baseCandidates
+        .filter(
+          (c) =>
+            !usedIds.has(c.product.id) && matchesPriceRange(c.product, 'under-500')
         )
-      : null;
+        .sort((a, b) => (a.tierPrice ?? 99999) - (b.tierPrice ?? 99999))
+        .map((c) => ({ ...c, isStrictTierMatch: false }));
 
-    resolved.push({
-      product,
-      sizeLabel,
-      customPrice,
-      catalogueFiveMlPrice,
-    });
-  }
+      under500Pool = [...under500Pool, ...budgetFallback];
 
-  return resolved;
-}
+        if (under500Pool.length < 4) {
+          const stillUsed = new Set([
+            ...under500Pool.map((c) => c.product.id),
+            ...under800Pool.map((c) => c.product.id),
+          ]);
+          const sortedRest = baseCandidates
+            .filter((c) => !stillUsed.has(c.product.id))
+            .sort((a, b) => (a.tierPrice ?? 99999) - (b.tierPrice ?? 99999))
+            .map((c) => ({ ...c, isStrictTierMatch: false }));
+          for (const candidate of sortedRest) {
+              if (under500Pool.length >= Math.max(4, Math.floor(baseCandidates.length / 2))) {
+                break;
+              }
+              under500Pool.push(candidate);
+            }
+          }
+        }
+
+        const assignedTo500Ids = new Set(under500Pool.map((c) => c.product.id));
+        under800Pool = under800Pool.filter((c) => !assignedTo500Ids.has(c.product.id));
+
+          if (under800Pool.length < 2) {
+            usingFallbackTiers = true;
+            const under800Fallback = baseCandidates
+              .filter(
+                (c) =>
+                  !assignedTo500Ids.has(c.product.id) &&
+                  !under800Pool.some((u) => u.product.id === c.product.id) &&
+          matchesPriceRange(c.product, '800-plus')
+              )
+              .sort((a, b) => (b.tierPrice ?? 0) - (a.tierPrice ?? 0))
+              .map((c) => ({ ...c, isStrictTierMatch: false }));
+
+            under800Pool = [...under800Pool, ...under800Fallback];
+
+              if (under800Pool.length < 2) {
+                const usedSet = new Set([
+                  ...assignedTo500Ids,
+                  ...under800Pool.map((c) => c.product.id),
+                ]);
+                const rest = baseCandidates
+                  .filter((c) => !usedSet.has(c.product.id))
+                  .sort((a, b) => (b.tierPrice ?? 0) - (a.tierPrice ?? 0))
+                  .map((c) => ({ ...c, isStrictTierMatch: false }));
+                under800Pool = [...under800Pool, ...rest];
+              }
+            }
+
+            return { under500Pool, under800Pool, usingFallbackTiers };
+          }
+
+          /**
+           * Separates in-stock fragrances into Under E500 and Under E800 pools across all categories.
+           */
+          export function buildWeeklyTierPools(perfumes: FragranceProduct[]): {
+            under500Pool: WeeklyTierCandidate[];
+            under800Pool: WeeklyTierCandidate[];
+            usingFallbackTiers: boolean;
+          } {
+            const inStock = perfumes.filter((p) => p.availability !== 'Out of Stock');
+            return buildTierPoolsFromProducts(inStock);
+          }
+
+          /**
+           * Builds Under E500 and Under E800 pools specifically for 'Women' or 'Men'.
+           * Strictly prioritizes `p.category === audience`, supplements with `Unisex` only when needed
+           * to ensure both tiers have at least 2 picks, and excludes Out of Stock perfumes.
+           */
+          export function buildWeeklyTierPoolsForAudience(
+            perfumes: FragranceProduct[],
+            audience: WeeklyFiveMlAudience
+          ): {
+            under500Pool: WeeklyTierCandidate[];
+            under800Pool: WeeklyTierCandidate[];
+            usingFallbackTiers: boolean;
+            usingUnisexSupplement: boolean;
+          } {
+            const inStock = perfumes.filter((p) => p.availability !== 'Out of Stock');
+            const strictAudience = inStock.filter((p) => p.category === audience);
+            const unisexProducts = inStock.filter((p) => p.category === 'Unisex');
+
+            const strictAttempt = buildTierPoolsFromProducts(strictAudience);
+            const strictHasEnough =
+              strictAttempt.under500Pool.length >= 4 &&
+              strictAttempt.under800Pool.length >= 2 &&
+              strictAudience.length >= 6;
+
+            // Include Unisex in the admin dropdown / supplemental pool when strict pool lacks depth,
+            // while keeping strict audience picks prioritized in random selection.
+            if (strictHasEnough && !strictAttempt.usingFallbackTiers) {
+              // Still append Unisex options sorted after strict options so admin pickers can browse both if desired
+              const unisexAttempt = buildTierPoolsFromProducts(unisexProducts);
+              const seen500 = new Set(strictAttempt.under500Pool.map((c) => c.product.id));
+              const seen800 = new Set(strictAttempt.under800Pool.map((c) => c.product.id));
+              return {
+                under500Pool: [
+                  ...strictAttempt.under500Pool,
+                  ...unisexAttempt.under500Pool.filter(
+                    (c) => !seen500.has(c.product.id) && !seen800.has(c.product.id)
+                  ),
+                ],
+                under800Pool: [
+                  ...strictAttempt.under800Pool,
+                  ...unisexAttempt.under800Pool.filter(
+                    (c) => !seen800.has(c.product.id) && !seen500.has(c.product.id)
+                  ),
+                ],
+                usingFallbackTiers: false,
+                usingUnisexSupplement: false,
+              };
+            }
+
+            const audiencePlusUnisex = [...strictAudience, ...unisexProducts];
+            if (audiencePlusUnisex.length >= 6) {
+              const combinedAttempt = buildTierPoolsFromProducts(audiencePlusUnisex);
+              return {
+                ...combinedAttempt,
+                usingUnisexSupplement: true,
+              };
+            }
+
+            const allInStockAttempt = buildTierPoolsFromProducts(inStock);
+            return {
+              ...allInStockAttempt,
+              usingUnisexSupplement: true,
+            };
+          }
+
+          /**
+           * Deterministically picks 2 Under-E500 + 2 Under-E800 perfumes for a specific gender lineup.
+           */
+          export function pickRandomWeeklyAudienceIds(
+            perfumes: FragranceProduct[],
+            audience: WeeklyFiveMlAudience,
+            weekKey: string,
+            seedOffset: number = 0
+          ): { under500Ids: string[]; under800Ids: string[] } {
+            const { under500Pool, under800Pool } = buildWeeklyTierPoolsForAudience(perfumes, audience);
+
+            const sortBucketed = (pool: WeeklyTierCandidate[], salt: string) => {
+              const strictFirst = pool.filter((c) => c.product.category === audience);
+              const unisexNext = pool.filter((c) => c.product.category === 'Unisex');
+              const restLast = pool.filter(
+                (c) => c.product.category !== audience && c.product.category !== 'Unisex'
+              );
+              return [
+                ...seededShuffle(strictFirst, `${salt}:strict`),
+                ...seededShuffle(unisexNext, `${salt}:unisex`),
+                ...seededShuffle(restLast, `${salt}:rest`),
+              ];
+            };
+
+            const tag = audience.toLowerCase();
+            const shuffled500 = sortBucketed(under500Pool, `${weekKey}:${tag}:u500:${seedOffset}`);
+            const picked500 = shuffled500.slice(0, 4);
+            const picked500Ids = new Set(picked500.map((c) => c.product.id));
+
+            const distinct800Pool = under800Pool.filter((c) => !picked500Ids.has(c.product.id));
+            const shuffled800 = sortBucketed(distinct800Pool, `${weekKey}:${tag}:u800:${seedOffset}`);
+            const picked800 = shuffled800.slice(0, 2);
+
+            return {
+              under500Ids: picked500.map((c) => c.product.id),
+              under800Ids: picked800.map((c) => c.product.id),
+            };
+          }
+
+          /**
+           * Legacy helper returning a general draw across both genders (kept for compatibility).
+           */
+          export function pickRandomWeeklyIds(
+            perfumes: FragranceProduct[],
+            weekKey: string,
+            seedOffset: number = 0
+          ): { under500Ids: string[]; under800Ids: string[] } {
+            return pickRandomWeeklyAudienceIds(perfumes, 'Women', weekKey, seedOffset);
+          }
+
+          function resolveAudienceLineup(
+            perfumes: FragranceProduct[],
+            audience: WeeklyFiveMlAudience,
+            savedUnder500Ids: string[],
+            savedUnder800Ids: string[],
+            weekKey: string,
+            seedOffset: number,
+            shouldUseSavedOverrides: boolean
+          ): ResolvedWeeklyAudienceLineup {
+            const {
+              under500Pool,
+              under800Pool,
+              usingFallbackTiers,
+              usingUnisexSupplement,
+            } = buildWeeklyTierPoolsForAudience(perfumes, audience);
+
+            const randomFallback = pickRandomWeeklyAudienceIds(
+              perfumes,
+              audience,
+              weekKey,
+              seedOffset
+            );
+
+            const pool500ById = new Map(under500Pool.map((c) => [c.product.id, c]));
+            const pool800ById = new Map(under800Pool.map((c) => [c.product.id, c]));
+            const inStockMatchingById = new Map(
+              perfumes
+                .filter(
+                  (p) =>
+                    p.availability !== 'Out of Stock' &&
+                    (p.category === audience || p.category === 'Unisex')
+                )
+                .map((p) => [p.id, buildTierCandidate(p, false)])
+            );
+            const anyInStockById = new Map(
+              perfumes
+                .filter((p) => p.availability !== 'Out of Stock')
+                .map((p) => [p.id, buildTierCandidate(p, false)])
+            );
+
+            const findCandidate = (
+              id: string,
+              primaryPool: Map<string, WeeklyTierCandidate>
+            ): WeeklyTierCandidate | undefined => {
+              return (
+                primaryPool.get(id) ??
+                inStockMatchingById.get(id) ??
+                (under500Pool.length + under800Pool.length < 6 ? anyInStockById.get(id) : undefined)
+              );
+            };
+
+            const resolved500: WeeklyTierCandidate[] = [];
+            const chosenIds = new Set<string>();
+
+            if (shouldUseSavedOverrides) {
+              for (const id of savedUnder500Ids) {
+                if (resolved500.length >= 4) break;
+                if (chosenIds.has(id)) continue;
+                const candidate = findCandidate(id, pool500ById);
+                if (candidate) {
+                  resolved500.push(candidate);
+                  chosenIds.add(id);
+                }
+              }
+            }
+
+            for (const id of randomFallback.under500Ids) {
+              if (resolved500.length >= 4) break;
+              if (chosenIds.has(id)) continue;
+              const candidate = pool500ById.get(id) ?? anyInStockById.get(id);
+              if (candidate) {
+                resolved500.push(candidate);
+                chosenIds.add(id);
+              }
+            }
+
+            const resolved800: WeeklyTierCandidate[] = [];
+
+            if (shouldUseSavedOverrides) {
+              for (const id of savedUnder800Ids) {
+                if (resolved800.length >= 2) break;
+                if (chosenIds.has(id)) continue;
+                const candidate = findCandidate(id, pool800ById);
+                if (candidate) {
+                  resolved800.push(candidate);
+                  chosenIds.add(id);
+                }
+              }
+            }
+
+            for (const id of randomFallback.under800Ids) {
+              if (resolved800.length >= 2) break;
+              if (chosenIds.has(id)) continue;
+              const candidate = pool800ById.get(id) ?? anyInStockById.get(id);
+              if (candidate) {
+                resolved800.push(candidate);
+                chosenIds.add(id);
+              }
+            }
+
+            return {
+              audience,
+              under500Picks: resolved500,
+              under800Picks: resolved800,
+              allFourPicks: [...resolved500.slice(0, 3), ...resolved800.slice(0, 1)],
+              under500Pool,
+              under800Pool,
+              usingFallbackTiers,
+              usingUnisexSupplement,
+              isManualOverrideForWeek:
+                shouldUseSavedOverrides &&
+                (savedUnder500Ids.length > 0 || savedUnder800Ids.length > 0),
+            };
+          }
+
+          /**
+           * Resolves the active Weekly 5ml Special lineup for both Women and Men.
+           * Automatically rotates picks on a new week when autoRotateWeekly is enabled,
+           * and replaces any Out of Stock items cleanly with valid same-tier candidates.
+           */
+          export function resolveWeeklyFiveMlSelection(
+            perfumes: FragranceProduct[],
+            config: WeeklyFiveMlSpecial = DEFAULT_WEEKLY_FIVE_ML_SPECIAL,
+            nowMs: number = Date.now()
+          ): ResolvedWeeklyFiveMl {
+            const windowInfo = getWeekWindowBounds(nowMs);
+
+            const isStaleWeek =
+              Boolean(config.autoRotateWeekly) &&
+              Boolean(config.weekKey) &&
+              config.weekKey !== windowInfo.weekKey;
+
+            const effectiveSeedOffset = isStaleWeek ? 0 : Math.max(0, Number(config.seedOffset ?? 0));
+            const shouldUseSavedOverrides = !isStaleWeek;
+
+            const womenLineup = resolveAudienceLineup(
+              perfumes,
+              'Women',
+              config.womenUnder500Ids ?? [],
+              config.womenUnder800Ids ?? [],
+              windowInfo.weekKey,
+              effectiveSeedOffset,
+              shouldUseSavedOverrides
+            );
+
+            const menLineup = resolveAudienceLineup(
+              perfumes,
+              'Men',
+              config.menUnder500Ids ?? [],
+              config.menUnder800Ids ?? [],
+              windowInfo.weekKey,
+              effectiveSeedOffset,
+              shouldUseSavedOverrides
+            );
+
+            const fourPackPrice =
+              Number.isFinite(Number(config.fourPackPrice)) && config.fourPackPrice > 0
+                ? config.fourPackPrice
+                : 100;
+            const twoPackPrice =
+              Number.isFinite(Number(config.twoPackPrice)) && config.twoPackPrice > 0
+                ? Math.min(fourPackPrice, config.twoPackPrice)
+                : 50;
+
+            return {
+              enabled: Boolean(config.enabled),
+              weekKey: windowInfo.weekKey,
+              weekLabel: windowInfo.label,
+              weekEndMs: windowInfo.endMs,
+              fourPackPrice,
+              twoPackPrice,
+              women: womenLineup,
+              men: menLineup,
+              under500Picks: womenLineup.under500Picks,
+              under800Picks: womenLineup.under800Picks,
+              allFourPicks: womenLineup.allFourPicks,
+              under500Pool: womenLineup.under500Pool,
+              under800Pool: womenLineup.under800Pool,
+              usingFallbackTiers:
+                womenLineup.usingFallbackTiers || menLineup.usingFallbackTiers,
+              isManualOverrideForWeek:
+                womenLineup.isManualOverrideForWeek || menLineup.isManualOverrideForWeek,
+            };
+          }
+
+          /**
+           * Resolves owner-curated Exclusive 5ml Special items against live catalogue products,
+           * preserving each owner-picked custom 5ml price and filtering out Out of Stock items.
+           */
+          export function resolveExclusiveFiveMlItems(
+            perfumes: FragranceProduct[],
+            config: WeeklyFiveMlSpecial = DEFAULT_WEEKLY_FIVE_ML_SPECIAL
+          ): ResolvedExclusiveFiveMlItem[] {
+            const byId = new Map(perfumes.map((p) => [p.id, p]));
+            const items = Array.isArray(config.exclusiveItems) ? config.exclusiveItems : [];
+            const seen = new Set<string>();
+            const resolved: ResolvedExclusiveFiveMlItem[] = [];
+
+            const normalizeSizeKey = (label: string) => label.trim().toLowerCase().replace(/\s+/g, '');
+
+            for (const entry of items) {
+              if (!entry || !entry.perfumeId || seen.has(entry.perfumeId)) continue;
+              const product = byId.get(entry.perfumeId);
+              if (!product || product.availability === 'Out of Stock') continue;
+              const customPrice = Number(entry.customPrice);
+              if (!Number.isFinite(customPrice) || customPrice <= 0) continue;
+
+              const sizeLabel = (entry.sizeLabel ?? '').trim().slice(0, 40) || '5ml';
+              const targetKey = normalizeSizeKey(sizeLabel);
+
+              seen.add(entry.perfumeId);
+              const matchingSizeOpt = product.sizes.find(
+                (s) =>
+                  s.available &&
+                  s.price !== null &&
+                  normalizeSizeKey(s.size) === targetKey
+              );
+              const catalogueFiveMlPrice = matchingSizeOpt
+                ? getEffectiveUnitPrice(
+                  matchingSizeOpt.price,
+                  product.onSpecial,
+                  product.specialDiscountPercent,
+                  product.specialDiscountType,
+                  product.specialDiscountAmount,
+                  matchingSizeOpt.size,
+                  product.sizes
+                )
+                : null;
+
+              resolved.push({
+                product,
+                sizeLabel,
+                customPrice,
+                catalogueFiveMlPrice,
+              });
+            }
+
+            return resolved;
+          }

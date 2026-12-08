@@ -409,11 +409,10 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                   onlySpecials: false,
                 })
               }
-              className={`px-7 py-3.5 rounded-full transition-colors text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${
-                fallbackProduct
+              className={`px-7 py-3.5 rounded-full transition-colors text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center gap-2 whitespace-nowrap shrink-0 ${fallbackProduct
                   ? 'border border-white/30 bg-white/10 text-white hover:bg-white hover:text-[#0A0A0A]'
                   : 'bg-[#FACC15] text-[#0A0A0A] hover:bg-[#FDE047] shadow-[0_12px_30px_rgba(250,204,21,0.28)]'
-              }`}
+                }`}
             >
               <span>Browse Available Catalogue</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -427,8 +426,8 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
   const rawTitle = showingNewArrivals
     ? campaign.newArrivalsTitle || 'New Arrivals'
     : campaign.enabled && campaign.title
-    ? campaign.title
-    : 'Signature Extraits';
+      ? campaign.title
+      : 'Signature Extraits';
   const [lineOne, lineTwo] = splitHeroHeadline(rawTitle);
   const activeSpecialTag = formatSpecialDiscountTag(
     activeSlideProduct.onSpecial,
@@ -492,8 +491,8 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
             {showingNewArrivals
               ? campaign.newArrivalsBadge || 'JUST LANDED'
               : campaign.enabled && campaign.badgeText
-              ? campaign.badgeText
-              : 'Featured Specials'}
+                ? campaign.badgeText
+                : 'Featured Specials'}
           </p>
 
           <h1 className="text-[clamp(2.35rem,5vw,4.35rem)] font-extrabold italic uppercase leading-[0.9] tracking-tight text-white -skew-x-3 [text-wrap:balance]">
@@ -511,9 +510,8 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                 <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   {explicitNewArrivalsCount > 0
-                    ? `${explicitNewArrivalsCount} Newly Landed ${
-                        explicitNewArrivalsCount === 1 ? 'Scent' : 'Scents'
-                      }`
+                    ? `${explicitNewArrivalsCount} Newly Landed ${explicitNewArrivalsCount === 1 ? 'Scent' : 'Scents'
+                    }`
                     : `Latest ${newArrivalsCount} Storefront Releases`}
                 </span>
               </div>
@@ -558,9 +556,8 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                     <React.Fragment key={`${activeSlideProduct.id}-hero-${s.size}`}>
                       <span className="text-white/60">{s.size}</span>{' '}
                       <span
-                        className={`font-semibold ${
-                          sizeOnSpecial ? 'text-[#FACC15]' : 'text-white/90'
-                        }`}
+                        className={`font-semibold ${sizeOnSpecial ? 'text-[#FACC15]' : 'text-white/90'
+                          }`}
                       >
                         {eff !== null ? formatPrice(eff) : 'Ask'}
                       </span>
@@ -600,25 +597,25 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
               onClick={() =>
                 showingNewArrivals
                   ? onNavigate('shop', {
-                      category: 'All',
-                      brand: 'All',
-                      size: 'All',
-                      priceRange: 'all',
-                      season: 'all',
-                      onlySpecials: false,
-                      onlyUnboxed: false,
-                      onlyNewArrivals: explicitNewArrivalsCount > 0,
-                    })
+                    category: 'All',
+                    brand: 'All',
+                    size: 'All',
+                    priceRange: 'all',
+                    season: 'all',
+                    onlySpecials: false,
+                    onlyUnboxed: false,
+                    onlyNewArrivals: explicitNewArrivalsCount > 0,
+                  })
                   : onNavigate('shop', {
-                      category: 'All',
-                      brand: 'All',
-                      size: 'All',
-                      priceRange: 'all',
-                      season: 'all',
-                      onlySpecials: true,
-                      onlyUnboxed: false,
-                      onlyNewArrivals: false,
-                    })
+                    category: 'All',
+                    brand: 'All',
+                    size: 'All',
+                    priceRange: 'all',
+                    season: 'all',
+                    onlySpecials: true,
+                    onlyUnboxed: false,
+                    onlyNewArrivals: false,
+                  })
               }
               className="px-6 py-3.5 rounded-full border border-white/30 bg-white/10 text-white hover:bg-white hover:text-[#0A0A0A] transition-colors text-xs font-bold uppercase tracking-[0.12em] inline-flex items-center gap-2 whitespace-nowrap shrink-0"
             >
@@ -669,8 +666,8 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                   {activeSpecialTag
                     ? 'SPECIAL'
                     : showingNewArrivals
-                    ? 'ARRIVAL'
-                    : 'PURE'}
+                      ? 'ARRIVAL'
+                      : 'PURE'}
                 </span>
               </div>
             </motion.div>
@@ -722,10 +719,10 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                       transition={
                         isCenter
                           ? {
-                              duration: 4.2,
-                              repeat: Infinity,
-                              ease: 'easeInOut',
-                            }
+                            duration: 4.2,
+                            repeat: Infinity,
+                            ease: 'easeInOut',
+                          }
                           : { duration: 0.2 }
                       }
                       onClick={() => {
@@ -740,11 +737,10 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                           ? `View details for ${product.name}`
                           : `Bring ${product.name} to spotlight`
                       }
-                      className={`group w-full h-full rounded-2xl overflow-hidden bg-white text-[#0A0A0A] flex flex-col text-left transition-shadow ${
-                        isCenter
+                      className={`group w-full h-full rounded-2xl overflow-hidden bg-white text-[#0A0A0A] flex flex-col text-left transition-shadow ${isCenter
                           ? 'ring-2 ring-[#FACC15] shadow-[0_26px_60px_-12px_rgba(0,0,0,0.9)]'
                           : 'border border-white/70 shadow-[0_18px_40px_-14px_rgba(0,0,0,0.75)] opacity-90 hover:opacity-100'
-                      }`}
+                        }`}
                     >
                       <div className="relative flex-1 w-full bg-white overflow-hidden">
                         <ResilientImage
@@ -814,9 +810,8 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                           return (
                             <div className="pt-0.5 flex items-baseline gap-1.5 text-[11px] sm:text-xs">
                               <span
-                                className={`font-bold tabular-nums ${
-                                  deckHasDiscount ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
-                                }`}
+                                className={`font-bold tabular-nums ${deckHasDiscount ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
+                                  }`}
                               >
                                 {deckEffective !== null
                                   ? formatPrice(deckEffective)
@@ -851,25 +846,25 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                           if (!decant5 && !decant10) return null;
                           const p5 = decant5
                             ? getEffectiveUnitPrice(
-                                decant5.price,
-                                product.onSpecial,
-                                product.specialDiscountPercent,
-                                product.specialDiscountType,
-                                product.specialDiscountAmount,
-                                decant5.size,
-                                product.sizes
-                              )
+                              decant5.price,
+                              product.onSpecial,
+                              product.specialDiscountPercent,
+                              product.specialDiscountType,
+                              product.specialDiscountAmount,
+                              decant5.size,
+                              product.sizes
+                            )
                             : null;
                           const p10 = decant10
                             ? getEffectiveUnitPrice(
-                                decant10.price,
-                                product.onSpecial,
-                                product.specialDiscountPercent,
-                                product.specialDiscountType,
-                                product.specialDiscountAmount,
-                                decant10.size,
-                                product.sizes
-                              )
+                              decant10.price,
+                              product.onSpecial,
+                              product.specialDiscountPercent,
+                              product.specialDiscountType,
+                              product.specialDiscountAmount,
+                              decant10.size,
+                              product.sizes
+                            )
                             : null;
                           return (
                             <p className="text-[10px] text-[#525252] tabular-nums truncate">
@@ -905,11 +900,10 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                 aria-selected={active}
                 aria-label={`View slide ${idx + 1}: ${slide.name}`}
                 onClick={() => goToHeroSlide(idx)}
-                className={`h-2 rounded-full transition-all duration-300 ${
-                  active
+                className={`h-2 rounded-full transition-all duration-300 ${active
                     ? 'w-7 bg-[#FACC15]'
                     : 'w-2 bg-white/40 hover:bg-white/75'
-                }`}
+                  }`}
               />
             );
           })}
@@ -1046,11 +1040,10 @@ const MoodFragrancePicker: React.FC<MoodFragrancePickerProps> = React.memo(({
                 key={mood.id}
                 type="button"
                 onClick={() => setActiveMood(mood.id)}
-                className={`px-4 py-2 rounded-full text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
-                  active
+                className={`px-4 py-2 rounded-full text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${active
                     ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
                     : 'bg-[#F6F6F7] text-[#404040] border-[#E5E5E5] hover:border-[#0A0A0A] hover:text-[#0A0A0A]'
-                }`}
+                  }`}
               >
                 {mood.label}
               </button>
@@ -1148,11 +1141,10 @@ const MoodFragrancePicker: React.FC<MoodFragrancePickerProps> = React.memo(({
                   aria-selected={active}
                   aria-label={`View slide ${idx + 1}`}
                   onClick={() => setMoodSlideIndex(idx)}
-                  className={`h-[3px] rounded-full transition-all duration-300 ${
-                    active
+                  className={`h-[3px] rounded-full transition-all duration-300 ${active
                       ? 'w-7 bg-[#0A0A0A]'
                       : 'w-3 bg-[#D4D4D4] hover:bg-[#737373]'
-                  }`}
+                    }`}
                 />
               );
             })}
@@ -1216,8 +1208,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     heroMode === 'new-arrivals'
       ? newArrivalsPerfumes.length > 0
       : heroMode === 'auto'
-      ? specialPerfumes.length === 0 && newArrivalsPerfumes.length > 0
-      : false;
+        ? specialPerfumes.length === 0 && newArrivalsPerfumes.length > 0
+        : false;
   const [activeDecantIndex, setActiveDecantIndex] = useState(1);
   const [showAllDecantLineup, setShowAllDecantLineup] = useState(false);
 
@@ -1234,32 +1226,32 @@ export const HomePage: React.FC<HomePageProps> = ({
     description: string;
     highlight?: boolean;
   }[] = [
-    {
-      id: 'under-300',
-      eyebrow: 'UNDER',
-      headline: 'R300',
-      description: 'Easy gifts and everyday finds',
-    },
-    {
-      id: 'under-500',
-      eyebrow: 'UNDER',
-      headline: 'R500',
-      description: 'Best sellers and 10ml–22ml sprays',
-    },
-    {
-      id: 'under-800',
-      eyebrow: 'UNDER',
-      headline: 'R800',
-      description: 'Fragrance favourites & mid-sizes',
-    },
-    {
-      id: '800-plus',
-      eyebrow: 'PREMIUM',
-      headline: 'R800+',
-      description: 'Signature houses & full bottles',
-      highlight: true,
-    },
-  ];
+      {
+        id: 'under-300',
+        eyebrow: 'UNDER',
+        headline: 'R300',
+        description: 'Easy gifts and everyday finds',
+      },
+      {
+        id: 'under-500',
+        eyebrow: 'UNDER',
+        headline: 'R500',
+        description: 'Best sellers and 10ml–22ml sprays',
+      },
+      {
+        id: 'under-800',
+        eyebrow: 'UNDER',
+        headline: 'R800',
+        description: 'Fragrance favourites & mid-sizes',
+      },
+      {
+        id: '800-plus',
+        eyebrow: 'PREMIUM',
+        headline: 'R800+',
+        description: 'Signature houses & full bottles',
+        highlight: true,
+      },
+    ];
 
   const priceDealCounts = useMemo(() => {
     const map: Record<Exclude<PriceRangeFilter, 'all'>, number> = {
@@ -1309,552 +1301,508 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="bg-white text-[#0A0A0A]">
-      {/* HERO SPECIALS SHOWCASE — Animated Responsive Fan Deck */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6">
-        <HeroSpecialsShowcase
-          heroBooting={heroBooting}
-          showingNewArrivals={showingNewArrivals}
-          campaign={campaign}
-          slideshowPerfumes={slideshowPerfumes}
-          explicitNewArrivalsCount={explicitNewArrivals.length}
-          newArrivalsCount={newArrivalsPerfumes.length}
-          fallbackProduct={availablePerfumes[0] ?? null}
-          onNavigate={onNavigate}
+        {/* WEEKLY 5ML SPECIAL — First section visitors see */}
+        <WeeklyFiveMlSection
           onSelectProduct={onSelectProduct}
-          onQuickWhatsApp={onQuickWhatsApp}
+          onAddWeeklyPackToBasket={onAddWeeklyPackToBasket}
+          onAddExclusiveFiveMlToBasket={onAddExclusiveFiveMlToBasket}
         />
 
-        {/* Immediate Trust Strip — Zero Guesswork */}
-        <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 border border-[#E5E5E5] rounded-2xl bg-[#F6F6F7] p-5 sm:px-7 sm:py-5">
-          {siteContent.trustStrip.map((item) => (
-            <div key={item.title} className="flex items-start gap-3">
-              <ShieldCheck className="w-4 h-4 text-[#0A0A0A] shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-[#0A0A0A]">{item.title}</p>
-                <p className="text-xs text-[#525252] leading-relaxed">{item.detail}</p>
+        {/* HERO SPECIALS / NEW ARRIVALS SHOWCASE — Below Weekly 5ml Special */}
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
+          <HeroSpecialsShowcase
+            heroBooting={heroBooting}
+            showingNewArrivals={showingNewArrivals}
+            campaign={campaign}
+            slideshowPerfumes={slideshowPerfumes}
+            explicitNewArrivalsCount={explicitNewArrivals.length}
+            newArrivalsCount={newArrivalsPerfumes.length}
+            fallbackProduct={availablePerfumes[0] ?? null}
+            onNavigate={onNavigate}
+            onSelectProduct={onSelectProduct}
+            onQuickWhatsApp={onQuickWhatsApp}
+          />
+
+          {/* Immediate Trust Strip — Zero Guesswork */}
+          <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 border border-[#E5E5E5] rounded-2xl bg-[#F6F6F7] p-5 sm:px-7 sm:py-5">
+            {siteContent.trustStrip.map((item) => (
+              <div key={item.title} className="flex items-start gap-3">
+                <ShieldCheck className="w-4 h-4 text-[#0A0A0A] shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-[#0A0A0A]">{item.title}</p>
+                  <p className="text-xs text-[#525252] leading-relaxed">{item.detail}</p>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ACTIVE SPECIALS GRID — Ensures every in-stock perfume marked on special shows on the front page */}
-      {specialPerfumes.length > 0 && (
-        <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
-            <div className="space-y-1.5">
-              <p className="text-[11px] uppercase tracking-[0.2em] text-[#B45309] font-bold inline-flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#D97706]" aria-hidden="true" />
-                <span>
-                  {campaign.enabled && campaign.badgeText
-                    ? campaign.badgeText
-                    : 'Limited-Time Savings'}
-                </span>
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
-                On Special Now
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate('shop', {
-                  category: 'All',
-                  brand: 'All',
-                  size: 'All',
-                  priceRange: 'all',
-                  season: 'all',
-                  onlySpecials: true,
-                  onlyUnboxed: false,
-                  onlyNewArrivals: false,
-                })
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] text-[#0A0A0A] transition-colors self-start sm:self-auto whitespace-nowrap shrink-0"
-            >
-              <span>Shop All Specials</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
-            {specialPerfumes.slice(0, 8).map((product, idx) => (
-              <ProductCard
-                key={product.id}
-                product={product}
-                index={idx}
-                disableEntranceAnimation
-                imageLoading={idx < 4 ? 'eager' : 'lazy'}
-                fetchPriority={idx < 4 ? 'auto' : 'low'}
-                onViewDetails={onSelectProduct}
-                onQuickWhatsApp={onQuickWhatsApp}
-                onAddToBasket={onAddToBasket}
-              />
             ))}
           </div>
-        </RevealSection>
-      )}
+        </section>
 
-      {/* WEEKLY 5ML SPECIAL (4 FOR E100 OR 2 UNDER-E500 FOR E50) */}
-      <WeeklyFiveMlSection
-        onSelectProduct={onSelectProduct}
-        onAddWeeklyPackToBasket={onAddWeeklyPackToBasket}
-        onAddExclusiveFiveMlToBasket={onAddExclusiveFiveMlToBasket}
-      />
-
-      {/* SHOP DEALS BY PRICE */}
-      <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-6">
-          <h2 className="text-2xl sm:text-4xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
-            Shop Deals by Price
-          </h2>
-          <p className="text-xs sm:text-sm text-[#525252]">
-            {campaign.enabled && campaign.badgeText
-              ? `Every price reflects active ${campaign.badgeText.toLowerCase()} savings`
-              : 'Filter bottles & travel decants by budget'}
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {priceDeals.map((tier) => {
-            const matchCount = priceDealCounts[tier.id] ?? 0;
-            return (
-              <motion.button
-                key={tier.id}
-                type="button"
-                whileHover={{ y: -3 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-                onClick={() =>
-                  onNavigate('shop', {
-                    category: 'All',
-                    brand: 'All',
-                    size: 'All',
-                    priceRange: tier.id,
-                    season: 'all',
-                    onlySpecials: false,
-                  })
-                }
-                className={`group rounded-2xl p-6 sm:p-7 flex flex-col justify-between min-h-[168px] text-left transition-shadow ${
-                  tier.highlight
-                    ? 'bg-[#FACC15] text-[#0A0A0A] hover:shadow-[0_18px_36px_-14px_rgba(250,204,21,0.55)]'
-                    : 'bg-[#0A0A0A] text-white hover:shadow-[0_18px_36px_-14px_rgba(0,0,0,0.45)]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2 w-full">
-                  <span
-                    className={`text-[11px] font-semibold uppercase tracking-[0.2em] ${
-                      tier.highlight ? 'text-[#0A0A0A]/80' : 'text-white/75'
-                    }`}
-                  >
-                    {tier.eyebrow}
+        {/* ACTIVE SPECIALS GRID — Ensures every in-stock perfume marked on special shows on the front page */}
+        {specialPerfumes.length > 0 && (
+          <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+              <div className="space-y-1.5">
+                <p className="text-[11px] uppercase tracking-[0.2em] text-[#B45309] font-bold inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#D97706]" aria-hidden="true" />
+                  <span>
+                    {campaign.enabled && campaign.badgeText
+                      ? campaign.badgeText
+                      : 'Limited-Time Savings'}
                   </span>
-                  <span
-                    className={`text-[11px] font-medium tabular-nums ${
-                      tier.highlight ? 'text-[#0A0A0A]/75' : 'text-white/60'
-                    }`}
-                  >
-                    {matchCount} {matchCount === 1 ? 'scent' : 'scents'}
-                  </span>
-                </div>
-
-                <p
-                  className={`text-4xl sm:text-[42px] font-extrabold italic tracking-tight tabular-nums leading-none my-4 ${
-                    tier.highlight ? 'text-[#0A0A0A]' : 'text-[#FACC15]'
-                  }`}
-                >
-                  {tier.headline}
                 </p>
-
-                <div className="flex items-end justify-between gap-3 w-full">
-                  <span
-                    className={`text-xs sm:text-sm font-semibold leading-snug ${
-                      tier.highlight ? 'text-[#0A0A0A]' : 'text-white'
-                    }`}
-                  >
-                    {tier.description}
-                  </span>
-                  <ArrowRight
-                    className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1 ${
-                      tier.highlight ? 'text-[#0A0A0A]' : 'text-white'
-                    }`}
-                  />
-                </div>
-              </motion.button>
-            );
-          })}
-        </div>
-      </RevealSection>
-
-      {/* SHOP BY SEASON */}
-      <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14">
-        <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-6">
-          <h2 className="text-2xl sm:text-4xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
-            Shop by Season
-          </h2>
-          <p className="text-xs sm:text-sm text-[#525252]">
-            Curated by weather — from winter oud &amp; spice to summer citrus
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {SEASON_OPTIONS.map((season) => {
-            const Icon = getSeasonIcon(season.id);
-            const seasonCount = seasonCounts[season.id] ?? 0;
-            return (
-              <motion.button
-                key={season.id}
+                <h2 className="text-2xl sm:text-4xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
+                  On Special Now
+                </h2>
+              </div>
+              <button
                 type="button"
-                whileHover={{ y: -3 }}
-                whileTap={{ scale: 0.98 }}
-                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                 onClick={() =>
                   onNavigate('shop', {
                     category: 'All',
                     brand: 'All',
                     size: 'All',
                     priceRange: 'all',
-                    season: season.id,
-                    onlySpecials: false,
-                  })
-                }
-                className="group bg-[#F6F6F7] border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-6 flex flex-col justify-between min-h-[168px] text-left transition-colors hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.12)]"
-              >
-                <div className="flex items-center justify-between gap-2 w-full">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#525252]">
-                    {season.eyebrow}
-                  </span>
-                  <Icon className="w-4 h-4 text-[#0A0A0A] shrink-0" aria-hidden="true" />
-                </div>
-
-                <div className="my-3.5 space-y-1">
-                  <h3 className="text-2xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
-                    {season.title}
-                  </h3>
-                  <p className="text-xs text-[#525252]">{season.scentCue}</p>
-                </div>
-
-                <div className="pt-3 border-t border-[#E5E5E5] flex items-center justify-between gap-2 w-full">
-                  <span className="text-xs font-semibold text-[#0A0A0A] tabular-nums">
-                    {seasonCount} {seasonCount === 1 ? 'perfume' : 'perfumes'}
-                  </span>
-                  <ArrowRight className="w-4 h-4 text-[#0A0A0A] shrink-0 transition-transform group-hover:translate-x-1" />
-                </div>
-              </motion.button>
-            );
-          })}
-        </div>
-      </RevealSection>
-
-      {/* INSTANT MOOD & SIGNATURE PICKER (Isolated slideshow timer) */}
-      <MoodFragrancePicker
-        availablePerfumes={availablePerfumes}
-        onNavigate={onNavigate}
-        onSelectProduct={onSelectProduct}
-        onQuickWhatsApp={onQuickWhatsApp}
-        onAddToBasket={onAddToBasket}
-      />
-
-      {/* SHOP BY CATEGORY */}
-      <RevealSection className="bg-[#F6F6F7] border-y border-[#E5E5E5] py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
-            <div className="space-y-1.5">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
-                Curated Collections
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
-                Shop by Collection
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate('shop', {
-                  category: 'All',
-                  priceRange: 'all',
-                  season: 'all',
-                  onlySpecials: false,
-                })
-              }
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] text-[#0A0A0A] transition-colors self-start sm:self-auto"
-            >
-              <span>View All Fragrances</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {siteContent.categories.map((cat) => (
-              <motion.button
-                key={cat.category}
-                type="button"
-                whileHover={{ y: -4 }}
-                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                onClick={() =>
-                  onNavigate('shop', {
-                    category: cat.category,
-                    priceRange: 'all',
                     season: 'all',
-                    onlySpecials: false,
+                    onlySpecials: true,
+                    onlyUnboxed: false,
+                    onlyNewArrivals: false,
                   })
                 }
-                className="group relative aspect-[3/4] w-full rounded-3xl overflow-hidden bg-[#0A0A0A] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] text-[#0A0A0A] transition-colors self-start sm:self-auto whitespace-nowrap shrink-0"
               >
-                <ResilientImage
-                  src={cat.image}
-                  alt={cat.title}
-                  fallbackTitle={cat.title}
-                  className="w-full h-full object-cover object-top saturate-[1.06] contrast-[1.02] transition-transform duration-500 ease-out group-hover:scale-105"
+                <span>Shop All Specials</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+              {specialPerfumes.slice(0, 8).map((product, idx) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  index={idx}
+                  disableEntranceAnimation
+                  imageLoading={idx < 4 ? 'eager' : 'lazy'}
+                  fetchPriority={idx < 4 ? 'auto' : 'low'}
+                  onViewDetails={onSelectProduct}
+                  onQuickWhatsApp={onQuickWhatsApp}
+                  onAddToBasket={onAddToBasket}
                 />
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"
-                />
-                <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8 space-y-2">
-                  <span className="block text-[11px] uppercase tracking-[0.2em] text-white/75">
-                    {cat.category} Collection
-                  </span>
-                  <h3 className="text-2xl sm:text-3xl font-bold text-white">
-                    {cat.title}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-white/80 leading-relaxed line-clamp-2">
-                    {cat.subtitle}
-                  </p>
-                  <span className="pt-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white group-hover:translate-x-1 transition-transform">
-                    <span>Explore {cat.category}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </span>
-                </div>
-              </motion.button>
-            ))}
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* DISCOVER OUR DECANTS */}
-      <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          <div className="lg:col-span-5">
-            <DecantLineupViewer
-              selectedSize={showAllDecantLineup ? 'all' : activeDecant.size}
-              onSelectSize={(size: DecantViewerSelection) => {
-                if (size === 'all') {
-                  setShowAllDecantLineup(true);
-                  return;
-                }
-                const matchedIdx = siteContent.decantsSection.tiers.findIndex(
-                  (t) => t.size === size
-                );
-                if (matchedIdx >= 0) {
-                  setActiveDecantIndex(matchedIdx);
-                }
-                setShowAllDecantLineup(false);
-              }}
-            />
-          </div>
-
-          <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
-            <div className="space-y-3">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
-                {siteContent.decantsSection.kicker}
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A] [text-wrap:balance]">
-                {siteContent.decantsSection.headline}
-              </h2>
-              <p className="text-sm sm:text-base text-[#525252] leading-relaxed">
-                {siteContent.decantsSection.description}
-              </p>
+              ))}
             </div>
+          </RevealSection>
+        )}
 
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {siteContent.decantsSection.tiers.map((tier, idx) => {
-                  const active = !showAllDecantLineup && idx === activeDecantIndex;
-                  return (
-                    <motion.button
-                      key={tier.size}
-                      type="button"
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() => {
-                        setActiveDecantIndex(idx);
-                        setShowAllDecantLineup(false);
-                      }}
-                      className={`relative py-3 px-3.5 border rounded-2xl text-left transition-colors ${
-                        active
-                          ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
-                          : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
-                      }`}
-                    >
-                      <span className="block text-xl font-bold tabular-nums">
-                        {tier.size}
-                      </span>
-                      <span
-                        className={`block text-[11px] tabular-nums mt-0.5 ${
-                          active ? 'text-white/75' : 'text-[#666666]'
-                        }`}
-                      >
-                        {tier.spraysEstimate}
-                      </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-
-              <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-2xl p-6 min-h-[172px]">
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={activeDecant.size}
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                    className="space-y-3"
-                  >
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="text-xl font-bold text-[#0A0A0A]">
-                        {activeDecant.title}
-                      </h3>
-                      <span className="text-xs font-medium text-[#525252]">
-                        {activeDecant.idealFor} · {activeDecant.spraysEstimate}
-                      </span>
-                    </div>
-                    <p className="text-sm text-[#404040] leading-relaxed">
-                      {activeDecant.summary}
-                    </p>
-                    <div className="pt-2 flex flex-wrap gap-3">
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => onNavigate('shop', { size: activeDecant.size })}
-                        className="px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2"
-                      >
-                        <span>Browse {activeDecant.size} Options</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </motion.button>
-                      <motion.button
-                        type="button"
-                        whileTap={{ scale: 0.97 }}
-                        onClick={() => onNavigate('decants')}
-                        className="px-5 py-2.5 rounded-full border border-[#0A0A0A] text-[#0A0A0A] hover:bg-white transition-colors text-xs font-semibold uppercase tracking-wider"
-                      >
-                        Full Decant Guide
-                      </motion.button>
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-              </div>
-            </div>
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* FEATURED BRANDS — LOGOS */}
-      <RevealSection className="bg-[#F6F6F7] border-y border-[#E5E5E5] py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
-            <div className="space-y-1.5">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
-                Perfume Houses We Carry
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
-                Featured Fragrance Houses
-              </h2>
-            </div>
-            <p className="text-xs text-[#525252]">
-              Select a house logo to explore its bottles &amp; decants
+        {/* SHOP DEALS BY PRICE */}
+        <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-12 sm:pt-16">
+          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-6">
+            <h2 className="text-2xl sm:text-4xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
+              Shop Deals by Price
+            </h2>
+            <p className="text-xs sm:text-sm text-[#525252]">
+              {campaign.enabled && campaign.badgeText
+                ? `Every price reflects active ${campaign.badgeText.toLowerCase()} savings`
+                : 'Filter bottles & travel decants by budget'}
             </p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
-            {featuredPerfumeHouses.map((brand, idx) => {
-              const count = houseCounts[brand] ?? 0;
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {priceDeals.map((tier) => {
+              const matchCount = priceDealCounts[tier.id] ?? 0;
               return (
                 <motion.button
-                  key={brand}
+                  key={tier.id}
                   type="button"
-                  initial={{ opacity: 0, y: 8 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.05 }}
                   whileHover={{ y: -3 }}
                   whileTap={{ scale: 0.98 }}
-                  transition={{
-                    duration: 0.2,
-                    delay: Math.min(idx * 0.025, 0.12),
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                   onClick={() =>
                     onNavigate('shop', {
                       category: 'All',
-                      brand,
+                      brand: 'All',
                       size: 'All',
-                      priceRange: 'all',
+                      priceRange: tier.id,
                       season: 'all',
                       onlySpecials: false,
                     })
                   }
-                  aria-label={`Browse ${brand} fragrances`}
-                  className="bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 text-left transition-all duration-200 hover:shadow-[0_14px_30px_-12px_rgba(0,0,0,0.1)] group flex flex-col justify-between"
+                  className={`group rounded-2xl p-6 sm:p-7 flex flex-col justify-between min-h-[168px] text-left transition-shadow ${tier.highlight
+                      ? 'bg-[#FACC15] text-[#0A0A0A] hover:shadow-[0_18px_36px_-14px_rgba(250,204,21,0.55)]'
+                      : 'bg-[#0A0A0A] text-white hover:shadow-[0_18px_36px_-14px_rgba(0,0,0,0.45)]'
+                    }`}
                 >
-                  <div className="w-full aspect-[16/10] rounded-xl bg-white border border-[#ECECEE] group-hover:bg-[#FAFAFA] transition-colors flex items-center justify-center p-3">
-                    <HouseLogo brand={brand} />
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span
+                      className={`text-[11px] font-semibold uppercase tracking-[0.2em] ${tier.highlight ? 'text-[#0A0A0A]/80' : 'text-white/75'
+                        }`}
+                    >
+                      {tier.eyebrow}
+                    </span>
+                    <span
+                      className={`text-[11px] font-medium tabular-nums ${tier.highlight ? 'text-[#0A0A0A]/75' : 'text-white/60'
+                        }`}
+                    >
+                      {matchCount} {matchCount === 1 ? 'scent' : 'scents'}
+                    </span>
                   </div>
 
-                  <div className="px-1.5 pt-3 pb-1 flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-[#525252] tabular-nums">
-                      {count} {count === 1 ? 'listing' : 'listings'}
+                  <p
+                    className={`text-4xl sm:text-[42px] font-extrabold italic tracking-tight tabular-nums leading-none my-4 ${tier.highlight ? 'text-[#0A0A0A]' : 'text-[#FACC15]'
+                      }`}
+                  >
+                    {tier.headline}
+                  </p>
+
+                  <div className="flex items-end justify-between gap-3 w-full">
+                    <span
+                      className={`text-xs sm:text-sm font-semibold leading-snug ${tier.highlight ? 'text-[#0A0A0A]' : 'text-white'
+                        }`}
+                    >
+                      {tier.description}
                     </span>
-                    <span className="w-7 h-7 rounded-full border border-[#E5E5E5] group-hover:bg-[#0A0A0A] group-hover:border-[#0A0A0A] group-hover:text-white flex items-center justify-center text-[#0A0A0A] transition-colors">
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
+                    <ArrowRight
+                      className={`w-4 h-4 shrink-0 transition-transform group-hover:translate-x-1 ${tier.highlight ? 'text-[#0A0A0A]' : 'text-white'
+                        }`}
+                    />
                   </div>
                 </motion.button>
               );
             })}
           </div>
-        </div>
-      </RevealSection>
+        </RevealSection>
 
-      {/* UNBOXED BOTTLES & LUXURY GIFT HAMPERS */}
-      <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 sm:pt-20">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
-          {/* Card 1: Unboxed Perfumes */}
-          <article className="group bg-[#F6F6F7] border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-3xl p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center transition-colors">
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate('shop', {
-                  category: 'All',
-                  brand: 'All',
-                  size: 'All',
-                  priceRange: 'all',
-                  season: 'all',
-                  onlySpecials: false,
-                  onlyUnboxed: true,
-                })
-              }
-              aria-label="Shop Unboxed Original Perfumes"
-              className="sm:col-span-5 aspect-[4/3] rounded-2xl overflow-hidden bg-white border border-[#E5E5E5] block w-full text-left cursor-pointer"
-            >
-              <ResilientImage
-                src="/assets/aistudio/image_b0d367cb.png"
-                alt="Authentic Unboxed Perfume Bottles at AuraHut Co."
-                fallbackTitle="Unboxed Bottles"
-                loading="lazy"
-                variant="card"
-                className="w-full h-full object-contain object-center p-2 group-hover:scale-[1.03] transition-transform duration-500"
+        {/* SHOP BY SEASON */}
+        <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-14">
+          <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 mb-6">
+            <h2 className="text-2xl sm:text-4xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
+              Shop by Season
+            </h2>
+            <p className="text-xs sm:text-sm text-[#525252]">
+              Curated by weather — from winter oud &amp; spice to summer citrus
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {SEASON_OPTIONS.map((season) => {
+              const Icon = getSeasonIcon(season.id);
+              const seasonCount = seasonCounts[season.id] ?? 0;
+              return (
+                <motion.button
+                  key={season.id}
+                  type="button"
+                  whileHover={{ y: -3 }}
+                  whileTap={{ scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={() =>
+                    onNavigate('shop', {
+                      category: 'All',
+                      brand: 'All',
+                      size: 'All',
+                      priceRange: 'all',
+                      season: season.id,
+                      onlySpecials: false,
+                    })
+                  }
+                  className="group bg-[#F6F6F7] border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-6 flex flex-col justify-between min-h-[168px] text-left transition-colors hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.12)]"
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#525252]">
+                      {season.eyebrow}
+                    </span>
+                    <Icon className="w-4 h-4 text-[#0A0A0A] shrink-0" aria-hidden="true" />
+                  </div>
+
+                  <div className="my-3.5 space-y-1">
+                    <h3 className="text-2xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
+                      {season.title}
+                    </h3>
+                    <p className="text-xs text-[#525252]">{season.scentCue}</p>
+                  </div>
+
+                  <div className="pt-3 border-t border-[#E5E5E5] flex items-center justify-between gap-2 w-full">
+                    <span className="text-xs font-semibold text-[#0A0A0A] tabular-nums">
+                      {seasonCount} {seasonCount === 1 ? 'perfume' : 'perfumes'}
+                    </span>
+                    <ArrowRight className="w-4 h-4 text-[#0A0A0A] shrink-0 transition-transform group-hover:translate-x-1" />
+                  </div>
+                </motion.button>
+              );
+            })}
+          </div>
+        </RevealSection>
+
+        {/* INSTANT MOOD & SIGNATURE PICKER (Isolated slideshow timer) */}
+        <MoodFragrancePicker
+          availablePerfumes={availablePerfumes}
+          onNavigate={onNavigate}
+          onSelectProduct={onSelectProduct}
+          onQuickWhatsApp={onQuickWhatsApp}
+          onAddToBasket={onAddToBasket}
+        />
+
+        {/* SHOP BY CATEGORY */}
+        <RevealSection className="bg-[#F6F6F7] border-y border-[#E5E5E5] py-14 sm:py-20">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
+              <div className="space-y-1.5">
+                <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
+                  Curated Collections
+                </p>
+                <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
+                  Shop by Collection
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate('shop', {
+                    category: 'All',
+                    priceRange: 'all',
+                    season: 'all',
+                    onlySpecials: false,
+                  })
+                }
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] text-[#0A0A0A] transition-colors self-start sm:self-auto"
+              >
+                <span>View All Fragrances</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {siteContent.categories.map((cat) => (
+                <motion.button
+                  key={cat.category}
+                  type="button"
+                  whileHover={{ y: -4 }}
+                  transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                  onClick={() =>
+                    onNavigate('shop', {
+                      category: cat.category,
+                      priceRange: 'all',
+                      season: 'all',
+                      onlySpecials: false,
+                    })
+                  }
+                  className="group relative aspect-[3/4] w-full rounded-3xl overflow-hidden bg-[#0A0A0A] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+                >
+                  <ResilientImage
+                    src={cat.image}
+                    alt={cat.title}
+                    fallbackTitle={cat.title}
+                    className="w-full h-full object-cover object-top saturate-[1.06] contrast-[1.02] transition-transform duration-500 ease-out group-hover:scale-105"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 p-6 sm:p-8 space-y-2">
+                    <span className="block text-[11px] uppercase tracking-[0.2em] text-white/75">
+                      {cat.category} Collection
+                    </span>
+                    <h3 className="text-2xl sm:text-3xl font-bold text-white">
+                      {cat.title}
+                    </h3>
+                    <p className="text-xs sm:text-sm text-white/80 leading-relaxed line-clamp-2">
+                      {cat.subtitle}
+                    </p>
+                    <span className="pt-2 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-white group-hover:translate-x-1 transition-transform">
+                      <span>Explore {cat.category}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </span>
+                  </div>
+                </motion.button>
+              ))}
+            </div>
+          </div>
+        </RevealSection>
+
+        {/* DISCOVER OUR DECANTS */}
+        <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+            <div className="lg:col-span-5">
+              <DecantLineupViewer
+                selectedSize={showAllDecantLineup ? 'all' : activeDecant.size}
+                onSelectSize={(size: DecantViewerSelection) => {
+                  if (size === 'all') {
+                    setShowAllDecantLineup(true);
+                    return;
+                  }
+                  const matchedIdx = siteContent.decantsSection.tiers.findIndex(
+                    (t) => t.size === size
+                  );
+                  if (matchedIdx >= 0) {
+                    setActiveDecantIndex(matchedIdx);
+                  }
+                  setShowAllDecantLineup(false);
+                }}
               />
-            </button>
-            <div className="sm:col-span-7 space-y-3">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#525252]">
-                <Package className="w-3.5 h-3.5 text-[#0A0A0A]" />
-                <span>Personal Wear Value</span>
-              </span>
-              <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
-                Unboxed Original Perfumes
-              </h3>
-              <p className="text-xs sm:text-sm text-[#525252] leading-relaxed">
-                Authentic original Arabian bottles without outer retail boxes — same genuine scent inside at everyday savings.
+            </div>
+
+            <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
+              <div className="space-y-3">
+                <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
+                  {siteContent.decantsSection.kicker}
+                </p>
+                <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A] [text-wrap:balance]">
+                  {siteContent.decantsSection.headline}
+                </h2>
+                <p className="text-sm sm:text-base text-[#525252] leading-relaxed">
+                  {siteContent.decantsSection.description}
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {siteContent.decantsSection.tiers.map((tier, idx) => {
+                    const active = !showAllDecantLineup && idx === activeDecantIndex;
+                    return (
+                      <motion.button
+                        key={tier.size}
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() => {
+                          setActiveDecantIndex(idx);
+                          setShowAllDecantLineup(false);
+                        }}
+                        className={`relative py-3 px-3.5 border rounded-2xl text-left transition-colors ${active
+                            ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                            : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                          }`}
+                      >
+                        <span className="block text-xl font-bold tabular-nums">
+                          {tier.size}
+                        </span>
+                        <span
+                          className={`block text-[11px] tabular-nums mt-0.5 ${active ? 'text-white/75' : 'text-[#666666]'
+                            }`}
+                        >
+                          {tier.spraysEstimate}
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+
+                <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-2xl p-6 min-h-[172px]">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={activeDecant.size}
+                      initial={{ opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                      className="space-y-3"
+                    >
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <h3 className="text-xl font-bold text-[#0A0A0A]">
+                          {activeDecant.title}
+                        </h3>
+                        <span className="text-xs font-medium text-[#525252]">
+                          {activeDecant.idealFor} · {activeDecant.spraysEstimate}
+                        </span>
+                      </div>
+                      <p className="text-sm text-[#404040] leading-relaxed">
+                        {activeDecant.summary}
+                      </p>
+                      <div className="pt-2 flex flex-wrap gap-3">
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => onNavigate('shop', { size: activeDecant.size })}
+                          className="px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2"
+                        >
+                          <span>Browse {activeDecant.size} Options</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </motion.button>
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => onNavigate('decants')}
+                          className="px-5 py-2.5 rounded-full border border-[#0A0A0A] text-[#0A0A0A] hover:bg-white transition-colors text-xs font-semibold uppercase tracking-wider"
+                        >
+                          Full Decant Guide
+                        </motion.button>
+                      </div>
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+              </div>
+            </div>
+          </div>
+        </RevealSection>
+
+        {/* FEATURED BRANDS — LOGOS */}
+        <RevealSection className="bg-[#F6F6F7] border-y border-[#E5E5E5] py-14 sm:py-20">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
+              <div className="space-y-1.5">
+                <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
+                  Perfume Houses We Carry
+                </p>
+                <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
+                  Featured Fragrance Houses
+                </h2>
+              </div>
+              <p className="text-xs text-[#525252]">
+                Select a house logo to explore its bottles &amp; decants
               </p>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-5">
+              {featuredPerfumeHouses.map((brand, idx) => {
+                const count = houseCounts[brand] ?? 0;
+                return (
+                  <motion.button
+                    key={brand}
+                    type="button"
+                    initial={{ opacity: 0, y: 8 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, amount: 0.05 }}
+                    whileHover={{ y: -3 }}
+                    whileTap={{ scale: 0.98 }}
+                    transition={{
+                      duration: 0.2,
+                      delay: Math.min(idx * 0.025, 0.12),
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    onClick={() =>
+                      onNavigate('shop', {
+                        category: 'All',
+                        brand,
+                        size: 'All',
+                        priceRange: 'all',
+                        season: 'all',
+                        onlySpecials: false,
+                      })
+                    }
+                    aria-label={`Browse ${brand} fragrances`}
+                    className="bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 text-left transition-all duration-200 hover:shadow-[0_14px_30px_-12px_rgba(0,0,0,0.1)] group flex flex-col justify-between"
+                  >
+                    <div className="w-full aspect-[16/10] rounded-xl bg-white border border-[#ECECEE] group-hover:bg-[#FAFAFA] transition-colors flex items-center justify-center p-3">
+                      <HouseLogo brand={brand} />
+                    </div>
+
+                    <div className="px-1.5 pt-3 pb-1 flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-[#525252] tabular-nums">
+                        {count} {count === 1 ? 'listing' : 'listings'}
+                      </span>
+                      <span className="w-7 h-7 rounded-full border border-[#E5E5E5] group-hover:bg-[#0A0A0A] group-hover:border-[#0A0A0A] group-hover:text-white flex items-center justify-center text-[#0A0A0A] transition-colors">
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </motion.button>
+                );
+              })}
+            </div>
+          </div>
+        </RevealSection>
+
+        {/* UNBOXED BOTTLES & LUXURY GIFT HAMPERS */}
+        <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 sm:pt-20">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-8">
+            {/* Card 1: Unboxed Perfumes */}
+            <article className="group bg-[#F6F6F7] border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-3xl p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center transition-colors">
               <button
                 type="button"
                 onClick={() =>
@@ -1868,274 +1816,310 @@ export const HomePage: React.FC<HomePageProps> = ({
                     onlyUnboxed: true,
                   })
                 }
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider"
+                aria-label="Shop Unboxed Original Perfumes"
+                className="sm:col-span-5 aspect-[4/3] rounded-2xl overflow-hidden bg-white border border-[#E5E5E5] block w-full text-left cursor-pointer"
               >
-                <span>Shop Unboxed Bottles</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ResilientImage
+                  src="/assets/aistudio/image_b0d367cb.png"
+                  alt="Authentic Unboxed Perfume Bottles at AuraHut Co."
+                  fallbackTitle="Unboxed Bottles"
+                  loading="lazy"
+                  variant="card"
+                  className="w-full h-full object-contain object-center p-2 group-hover:scale-[1.03] transition-transform duration-500"
+                />
               </button>
-            </div>
-          </article>
-
-          {/* Card 2: Gift Hampers & Sets */}
-          <article className="group bg-[#0A0A0A] text-white border border-[#0A0A0A] hover:border-[#FACC15]/50 rounded-3xl p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center transition-colors">
-            <button
-              type="button"
-              onClick={() => onNavigate('gifts')}
-              aria-label="Explore Luxury Perfume Gift Hampers"
-              className="sm:col-span-5 aspect-[4/3] rounded-2xl overflow-hidden bg-[#141414] border border-white/15 grid grid-cols-2 gap-1.5 p-1.5 w-full text-left cursor-pointer"
-            >
-              <div className="relative w-full h-full rounded-xl overflow-hidden bg-white">
-                <ResilientImage
-                  src={HIM_HAMPER_IMAGE}
-                  alt="AuraHut Co. Black & Gold Executive Men's Gift Hamper"
-                  fallbackTitle="For Him Gift Box"
-                  loading="lazy"
-                  variant="card"
-                  className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
-                />
-              </div>
-              <div className="relative w-full h-full rounded-xl overflow-hidden bg-white">
-                <ResilientImage
-                  src={HER_HAMPER_IMAGE}
-                  alt="AuraHut Co. Blush Pink & Rose Gold Women's Gift Hamper"
-                  fallbackTitle="For Her Gift Box"
-                  loading="lazy"
-                  variant="card"
-                  className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
-                />
-              </div>
-            </button>
-            <div className="sm:col-span-7 space-y-3">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#FACC15]">
-                <Gift className="w-3.5 h-3.5" />
-                <span>
-                  {usingSampleHampers ? 'Curated Gifting · Coming Soon' : 'Curated Gifting'}
+              <div className="sm:col-span-7 space-y-3">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#525252]">
+                  <Package className="w-3.5 h-3.5 text-[#0A0A0A]" />
+                  <span>Personal Wear Value</span>
                 </span>
-              </span>
-              <h3 className="text-xl sm:text-2xl font-bold text-white">
-                Luxury Perfume Gift Hampers
-              </h3>
-              <p className="text-xs sm:text-sm text-white/75 leading-relaxed">
-                {usingSampleHampers
-                  ? 'Preview our upcoming luxury satin boxes pairing bottles, body mists & personal cards — or request a custom box on WhatsApp.'
-                  : 'Ready-to-gift satin boxes pairing bottles, body mists, decants & personal cards for birthdays, anniversaries & celebrations.'}
-              </p>
+                <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
+                  Unboxed Original Perfumes
+                </h3>
+                <p className="text-xs sm:text-sm text-[#525252] leading-relaxed">
+                  Authentic original Arabian bottles without outer retail boxes — same genuine scent inside at everyday savings.
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onNavigate('shop', {
+                      category: 'All',
+                      brand: 'All',
+                      size: 'All',
+                      priceRange: 'all',
+                      season: 'all',
+                      onlySpecials: false,
+                      onlyUnboxed: true,
+                    })
+                  }
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider"
+                >
+                  <span>Shop Unboxed Bottles</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </article>
+
+            {/* Card 2: Gift Hampers & Sets */}
+            <article className="group bg-[#0A0A0A] text-white border border-[#0A0A0A] hover:border-[#FACC15]/50 rounded-3xl p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-12 gap-5 items-center transition-colors">
               <button
                 type="button"
                 onClick={() => onNavigate('gifts')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#FACC15] text-[#0A0A0A] hover:bg-[#FDE047] transition-colors text-xs font-bold uppercase tracking-wider"
+                aria-label="Explore Luxury Perfume Gift Hampers"
+                className="sm:col-span-5 aspect-[4/3] rounded-2xl overflow-hidden bg-[#141414] border border-white/15 grid grid-cols-2 gap-1.5 p-1.5 w-full text-left cursor-pointer"
               >
-                <span>
-                  {usingSampleHampers ? 'Preview Gift Hampers' : 'Explore Gift Hampers'}
+                <div className="relative w-full h-full rounded-xl overflow-hidden bg-white">
+                  <ResilientImage
+                    src={HIM_HAMPER_IMAGE}
+                    alt="AuraHut Co. Black & Gold Executive Men's Gift Hamper"
+                    fallbackTitle="For Him Gift Box"
+                    loading="lazy"
+                    variant="card"
+                    className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
+                  />
+                </div>
+                <div className="relative w-full h-full rounded-xl overflow-hidden bg-white">
+                  <ResilientImage
+                    src={HER_HAMPER_IMAGE}
+                    alt="AuraHut Co. Blush Pink & Rose Gold Women's Gift Hamper"
+                    fallbackTitle="For Her Gift Box"
+                    loading="lazy"
+                    variant="card"
+                    className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-500"
+                  />
+                </div>
+              </button>
+              <div className="sm:col-span-7 space-y-3">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#FACC15]">
+                  <Gift className="w-3.5 h-3.5" />
+                  <span>
+                    {usingSampleHampers ? 'Curated Gifting · Coming Soon' : 'Curated Gifting'}
+                  </span>
                 </span>
+                <h3 className="text-xl sm:text-2xl font-bold text-white">
+                  Luxury Perfume Gift Hampers
+                </h3>
+                <p className="text-xs sm:text-sm text-white/75 leading-relaxed">
+                  {usingSampleHampers
+                    ? 'Preview our upcoming luxury satin boxes pairing bottles, body mists & personal cards — or request a custom box on WhatsApp.'
+                    : 'Ready-to-gift satin boxes pairing bottles, body mists, decants & personal cards for birthdays, anniversaries & celebrations.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('gifts')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#FACC15] text-[#0A0A0A] hover:bg-[#FDE047] transition-colors text-xs font-bold uppercase tracking-wider"
+                >
+                  <span>
+                    {usingSampleHampers ? 'Preview Gift Hampers' : 'Explore Gift Hampers'}
+                  </span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </article>
+          </div>
+        </RevealSection>
+
+        {/* HOW ORDERING WORKS (ZERO GUESSING NEXT STEPS) */}
+        <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
+          <div className="space-y-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E5E5] pb-6">
+              <div className="space-y-1.5">
+                <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
+                  No Forms · No Waiting
+                </p>
+                <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
+                  How Ordering Works
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  onNavigate('shop', {
+                    category: 'All',
+                    priceRange: 'all',
+                    season: 'all',
+                    onlySpecials: false,
+                  })
+                }
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold uppercase tracking-[0.12em] transition-colors self-start sm:self-auto"
+              >
+                <span>{siteContent.featuredCollectionBanner.ctaLabel}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
-          </article>
-        </div>
-      </RevealSection>
 
-      {/* HOW ORDERING WORKS (ZERO GUESSING NEXT STEPS) */}
-      <RevealSection className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-20">
-        <div className="space-y-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E5E5E5] pb-6">
-            <div className="space-y-1.5">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
-                No Forms · No Waiting
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
-                How Ordering Works
-              </h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {siteContent.howItWorks.map((item) => (
+                <div
+                  key={item.step}
+                  className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-2xl p-6 sm:p-7 space-y-3"
+                >
+                  <span className="text-xs font-semibold tracking-wider text-[#525252] tabular-nums">
+                    {item.step}.
+                  </span>
+                  <h3 className="text-lg font-bold text-[#0A0A0A]">{item.title}</h3>
+                  <p className="text-sm text-[#525252] leading-relaxed">{item.detail}</p>
+                </div>
+              ))}
             </div>
-            <button
-              type="button"
-              onClick={() =>
-                onNavigate('shop', {
-                  category: 'All',
-                  priceRange: 'all',
-                  season: 'all',
-                  onlySpecials: false,
-                })
-              }
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold uppercase tracking-[0.12em] transition-colors self-start sm:self-auto"
-            >
-              <span>{siteContent.featuredCollectionBanner.ctaLabel}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
           </div>
+        </RevealSection>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {siteContent.howItWorks.map((item) => (
-              <div
-                key={item.step}
-                className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-2xl p-6 sm:p-7 space-y-3"
-              >
-                <span className="text-xs font-semibold tracking-wider text-[#525252] tabular-nums">
-                  {item.step}.
-                </span>
-                <h3 className="text-lg font-bold text-[#0A0A0A]">{item.title}</h3>
-                <p className="text-sm text-[#525252] leading-relaxed">{item.detail}</p>
+        {/* OUR STORES */}
+        <RevealSection className="bg-[#F6F6F7] border-y border-[#E5E5E5] py-14 sm:py-20">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
+              <div className="space-y-1.5">
+                <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
+                  Eswatini Stores
+                </p>
+                <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
+                  Our Stores
+                </h2>
               </div>
-            ))}
-          </div>
-        </div>
-      </RevealSection>
-
-      {/* OUR STORES */}
-      <RevealSection className="bg-[#F6F6F7] border-y border-[#E5E5E5] py-14 sm:py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
-            <div className="space-y-1.5">
-              <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
-                Eswatini Stores
-              </p>
-              <h2 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A]">
-                Our Stores
-              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('stores')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] text-[#0A0A0A] transition-colors self-start sm:self-auto"
+              >
+                <span>View Our Store</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('stores')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold uppercase tracking-[0.12em] text-[#0A0A0A] transition-colors self-start sm:self-auto"
-            >
-              <span>View Our Store</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
-            {siteConfig.branches.map((branch) => (
-              <article
-                key={branch.id}
-                className="bg-white border border-[#E5E5E5] rounded-3xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-5 items-stretch"
-              >
-                <div className="sm:col-span-5 aspect-[9/16] max-w-[290px] sm:max-w-none w-full mx-auto bg-[#0A0A0A] rounded-2xl overflow-hidden">
-                  <ResilientImage
-                    src={branch.image}
-                    alt={`${branch.name} Storefront & Visual Directions`}
-                    fallbackTitle={branch.name}
-                    className="w-full h-full object-cover object-center"
-                  />
-                </div>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
+              {siteConfig.branches.map((branch) => (
+                <article
+                  key={branch.id}
+                  className="bg-white border border-[#E5E5E5] rounded-3xl p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-12 gap-5 items-stretch"
+                >
+                  <div className="sm:col-span-5 aspect-[9/16] max-w-[290px] sm:max-w-none w-full mx-auto bg-[#0A0A0A] rounded-2xl overflow-hidden">
+                    <ResilientImage
+                      src={branch.image}
+                      alt={`${branch.name} Storefront & Visual Directions`}
+                      fallbackTitle={branch.name}
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </div>
 
-                <div className="sm:col-span-7 px-1 py-1 flex flex-col justify-between space-y-6">
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E5E5E5] pb-3">
-                      <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
-                        {branch.name}
-                      </h3>
-                      <span className="text-[11px] uppercase tracking-wider text-[#525252] font-medium">
-                        {branch.city}, Eswatini
-                      </span>
-                    </div>
-
-                    <div className="space-y-2.5 text-sm text-[#404040]">
-                      <p className="flex items-start gap-2.5">
-                        <MapPin className="w-4 h-4 text-[#0A0A0A] shrink-0 mt-0.5" />
-                        <span className="leading-snug">{branch.address}</span>
-                      </p>
-                      <div className="flex items-start gap-2.5">
-                        <Clock className="w-4 h-4 text-[#0A0A0A] shrink-0 mt-0.5" />
-                        <div className="text-xs sm:text-sm space-y-0.5">
-                          <p>{branch.openingHours.weekdays}</p>
-                          <p>{branch.openingHours.saturday}</p>
-                          <p className="text-[#737373]">{branch.openingHours.sunday}</p>
-                        </div>
+                  <div className="sm:col-span-7 px-1 py-1 flex flex-col justify-between space-y-6">
+                    <div className="space-y-4">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#E5E5E5] pb-3">
+                        <h3 className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
+                          {branch.name}
+                        </h3>
+                        <span className="text-[11px] uppercase tracking-wider text-[#525252] font-medium">
+                          {branch.city}, Eswatini
+                        </span>
                       </div>
-                      <p className="flex items-center gap-2.5 text-xs sm:text-sm">
-                        <Phone className="w-4 h-4 text-[#0A0A0A] shrink-0" />
-                        <a
-                          href={`tel:${branch.phoneDisplay.replace(/[^\d+]/g, '')}`}
-                          className="hover:underline tabular-nums"
-                        >
-                          {branch.phoneDisplay}
-                        </a>
-                      </p>
+
+                      <div className="space-y-2.5 text-sm text-[#404040]">
+                        <p className="flex items-start gap-2.5">
+                          <MapPin className="w-4 h-4 text-[#0A0A0A] shrink-0 mt-0.5" />
+                          <span className="leading-snug">{branch.address}</span>
+                        </p>
+                        <div className="flex items-start gap-2.5">
+                          <Clock className="w-4 h-4 text-[#0A0A0A] shrink-0 mt-0.5" />
+                          <div className="text-xs sm:text-sm space-y-0.5">
+                            <p>{branch.openingHours.weekdays}</p>
+                            <p>{branch.openingHours.saturday}</p>
+                            <p className="text-[#737373]">{branch.openingHours.sunday}</p>
+                          </div>
+                        </div>
+                        <p className="flex items-center gap-2.5 text-xs sm:text-sm">
+                          <Phone className="w-4 h-4 text-[#0A0A0A] shrink-0" />
+                          <a
+                            href={`tel:${branch.phoneDisplay.replace(/[^\d+]/g, '')}`}
+                            className="hover:underline tabular-nums"
+                          >
+                            {branch.phoneDisplay}
+                          </a>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 border-t border-[#E5E5E5] flex flex-wrap gap-2.5">
+                      <a
+                        href={branch.googleMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 min-w-[130px] py-2.5 px-4 rounded-full border border-[#D4D4D4] text-[#0A0A0A] hover:border-[#0A0A0A] hover:bg-[#F6F6F7] transition-colors text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <span>Directions</span>
+                        <ExternalLink className="w-3.5 h-3.5" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => onSelectBranchAndBasket(branch.id)}
+                        className="flex-1 min-w-[130px] py-2.5 px-4 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5 text-white" />
+                        <span>Shop {branch.city}</span>
+                      </button>
                     </div>
                   </div>
-
-                  <div className="pt-4 border-t border-[#E5E5E5] flex flex-wrap gap-2.5">
-                    <a
-                      href={branch.googleMapsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex-1 min-w-[130px] py-2.5 px-4 rounded-full border border-[#D4D4D4] text-[#0A0A0A] hover:border-[#0A0A0A] hover:bg-[#F6F6F7] transition-colors text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                    >
-                      <span>Directions</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                    <button
-                      type="button"
-                      onClick={() => onSelectBranchAndBasket(branch.id)}
-                      className="flex-1 min-w-[130px] py-2.5 px-4 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
-                    >
-                      <ShoppingBag className="w-3.5 h-3.5 text-white" />
-                      <span>Shop {branch.city}</span>
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              ))}
+            </div>
           </div>
-        </div>
-      </RevealSection>
+        </RevealSection>
 
-      {/* FRAGRANCE JOURNAL (TIKTOK, INSTAGRAM & FACEBOOK) */}
-      <RevealSection className="bg-white py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row items-center justify-between gap-6">
-          <div className="space-y-1 text-center lg:text-left">
-            <p className="text-xs uppercase tracking-[0.2em] text-[#525252] font-medium flex items-center justify-center lg:justify-start gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-[#0A0A0A]" />
-              <span>Follow Our Fragrance Journal</span>
-            </p>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A]">
-              {siteConfig.social.tiktokHandle} on TikTok
-            </h2>
-            <p className="text-xs sm:text-sm text-[#525252]">
-              Daily scent reviews, unboxings &amp; layering guides on TikTok — also connect with us on Instagram &amp; Facebook.
-            </p>
-          </div>
+        {/* FRAGRANCE JOURNAL (TIKTOK, INSTAGRAM & FACEBOOK) */}
+        <RevealSection className="bg-white py-14">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div className="space-y-1 text-center lg:text-left">
+              <p className="text-xs uppercase tracking-[0.2em] text-[#525252] font-medium flex items-center justify-center lg:justify-start gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#0A0A0A]" />
+                <span>Follow Our Fragrance Journal</span>
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A]">
+                {siteConfig.social.tiktokHandle} on TikTok
+              </h2>
+              <p className="text-xs sm:text-sm text-[#525252]">
+                Daily scent reviews, unboxings &amp; layering guides on TikTok — also connect with us on Instagram &amp; Facebook.
+              </p>
+            </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <a
-              href={siteConfig.social.tiktokUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-                className="w-4 h-4 text-white"
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              <a
+                href={siteConfig.social.tiktokUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold uppercase tracking-wider"
               >
-                <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.34 0 .66.06.96.16V9.01a6.33 6.33 0 0 0-.96-.08A6.34 6.34 0 0 0 3 15.27 6.34 6.34 0 0 0 9.34 21.6a6.34 6.34 0 0 0 6.34-6.34V8.76a8.28 8.28 0 0 0 4.77 1.5V6.82a4.85 4.85 0 0 1-.86-.13Z" />
-              </svg>
-              <span>Follow on TikTok</span>
-            </a>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="w-4 h-4 text-white"
+                >
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.34 0 .66.06.96.16V9.01a6.33 6.33 0 0 0-.96-.08A6.34 6.34 0 0 0 3 15.27 6.34 6.34 0 0 0 9.34 21.6a6.34 6.34 0 0 0 6.34-6.34V8.76a8.28 8.28 0 0 0 4.77 1.5V6.82a4.85 4.85 0 0 1-.86-.13Z" />
+                </svg>
+                <span>Follow on TikTok</span>
+              </a>
 
-            <a
-              href={siteConfig.social.instagramUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-[#D4D4D4] bg-white text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors text-xs font-semibold uppercase tracking-wider"
-            >
-              <Instagram className="w-4 h-4" />
-              <span>Instagram</span>
-            </a>
+              <a
+                href={siteConfig.social.instagramUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-[#D4D4D4] bg-white text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors text-xs font-semibold uppercase tracking-wider"
+              >
+                <Instagram className="w-4 h-4" />
+                <span>Instagram</span>
+              </a>
 
-            <a
-              href={siteConfig.social.facebookUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-[#D4D4D4] bg-white text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors text-xs font-semibold uppercase tracking-wider"
-            >
-              <Facebook className="w-4 h-4" />
-              <span>Facebook</span>
-            </a>
+              <a
+                href={siteConfig.social.facebookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-[#D4D4D4] bg-white text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors text-xs font-semibold uppercase tracking-wider"
+              >
+                <Facebook className="w-4 h-4" />
+                <span>Facebook</span>
+              </a>
+            </div>
           </div>
-        </div>
-      </RevealSection>
+        </RevealSection>
     </div>
   );
 };

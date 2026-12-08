@@ -2841,8 +2841,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </span>
                     <span
                       className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase shrink-0 ${campaign.enabled
-                          ? 'bg-[#FACC15] text-[#0A0A0A]'
-                          : 'bg-[#F4F4F5] text-[#525252]'
+                        ? 'bg-[#FACC15] text-[#0A0A0A]'
+                        : 'bg-[#F4F4F5] text-[#525252]'
                         }`}
                     >
                       {campaign.enabled ? 'Live' : 'Paused'}
@@ -2861,8 +2861,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     setInventoryFilter('low-stock');
                   }}
                   className={`text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0 ${stockAlertPerfumes.length > 0
-                      ? 'border-[#FCA5A5] hover:border-[#DC2626]'
-                      : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
+                    ? 'border-[#FCA5A5] hover:border-[#DC2626]'
+                    : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
                     }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -2947,8 +2947,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     type="button"
                     onClick={() => setActiveTab(tab.id)}
                     className={`relative px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-semibold uppercase tracking-wider border transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 ${active
-                        ? 'text-white border-[#0A0A0A]'
-                        : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A] hover:text-[#0A0A0A]'
+                      ? 'text-white border-[#0A0A0A]'
+                      : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A] hover:text-[#0A0A0A]'
                       }`}
                   >
                     {active && (
@@ -3058,8 +3058,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             type="button"
                             onClick={() => setInventoryFilter(chip.id)}
                             className={`px-3 py-1.5 sm:py-1 rounded-full text-xs font-medium transition-colors whitespace-nowrap shrink-0 ${selected
-                                ? 'bg-[#0A0A0A] text-white'
-                                : 'bg-[#F6F6F7] text-[#525252] hover:text-[#0A0A0A] border border-transparent hover:border-[#D4D4D4]'
+                              ? 'bg-[#0A0A0A] text-white'
+                              : 'bg-[#F6F6F7] text-[#525252] hover:text-[#0A0A0A] border border-transparent hover:border-[#D4D4D4]'
                               }`}
                           >
                             {chip.label}
@@ -3211,8 +3211,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <span
                                     key={`${product.id}-${s.size}-${sizeIdx}`}
                                     className={`px-2 py-0.5 sm:px-2.5 sm:py-1 text-[11px] border rounded-lg tabular-nums ${s.available
-                                        ? 'bg-[#F8F8F9] border-[#E5E5E5] text-[#0A0A0A]'
-                                        : 'opacity-45 border-[#E5E5E5] line-through'
+                                      ? 'bg-[#F8F8F9] border-[#E5E5E5] text-[#0A0A0A]'
+                                      : 'opacity-45 border-[#E5E5E5] line-through'
                                       }`}
                                   >
                                     <strong>{s.size}:</strong>{' '}
@@ -3307,8 +3307,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               });
                             }}
                             className={`px-3 py-2 text-xs font-semibold border rounded-full transition-colors inline-flex items-center gap-1.5 whitespace-nowrap ${product.onSpecial
-                                ? 'bg-[#FACC15] text-[#0A0A0A] border-[#FACC15]'
-                                : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                              ? 'bg-[#FACC15] text-[#0A0A0A] border-[#FACC15]'
+                              : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
                               }`}
                           >
                             <Flame className="w-3.5 h-3.5" />
@@ -3422,7 +3422,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         Weekly 5ml Special (4 for R100 / 2 for R50)
                       </h2>
                       <p className="text-xs text-[#525252]">
-                        Draws separate <strong>For Women</strong> and <strong>For Men</strong> lineups (3 Under R500 options + 3 Under R800 options = 6 options each). Customers choose any 2 from the 3 Under R500 options for R50 (2 × 5ml), or 2 from each tier for R100 (4 × 5ml).
+                        Draws separate <strong>For Women</strong> and <strong>For Men</strong> lineups (4 Under R400 options + 2 R400 &amp; Above options = 6 options each). Customers choose any 2 from the 4 Under R400 options for R50 (2 × 5ml), or 3 Under R400 + 1 R400 &amp; Above for R100 (4 × 5ml).
                       </p>
                     </div>
 
@@ -3456,8 +3456,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         />
                         <span
                           className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${weeklyDraft.enabled
-                              ? 'bg-[#FACC15] text-[#0A0A0A]'
-                              : 'bg-[#E5E5E5] text-[#525252]'
+                            ? 'bg-[#FACC15] text-[#0A0A0A]'
+                            : 'bg-[#E5E5E5] text-[#525252]'
                             }`}
                         >
                           {weeklyDraft.enabled ? 'Live' : 'Off'}
@@ -3489,8 +3489,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             aria-selected={isSelected}
                             onClick={() => setWeeklyAudienceTab(tabAud)}
                             className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-[0.12em] transition-all whitespace-nowrap ${isSelected
-                                ? 'bg-[#0A0A0A] text-[#FACC15]'
-                                : 'text-[#525252] hover:text-[#0A0A0A]'
+                              ? 'bg-[#0A0A0A] text-[#FACC15]'
+                              : 'text-[#525252] hover:text-[#0A0A0A]'
                               }`}
                           >
                             For {tabAud} ({totalAudCount}/6)
@@ -3500,7 +3500,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
 
                     <p className="text-[11px] text-[#525252]">
-                      Editing <strong>For {weeklyAudienceTab}</strong> weekly lineup (3 Under R500 + 3 Under R800 = 6 options)
+                      Editing <strong>For {weeklyAudienceTab}</strong> weekly lineup (4 Under R400 + 2 R400 &amp; Above = 6 options)
                     </p>
                   </div>
 
@@ -3521,170 +3521,174 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <div className="px-4 py-3 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E]">
                               {activeAudienceLineup.usingUnisexSupplement
                                 ? `Note: Fewer than 6 strict ${weeklyAudienceTab} fragrances matched both price tiers, so Unisex in-stock options were included to fill all 6 slots.`
-                                : `Note: Fewer than 3 in-stock ${weeklyAudienceTab} full bottles were found under R500 or 3 under R501–R800, so lower-priced decant/mid-bottle fallbacks were included to keep all slots filled.`}
+                              : `Note: Fewer than 4 in-stock ${weeklyAudienceTab} full bottles were found under R400 or 2 at R400+, so fallback options were included to keep all slots filled.`}
                             </div>
                           )}
 
                         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                          {/* Under R500 Picks (3 Options -> Customer Picks 2) */}
+                          {/* Under R400 Picks (4 Options -> Customer Picks 3 for 4x5ml or 2 for 2x5ml) */}
                           <div className="p-4 sm:p-5 rounded-2xl bg-[#F6F6F7] border border-[#E5E5E5] space-y-4">
                             <div className="flex items-center justify-between gap-2">
                               <div>
                                 <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0A0A0A]">
-                                  For {weeklyAudienceTab} · 3 Options Under R500 (Customers Choose 2)
+                                  For {weeklyAudienceTab} · 4 Options Under R400 (Choose 3 for 4×5ml)
                                 </span>
                                 <p className="text-[11px] text-[#525252]">
-                                  Customers pick any 2 of these 3 for 2 × 5ml (R{weeklyDraft.twoPackPrice}) or 4 × 5ml (R{weeklyDraft.fourPackPrice})
+                                  Customers pick 2 of these 4 for 2 × 5ml (R{weeklyDraft.twoPackPrice}) or 3 of these 4 for 4 × 5ml (R{weeklyDraft.fourPackPrice})
                                 </p>
                               </div>
                             </div>
 
-                            {[0, 1, 2].map((slotIdx) => {
-                              const chosenCandidate =
-                                activeAudienceLineup.under500Picks[slotIdx];
-                              const chosenId = chosenCandidate?.product.id ?? '';
-                              const pickedElsewhereIds = new Set(
-                                activeAudienceLineup.under500Picks
-                                  .filter((_, idx) => idx !== slotIdx)
-                                  .map((c) => c.product.id)
-                              );
-                              return (
-                                <div
-                                  key={`${weeklyAudienceTab}-u500-slot-${slotIdx}`}
-                                  className="space-y-1.5"
-                                >
-                                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-                                    For {weeklyAudienceTab} Under R500 Option {slotIdx + 1}
-                                  </label>
-                                  <SearchablePerfumeSelect
-                                    value={chosenId}
-                                    ariaLabel={`Select For ${weeklyAudienceTab} Under R500 Option ${slotIdx + 1}`}
-                                    searchPlaceholder="Search perfume name or house..."
-                                    options={activeAudienceLineup.under500Pool.map((opt) => ({
-                                      product: opt.product,
-                                      detailLabel:
-                                        opt.tierPrice !== null
-                                          ? `${opt.tierSizeLabel} R${opt.tierPrice.toFixed(0)}`
-                                          : undefined,
-                                      badgeText: pickedElsewhereIds.has(opt.product.id)
-                                        ? 'Another slot'
-                                        : undefined,
-                                    }))}
-                                    onChange={(nextId) => {
-                                      setWeeklyDraft((prev) => {
-                                        const currentIds =
-                                          activeAudienceLineup.under500Picks.map(
-                                            (c) => c.product.id
-                                          );
-                                        currentIds[slotIdx] = nextId;
-                                        const next500: string[] = [];
-                                        const seen = new Set<string>();
-                                        for (let i = 0; i < currentIds.length; i += 1) {
-                                          const id = currentIds[i];
-                                          if (!id) continue;
-                                          if (i !== slotIdx && id === nextId) continue;
-                                          if (!seen.has(id)) {
-                                            seen.add(id);
-                                            next500.push(id);
-                                          }
-                                        }
-                                        const capped500 = next500.slice(0, 3);
-                                        const next800 = activeAudienceLineup.under800Picks
-                                          .map((c) => c.product.id)
-                                          .filter((id) => !capped500.includes(id));
-                                        return {
-                                          ...prev,
-                                          weekKey: resolvedWeeklyDraft.weekKey,
-                                          [key500]: capped500,
-                                          [key800]: next800,
-                                        };
-                                      });
-                                    }}
-                                  />
-                                </div>
-                              );
-                            })}
+                              {
+                                [0, 1, 2, 3].map((slotIdx) => {
+                                  const chosenCandidate =
+                                    activeAudienceLineup.under500Picks[slotIdx];
+                                  const chosenId = chosenCandidate?.product.id ?? '';
+                                  const pickedElsewhereIds = new Set(
+                                    activeAudienceLineup.under500Picks
+                                      .filter((_, idx) => idx !== slotIdx)
+                                      .map((c) => c.product.id)
+                                  );
+                                  return (
+                                    <div
+                                      key={`${weeklyAudienceTab}-u500-slot-${slotIdx}`}
+                                      className="space-y-1.5"
+                                    >
+                                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
+                                        For {weeklyAudienceTab} Under R400 Option {slotIdx + 1}
+                                      </label>
+                                      <SearchablePerfumeSelect
+                                        value={chosenId}
+                                        ariaLabel={`Select For ${weeklyAudienceTab} Under R400 Option ${slotIdx + 1}`}
+                                        searchPlaceholder="Search perfume name or house..."
+                                        options={activeAudienceLineup.under500Pool.map((opt) => ({
+                                          product: opt.product,
+                                          detailLabel:
+                                            opt.tierPrice !== null
+                                              ? `${opt.tierSizeLabel} R${opt.tierPrice.toFixed(0)}`
+                                              : undefined,
+                                          badgeText: pickedElsewhereIds.has(opt.product.id)
+                                            ? 'Another slot'
+                                            : undefined,
+                                        }))}
+                                        onChange={(nextId) => {
+                                          setWeeklyDraft((prev) => {
+                                            const currentIds =
+                                              activeAudienceLineup.under500Picks.map(
+                                                (c) => c.product.id
+                                              );
+                                            currentIds[slotIdx] = nextId;
+                                            const next500: string[] = [];
+                                            const seen = new Set<string>();
+                                            for (let i = 0; i < currentIds.length; i += 1) {
+                                              const id = currentIds[i];
+                                              if (!id) continue;
+                                              if (i !== slotIdx && id === nextId) continue;
+                                              if (!seen.has(id)) {
+                                                seen.add(id);
+                                                next500.push(id);
+                                              }
+                                            }
+                                            const capped500 = next500.slice(0, 4);
+                                            const next800 = activeAudienceLineup.under800Picks
+                                              .map((c) => c.product.id)
+                                              .filter((id) => !capped500.includes(id));
+                                            return {
+                                              ...prev,
+                                              weekKey: resolvedWeeklyDraft.weekKey,
+                                              [key500]: capped500,
+                                              [key800]: next800,
+                                            };
+                                          });
+                                        }}
+                                      />
+                                    </div>
+                                  );
+                                })
+                              }
                           </div>
 
-                          {/* Under R800 Picks (3 Options -> Customer Picks 2 for 4 x 5ml) */}
+                          {/* R400 & Above Picks (2 Options -> Customer Picks 1 for 4 x 5ml) */}
                           <div className="p-4 sm:p-5 rounded-2xl bg-[#F6F6F7] border border-[#E5E5E5] space-y-4">
                             <div className="flex items-center justify-between gap-2">
                               <div>
                                 <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0A0A0A]">
-                                  For {weeklyAudienceTab} · 3 Options Under R800 (Customers Choose 2)
+                                  For {weeklyAudienceTab} · 2 Options R400 &amp; Above (Customers Choose 1)
                                 </span>
                                 <p className="text-[11px] text-[#525252]">
-                                  Customers pick any 2 of these 3 ONLY in 4 × 5ml (R{weeklyDraft.fourPackPrice}) — locked out of R{weeklyDraft.twoPackPrice} option
+                                  Customers pick 1 of these 2 ONLY in 4 × 5ml (R{weeklyDraft.fourPackPrice}) — locked out of R{weeklyDraft.twoPackPrice} option
                                 </p>
                               </div>
                             </div>
 
-                            {[0, 1, 2].map((slotIdx) => {
-                              const chosenCandidate =
-                                activeAudienceLineup.under800Picks[slotIdx];
-                              const chosenId = chosenCandidate?.product.id ?? '';
-                              const pickedElsewhereIds = new Set(
-                                activeAudienceLineup.under800Picks
-                                  .filter((_, idx) => idx !== slotIdx)
-                                  .map((c) => c.product.id)
-                              );
-                              return (
-                                <div
-                                  key={`${weeklyAudienceTab}-u800-slot-${slotIdx}`}
-                                  className="space-y-1.5"
-                                >
-                                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-                                    For {weeklyAudienceTab} Under R800 Option {slotIdx + 1}
-                                  </label>
-                                  <SearchablePerfumeSelect
-                                    value={chosenId}
-                                    ariaLabel={`Select For ${weeklyAudienceTab} Under R800 Option ${slotIdx + 1}`}
-                                    searchPlaceholder="Search perfume name or house..."
-                                    options={activeAudienceLineup.under800Pool.map((opt) => ({
-                                      product: opt.product,
-                                      detailLabel:
-                                        opt.tierPrice !== null
-                                          ? `${opt.tierSizeLabel} R${opt.tierPrice.toFixed(0)}`
-                                          : undefined,
-                                      badgeText: pickedElsewhereIds.has(opt.product.id)
-                                        ? 'Another slot'
-                                        : undefined,
-                                    }))}
-                                    onChange={(nextId) => {
-                                      setWeeklyDraft((prev) => {
-                                        const currentIds =
-                                          activeAudienceLineup.under800Picks.map(
-                                            (c) => c.product.id
-                                          );
-                                        currentIds[slotIdx] = nextId;
-                                        const fixed500 =
-                                          activeAudienceLineup.under500Picks.map(
-                                            (c) => c.product.id
-                                          );
-                                        const fixed500Set = new Set(fixed500);
-                                        const next800: string[] = [];
-                                        const seen = new Set<string>();
-                                        for (let i = 0; i < currentIds.length; i += 1) {
-                                          const id = currentIds[i];
-                                          if (!id || fixed500Set.has(id)) continue;
-                                          if (i !== slotIdx && id === nextId) continue;
-                                          if (!seen.has(id)) {
-                                            seen.add(id);
-                                            next800.push(id);
-                                          }
-                                        }
-                                        return {
-                                          ...prev,
-                                          weekKey: resolvedWeeklyDraft.weekKey,
-                                          [key500]: fixed500,
-                                          [key800]: next800.slice(0, 3),
-                                        };
-                                      });
-                                    }}
-                                  />
-                                </div>
-                              );
-                            })}
+                              {
+                                [0, 1].map((slotIdx) => {
+                                  const chosenCandidate =
+                                    activeAudienceLineup.under800Picks[slotIdx];
+                                  const chosenId = chosenCandidate?.product.id ?? '';
+                                  const pickedElsewhereIds = new Set(
+                                    activeAudienceLineup.under800Picks
+                                      .filter((_, idx) => idx !== slotIdx)
+                                      .map((c) => c.product.id)
+                                  );
+                                  return (
+                                    <div
+                                      key={`${weeklyAudienceTab}-u800-slot-${slotIdx}`}
+                                      className="space-y-1.5"
+                                    >
+                                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
+                                        For {weeklyAudienceTab} R400 &amp; Above Option {slotIdx + 1}
+                                      </label>
+                                      <SearchablePerfumeSelect
+                                        value={chosenId}
+                                        ariaLabel={`Select For ${weeklyAudienceTab} R400 & Above Option ${slotIdx + 1}`}
+                                        searchPlaceholder="Search perfume name or house..."
+                                        options={activeAudienceLineup.under800Pool.map((opt) => ({
+                                          product: opt.product,
+                                          detailLabel:
+                                            opt.tierPrice !== null
+                                              ? `${opt.tierSizeLabel} R${opt.tierPrice.toFixed(0)}`
+                                              : undefined,
+                                          badgeText: pickedElsewhereIds.has(opt.product.id)
+                                            ? 'Another slot'
+                                            : undefined,
+                                        }))}
+                                        onChange={(nextId) => {
+                                          setWeeklyDraft((prev) => {
+                                            const currentIds =
+                                              activeAudienceLineup.under800Picks.map(
+                                                (c) => c.product.id
+                                              );
+                                            currentIds[slotIdx] = nextId;
+                                            const fixed500 =
+                                              activeAudienceLineup.under500Picks.map(
+                                                (c) => c.product.id
+                                              );
+                                            const fixed500Set = new Set(fixed500);
+                                            const next800: string[] = [];
+                                            const seen = new Set<string>();
+                                            for (let i = 0; i < currentIds.length; i += 1) {
+                                              const id = currentIds[i];
+                                              if (!id || fixed500Set.has(id)) continue;
+                                              if (i !== slotIdx && id === nextId) continue;
+                                              if (!seen.has(id)) {
+                                                seen.add(id);
+                                                next800.push(id);
+                                              }
+                                            }
+                                            return {
+                                              ...prev,
+                                              weekKey: resolvedWeeklyDraft.weekKey,
+                                              [key500]: fixed500,
+                                              [key800]: next800.slice(0, 2),
+                                            };
+                                          });
+                                        }}
+                                      />
+                                    </div>
+                                  );
+                                })
+                              }
                           </div>
                         </div>
                       </>
@@ -3799,8 +3803,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       />
                       <span
                         className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${weeklyDraft.exclusiveEnabled
-                            ? 'bg-[#FACC15] text-[#0A0A0A]'
-                            : 'bg-[#E5E5E5] text-[#525252]'
+                          ? 'bg-[#FACC15] text-[#0A0A0A]'
+                          : 'bg-[#E5E5E5] text-[#525252]'
                           }`}
                       >
                         {weeklyDraft.exclusiveEnabled ? 'Live' : 'Off'}
@@ -4376,8 +4380,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           />
                           <span
                             className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${campaignDraft.enabled
-                                ? 'bg-[#FACC15] text-[#0A0A0A]'
-                                : 'bg-[#F4F4F5] text-[#525252]'
+                              ? 'bg-[#FACC15] text-[#0A0A0A]'
+                              : 'bg-[#F4F4F5] text-[#525252]'
                               }`}
                           >
                             {campaignDraft.enabled ? 'Live' : 'Off'}
@@ -4419,8 +4423,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   setCampaignDraft((d) => ({ ...d, heroMode: opt.id }))
                                 }
                                 className={`p-2.5 rounded-xl border text-left transition-colors ${selected
-                                    ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
-                                    : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                                  ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                                  : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
                                   }`}
                               >
                                 <span
@@ -4804,8 +4808,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       }
                                     }}
                                     className={`px-2.5 py-1 rounded-full transition-colors ${bulkSpecialType === 'percentage'
-                                        ? 'bg-[#0A0A0A] text-white'
-                                        : 'text-[#525252] hover:text-[#0A0A0A]'
+                                      ? 'bg-[#0A0A0A] text-white'
+                                      : 'text-[#525252] hover:text-[#0A0A0A]'
                                       }`}
                                   >
                                     % Off
@@ -4819,8 +4823,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       }
                                     }}
                                     className={`px-2.5 py-1 rounded-full transition-colors ${bulkSpecialType === 'fixed'
-                                        ? 'bg-[#0A0A0A] text-white'
-                                        : 'text-[#525252] hover:text-[#0A0A0A]'
+                                      ? 'bg-[#0A0A0A] text-white'
+                                      : 'text-[#525252] hover:text-[#0A0A0A]'
                                       }`}
                                   >
                                     -E Off
@@ -5009,8 +5013,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                               }))
                                             }
                                             className={`px-2 py-1 rounded-full transition-colors ${draftType === 'percentage'
-                                                ? 'bg-[#0A0A0A] text-white'
-                                                : 'text-[#525252] hover:text-[#0A0A0A]'
+                                              ? 'bg-[#0A0A0A] text-white'
+                                              : 'text-[#525252] hover:text-[#0A0A0A]'
                                               }`}
                                           >
                                             %
@@ -5032,8 +5036,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                               }))
                                             }
                                             className={`px-2 py-1 rounded-full transition-colors ${draftType === 'fixed'
-                                                ? 'bg-[#0A0A0A] text-white'
-                                                : 'text-[#525252] hover:text-[#0A0A0A]'
+                                              ? 'bg-[#0A0A0A] text-white'
+                                              : 'text-[#525252] hover:text-[#0A0A0A]'
                                               }`}
                                           >
                                             E
@@ -5654,8 +5658,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </button>
                               <span
                                 className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${coupon.active
-                                    ? 'bg-[#FACC15] text-[#0A0A0A]'
-                                    : 'bg-[#E5E5E5] text-[#737373]'
+                                  ? 'bg-[#FACC15] text-[#0A0A0A]'
+                                  : 'bg-[#E5E5E5] text-[#737373]'
                                   }`}
                               >
                                 {coupon.active ? 'Active' : 'Paused'}
@@ -6123,8 +6127,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 </span>
                                 <span
                                   className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${combo.active
-                                      ? 'bg-[#FACC15] text-[#0A0A0A]'
-                                      : 'bg-[#E5E5E5] text-[#737373]'
+                                    ? 'bg-[#FACC15] text-[#0A0A0A]'
+                                    : 'bg-[#E5E5E5] text-[#737373]'
                                     }`}
                                 >
                                   {combo.active ? 'Active' : 'Paused'}
@@ -6423,8 +6427,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 </span>
                                 <span
                                   className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${idea.active
-                                      ? 'bg-[#FACC15] text-[#0A0A0A]'
-                                      : 'bg-[#E5E5E5] text-[#737373]'
+                                    ? 'bg-[#FACC15] text-[#0A0A0A]'
+                                    : 'bg-[#E5E5E5] text-[#737373]'
                                     }`}
                                 >
                                   {idea.active ? 'Active' : 'Paused'}
@@ -6818,8 +6822,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </span>
                                   <span
                                     className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${hamper.active && hamper.availability !== 'Out of Stock'
-                                        ? 'bg-[#FACC15] text-[#0A0A0A]'
-                                        : 'bg-[#E5E5E5] text-[#525252]'
+                                      ? 'bg-[#FACC15] text-[#0A0A0A]'
+                                      : 'bg-[#E5E5E5] text-[#525252]'
                                       }`}
                                   >
                                     {hamper.active ? hamper.availability : 'Paused'}
@@ -7717,8 +7721,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   return (
                                     <div
                                       className={`rounded-2xl p-3.5 border text-xs space-y-2.5 ${notice.status === 'sent'
-                                          ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                                          : 'bg-[#FFFBEB] border-[#FCD34D] text-[#78350F]'
+                                        ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                                        : 'bg-[#FFFBEB] border-[#FCD34D] text-[#78350F]'
                                         }`}
                                     >
                                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -7858,8 +7862,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       )}
                                       <span
                                         className={`text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${refItem.active
-                                            ? 'bg-[#FACC15] text-[#0A0A0A]'
-                                            : 'bg-[#E5E5E5] text-[#737373]'
+                                          ? 'bg-[#FACC15] text-[#0A0A0A]'
+                                          : 'bg-[#E5E5E5] text-[#737373]'
                                           }`}
                                       >
                                         {refItem.active ? 'Active' : 'Paused'}
@@ -8557,8 +8561,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="button"
                           onClick={() => setAuditActorFilter('ALL')}
                           className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${auditActorFilter === 'ALL'
-                              ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
-                              : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                            ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                            : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A]'
                             }`}
                         >
                           All Admins ({auditLogs.length})
@@ -8573,8 +8577,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               )
                             }
                             className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${auditActorFilter === actor.key
-                                ? 'bg-[#0A0A0A] text-[#FACC15] border-[#0A0A0A]'
-                                : 'bg-[#F7F7F8] text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                              ? 'bg-[#0A0A0A] text-[#FACC15] border-[#0A0A0A]'
+                              : 'bg-[#F7F7F8] text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
                               }`}
                           >
                             @{actor.username} ({actor.count})
@@ -8939,8 +8943,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <label
                             key={branchId}
                             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${checked
-                                ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
-                                : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                              ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                              : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
                               }`}
                           >
                             <input
@@ -8962,8 +8966,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             />
                             <span
                               className={`w-3.5 h-3.5 rounded flex items-center justify-center border text-[10px] ${checked
-                                  ? 'bg-[#FACC15] text-[#0A0A0A] border-[#FACC15]'
-                                  : 'bg-white border-[#D4D4D4]'
+                                ? 'bg-[#FACC15] text-[#0A0A0A] border-[#FACC15]'
+                                : 'bg-white border-[#D4D4D4]'
                                 }`}
                             >
                               {checked ? '✓' : ''}
@@ -9075,8 +9079,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               disabled={alreadyAdded}
                               onClick={() => handleAddSizeSlot(preset)}
                               className={`px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${alreadyAdded
-                                  ? 'bg-[#E5E5E5]/60 text-[#999999] border-[#E5E5E5] cursor-default'
-                                  : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                                ? 'bg-[#E5E5E5]/60 text-[#999999] border-[#E5E5E5] cursor-default'
+                                : 'bg-white text-[#0A0A0A] border-[#D4D4D4] hover:border-[#0A0A0A]'
                                 }`}
                             >
                               + {preset}
@@ -9138,8 +9142,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 onClick={() => setPImage(imgPath)}
                                 title={house}
                                 className={`aspect-square border rounded-xl overflow-hidden bg-white transition-all ${selected
-                                    ? 'border-2 border-[#0A0A0A] ring-2 ring-[#FACC15]'
-                                    : 'border-[#E5E5E5] opacity-75 hover:opacity-100'
+                                  ? 'border-2 border-[#0A0A0A] ring-2 ring-[#FACC15]'
+                                  : 'border-[#E5E5E5] opacity-75 hover:opacity-100'
                                   }`}
                               >
                                 <ResilientImage
@@ -9302,8 +9306,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   type="button"
                                   onClick={() => setPSpecialDiscountType('percentage')}
                                   className={`px-2.5 py-0.5 rounded-full transition-colors ${pSpecialDiscountType === 'percentage'
-                                      ? 'bg-[#0A0A0A] text-white'
-                                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                                    ? 'bg-[#0A0A0A] text-white'
+                                    : 'text-[#525252] hover:text-[#0A0A0A]'
                                     }`}
                                 >
                                   % Off
@@ -9312,8 +9316,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   type="button"
                                   onClick={() => setPSpecialDiscountType('fixed')}
                                   className={`px-2.5 py-0.5 rounded-full transition-colors ${pSpecialDiscountType === 'fixed'
-                                      ? 'bg-[#0A0A0A] text-white'
-                                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                                    ? 'bg-[#0A0A0A] text-white'
+                                    : 'text-[#525252] hover:text-[#0A0A0A]'
                                     }`}
                                 >
                                   -E Amount
