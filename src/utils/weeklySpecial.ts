@@ -223,7 +223,7 @@ function buildTierPoolsFromProducts(eligibleProducts: FragranceProduct[]): {
   const baseCandidates = baseEligible.map((p) => buildTierCandidate(p, true));
 
   const strictUnder500 = baseCandidates.filter(
-      (c) => c.tierPrice !== null && c.tierPrice < 400
+      (c) => c.tierPrice !== null && c.tierPrice <= 400
   );
   const strictUnder500Ids = new Set(strictUnder500.map((c) => c.product.id));
 
@@ -231,7 +231,7 @@ function buildTierPoolsFromProducts(eligibleProducts: FragranceProduct[]): {
     (c) =>
       !strictUnder500Ids.has(c.product.id) &&
       c.tierPrice !== null &&
-      c.tierPrice >= 400
+      c.tierPrice > 400
   );
 
   let under500Pool = [...strictUnder500];

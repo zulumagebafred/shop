@@ -3422,7 +3422,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         Weekly 5ml Special (4 for R100 / 2 for R50)
                       </h2>
                       <p className="text-xs text-[#525252]">
-                        Draws separate <strong>For Women</strong> and <strong>For Men</strong> lineups (4 Under R400 options + 2 R400 &amp; Above options = 6 options each). Customers choose any 2 from the 4 Under R400 options for R50 (2 × 5ml), or 3 Under R400 + 1 R400 &amp; Above for R100 (4 × 5ml).
+                        Draws separate <strong>For Women</strong> and <strong>For Men</strong> lineups (4 R400 &amp; Below options + 2 Above R400 options = 6 options each). Customers choose any 2 from the 4 R400 &amp; Below options for R50 (2 × 5ml), or 3 R400 &amp; Below + 1 Above R400 for R100 (4 × 5ml).
                       </p>
                     </div>
 
@@ -3500,7 +3500,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
 
                     <p className="text-[11px] text-[#525252]">
-                      Editing <strong>For {weeklyAudienceTab}</strong> weekly lineup (4 Under R400 + 2 R400 &amp; Above = 6 options)
+                      Editing <strong>For {weeklyAudienceTab}</strong> weekly lineup (4 R400 &amp; Below + 2 Above R400 = 6 options)
                     </p>
                   </div>
 
@@ -3521,7 +3521,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <div className="px-4 py-3 rounded-2xl bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E]">
                               {activeAudienceLineup.usingUnisexSupplement
                                 ? `Note: Fewer than 6 strict ${weeklyAudienceTab} fragrances matched both price tiers, so Unisex in-stock options were included to fill all 6 slots.`
-                              : `Note: Fewer than 4 in-stock ${weeklyAudienceTab} full bottles were found under R400 or 2 at R400+, so fallback options were included to keep all slots filled.`}
+                              : `Note: Fewer than 4 in-stock ${weeklyAudienceTab} full bottles were found at R400 & below or 2 above R400, so fallback options were included to keep all slots filled.`}
                             </div>
                           )}
 
@@ -3531,7 +3531,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <div className="flex items-center justify-between gap-2">
                               <div>
                                 <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0A0A0A]">
-                                  For {weeklyAudienceTab} · 4 Options Under R400 (Choose 3 for 4×5ml)
+                                  For {weeklyAudienceTab} · 4 Options R400 &amp; Below (Choose 3 for 4×5ml)
                                 </span>
                                 <p className="text-[11px] text-[#525252]">
                                   Customers pick 2 of these 4 for 2 × 5ml (R{weeklyDraft.twoPackPrice}) or 3 of these 4 for 4 × 5ml (R{weeklyDraft.fourPackPrice})
@@ -3555,11 +3555,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       className="space-y-1.5"
                                     >
                                       <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-                                        For {weeklyAudienceTab} Under R400 Option {slotIdx + 1}
+                                        For {weeklyAudienceTab} R400 &amp; Below Option {slotIdx + 1}
                                       </label>
                                       <SearchablePerfumeSelect
                                         value={chosenId}
-                                        ariaLabel={`Select For ${weeklyAudienceTab} Under R400 Option ${slotIdx + 1}`}
+                                        ariaLabel={`Select For ${weeklyAudienceTab} R400 & Below Option ${slotIdx + 1}`}
                                         searchPlaceholder="Search perfume name or house..."
                                         options={activeAudienceLineup.under500Pool.map((opt) => ({
                                           product: opt.product,
@@ -3613,7 +3613,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <div className="flex items-center justify-between gap-2">
                               <div>
                                 <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#0A0A0A]">
-                                  For {weeklyAudienceTab} · 2 Options R400 &amp; Above (Customers Choose 1)
+                                  For {weeklyAudienceTab} · 2 Options Above R400 (Customers Choose 1)
                                 </span>
                                 <p className="text-[11px] text-[#525252]">
                                   Customers pick 1 of these 2 ONLY in 4 × 5ml (R{weeklyDraft.fourPackPrice}) — locked out of R{weeklyDraft.twoPackPrice} option
@@ -3637,11 +3637,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       className="space-y-1.5"
                                     >
                                       <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
-                                        For {weeklyAudienceTab} R400 &amp; Above Option {slotIdx + 1}
+                                        For {weeklyAudienceTab} Above R400 Option {slotIdx + 1}
                                       </label>
                                       <SearchablePerfumeSelect
                                         value={chosenId}
-                                        ariaLabel={`Select For ${weeklyAudienceTab} R400 & Above Option ${slotIdx + 1}`}
+                                        ariaLabel={`Select For ${weeklyAudienceTab} Above R400 Option ${slotIdx + 1}`}
                                         searchPlaceholder="Search perfume name or house..."
                                         options={activeAudienceLineup.under800Pool.map((opt) => ({
                                           product: opt.product,
