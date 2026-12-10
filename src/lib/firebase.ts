@@ -29,25 +29,18 @@ export function isAuthorizedAdminEmail(email: string | null | undefined): boolea
 const app = initializeApp(firebaseConfig);
 
 function createFirestoreClient(): Firestore {
-  const dbId = (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId;
   try {
-    return dbId
-      ? initializeFirestore(
+        return initializeFirestore(
           app,
           {
             localCache: persistentLocalCache({
               tabManager: persistentMultipleTabManager(),
             }),
-          },
-          dbId
-        )
-      : initializeFirestore(app, {
-          localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager(),
-          }),
-        });
+      },
+        firebaseConfig.firestoreDatabaseId
+      );
   } catch {
-    return dbId ? getFirestore(app, dbId) : getFirestore(app);
+    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
   }
 }
 

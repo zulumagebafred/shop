@@ -739,17 +739,17 @@ function readCachedWeeklySpecial(): WeeklyFiveMlSpecial | null {
         ? parsed.under800Ids.map(String).slice(0, 3)
         : [],
       womenUnder500Ids: Array.isArray(parsed.womenUnder500Ids)
-          ? parsed.womenUnder500Ids.map(String).slice(0, 4)
-          : [],
+        ? parsed.womenUnder500Ids.map(String).slice(0, 4)
+        : [],
       womenUnder800Ids: Array.isArray(parsed.womenUnder800Ids)
-          ? parsed.womenUnder800Ids.map(String).slice(0, 2)
-          : [],
+        ? parsed.womenUnder800Ids.map(String).slice(0, 2)
+        : [],
       menUnder500Ids: Array.isArray(parsed.menUnder500Ids)
-          ? parsed.menUnder500Ids.map(String).slice(0, 4)
-          : [],
+        ? parsed.menUnder500Ids.map(String).slice(0, 4)
+        : [],
       menUnder800Ids: Array.isArray(parsed.menUnder800Ids)
-          ? parsed.menUnder800Ids.map(String).slice(0, 2)
-          : [],
+        ? parsed.menUnder800Ids.map(String).slice(0, 2)
+        : [],
       fourPackPrice: Number(parsed.fourPackPrice ?? 100) || 100,
       twoPackPrice: Number(parsed.twoPackPrice ?? 50) || 50,
       exclusiveEnabled: Boolean(parsed.exclusiveEnabled),
@@ -1134,9 +1134,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         try {
           const started = performance.now();
           const snapDoc = await withRetry(
-            () => getDoc(doc(db, 'catalogueSnapshots', SNAPSHOT_DOC_ID)),
-            { maxAttempts: 2 }
-          );
+              () => getDoc(doc(db, 'catalogueSnapshots', SNAPSHOT_DOC_ID)),
+              { maxAttempts: 2 }
+            );
           if (snapDoc.exists()) {
             const data = snapDoc.data();
             const rawJson = typeof data.itemsJson === 'string' ? data.itemsJson : '';
@@ -1538,17 +1538,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
                   ? d.under800Ids.map(String).slice(0, 3)
                   : [],
                 womenUnder500Ids: Array.isArray(d.womenUnder500Ids)
-                    ? d.womenUnder500Ids.map(String).slice(0, 4)
-                    : [],
+                  ? d.womenUnder500Ids.map(String).slice(0, 4)
+                  : [],
                 womenUnder800Ids: Array.isArray(d.womenUnder800Ids)
-                    ? d.womenUnder800Ids.map(String).slice(0, 2)
-                    : [],
+                  ? d.womenUnder800Ids.map(String).slice(0, 2)
+                  : [],
                 menUnder500Ids: Array.isArray(d.menUnder500Ids)
-                    ? d.menUnder500Ids.map(String).slice(0, 4)
-                    : [],
+                  ? d.menUnder500Ids.map(String).slice(0, 4)
+                  : [],
                 menUnder800Ids: Array.isArray(d.menUnder800Ids)
-                    ? d.menUnder800Ids.map(String).slice(0, 2)
-                    : [],
+                  ? d.menUnder800Ids.map(String).slice(0, 2)
+                  : [],
                 fourPackPrice:
                   Number.isFinite(fourPrice) && fourPrice > 0 ? fourPrice : 100,
                 twoPackPrice:
