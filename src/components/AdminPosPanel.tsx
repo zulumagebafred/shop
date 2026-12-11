@@ -3,6 +3,9 @@ import {
   Banknote,
   Check,
   CreditCard,
+  KeyRound,
+  Lock,
+  MessageCircle,
   Minus,
   Package,
   Plus,
@@ -14,16 +17,31 @@ import {
   Store,
   Trash2,
   TrendingUp,
+  UserPlus,
 } from 'lucide-react';
 import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import {
   BranchId,
   FragranceProduct,
+  InukaPriceTier,
   PosPaymentMethod,
   PosSaleItem,
 } from '../types/fragrance';
 import { getEffectiveUnitPrice, getHighestAvailableSize } from '../utils/pricing';
+import {
+  getInukaMemberStockPrice,
+  isInukaFragrance,
+  isValidInukaMemberCode,
+  normalizeInukaMemberCode,
+} from '../utils/inuka';
+import {
+  buildPersonalizedCustomerMessage,
+  createWhatsAppUrl,
+  formatWhatsAppDisplay,
+  normalizeWhatsAppDigits,
+  openExternalUrl,
+} from '../utils/whatsapp';
 import {
   SearchablePerfumeOption,
   SearchablePerfumeSelect,
@@ -64,9 +82,11 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
     perfumes,
     posSales,
     posSalesLoading,
+    shopCustomers,
     recordPosSale,
     updatePerfumeBranchStock,
     updatePosSaleStatus,
+    markCustomerMessaged,
   } = useStore();
 
   // POS Register State
@@ -76,8 +96,21 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
   const [selectedQty, setSelectedQty] = useState<number>(1);
   const [ticketItems, setTicketItems] = useState<PosSaleItem[]>([]);
   const [posPaymentMethod, setPosPaymentMethod] = useState<PosPaymentMethod>('cash');
+  const [posCustomerName, setPosCustomerName] = useState<string>('');
+  const [posCustomerPhone, setPosCustomerPhone] = useState<string>('');
+  const [saveCustomerToList, setSaveCustomerToList] = useState<boolean>(true);
   const [posCustomerNote, setPosCustomerNote] = useState<string>('');
+  const [inukaPriceTier, setInukaPriceTier] = useState<InukaPriceTier>('retail');
+  const [inukaMemberCode, setInukaMemberCode] = useState<string>('');
+  const [customInukaStockPrice, setCustomInukaStockPrice] = useState<string>('');
   const [submittingSale, setSubmittingSale] = useState(false);
+  const [lastCompletedThankYou, setLastCompletedThankYou] = useState<{
+    customerId?: string;
+    fullName: string;
+    whatsappDigits: string;
+    perfumeSummary: string;
+    branchId: BranchId;
+  } | null>(null);
 
   // Stock Table State
   const [stockSearch, setStockSearch] = useState('');
@@ -156,16 +189,35 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
     [perfumes, selectedPerfumeId]
   );
 
+  const selectedIsInuka = useMemo(
+    () => isInukaFragrance(selectedPerfume),
+    [selectedPerfume]
+  );
+
+  const memberCodeUnlocked = useMemo(
+    () => isValidInukaMemberCode(inukaMemberCode),
+    [inukaMemberCode]
+  );
+
+  const configuredInukaStockPrice = useMemo(
+    () => getInukaMemberStockPrice(selectedPerfume, selectedSize),
+    [selectedPerfume, selectedSize]
+  );
+
   const handleSelectPosPerfume = (nextId: string) => {
     setSelectedPerfumeId(nextId);
     const match = perfumes.find((p) => p.id === nextId);
     if (match) {
       const defSize = getHighestAvailableSize(match)?.size ?? match.sizes[0]?.size ?? '100ml';
       setSelectedSize(defSize);
+      if (!isInukaFragrance(match)) {
+        setInukaPriceTier('retail');
+      }
+      setCustomInukaStockPrice('');
     }
   };
 
-  const selectedSizePrice = useMemo(() => {
+  const selectedRegularPrice = useMemo(() => {
     if (!selectedPerfume) return 0;
     const sizeOpt = selectedPerfume.sizes.find((s) => s.size === selectedSize);
     const raw = sizeOpt?.price ?? null;
@@ -183,21 +235,59 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
     );
   }, [selectedPerfume, selectedSize]);
 
+  const usingInukaMemberStockPrice =
+    selectedIsInuka && inukaPriceTier === 'inuka-member-stock';
+
+  const resolvedMemberStockUnitPrice = useMemo(() => {
+    if (!usingInukaMemberStockPrice || !memberCodeUnlocked) return null;
+    if (configuredInukaStockPrice !== null) return configuredInukaStockPrice;
+    const customNum = Number(customInukaStockPrice);
+    if (customInukaStockPrice.trim() !== '' && Number.isFinite(customNum) && customNum >= 0) {
+      return Math.round(customNum * 100) / 100;
+    }
+    return null;
+  }, [
+    configuredInukaStockPrice,
+    customInukaStockPrice,
+    memberCodeUnlocked,
+    usingInukaMemberStockPrice,
+  ]);
+
+  const selectedSizePrice = useMemo(() => {
+    if (usingInukaMemberStockPrice) {
+      return resolvedMemberStockUnitPrice ?? selectedRegularPrice;
+    }
+    return selectedRegularPrice;
+  }, [resolvedMemberStockUnitPrice, selectedRegularPrice, usingInukaMemberStockPrice]);
+
+  const canAddSelectedItem =
+    Boolean(selectedPerfume) &&
+    (!usingInukaMemberStockPrice ||
+      (memberCodeUnlocked && resolvedMemberStockUnitPrice !== null));
+
   const handleAddItemToTicket = () => {
-    if (!selectedPerfume) return;
+    if (!selectedPerfume || !canAddSelectedItem) return;
     const qty = Math.max(1, Math.floor(selectedQty || 1));
     const unitPrice = Math.max(0, Number(selectedSizePrice) || 0);
+    const tier: InukaPriceTier = usingInukaMemberStockPrice
+      ? 'inuka-member-stock'
+      : 'retail';
     setTicketItems((prev) => {
       const idx = prev.findIndex(
-        (it) => it.productId === selectedPerfume.id && it.size === selectedSize
+        (it) =>
+          it.productId === selectedPerfume.id &&
+          it.size === selectedSize &&
+          (it.priceTier ?? 'retail') === tier
       );
       if (idx >= 0) {
         const next = [...prev];
         const nextQty = next[idx].quantity + qty;
         next[idx] = {
           ...next[idx],
-          quantity: nextQty,
-          lineTotal: nextQty * next[idx].unitPrice,
+          unitPrice,
+          lineTotal: nextQty * unitPrice,
+          isInuka: selectedIsInuka,
+          priceTier: tier,
         };
         return next;
       }
@@ -210,10 +300,13 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
           quantity: qty,
           unitPrice,
           lineTotal: qty * unitPrice,
+          isInuka: selectedIsInuka,
+          priceTier: tier,
         },
       ];
     });
     setSelectedQty(1);
+    setCustomInukaStockPrice('');
   };
 
   const ticketTotal = useMemo(
@@ -221,24 +314,65 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
     [ticketItems]
   );
 
+  const ticketUsesMemberStock = useMemo(
+    () => ticketItems.some((item) => item.priceTier === 'inuka-member-stock'),
+    [ticketItems]
+  );
+
   const handleCompletePosSale = async () => {
     if (ticketItems.length === 0) return;
+    const cleanMemberCode = normalizeInukaMemberCode(inukaMemberCode);
+    if (ticketUsesMemberStock && !isValidInukaMemberCode(cleanMemberCode)) {
+      onNotify(
+        'Inuka Member Code Required',
+        'Enter the customer’s Inuka Member Code before completing a Member Stock Price sale.'
+      );
+      return;
+    }
+    const cleanCustName = posCustomerName.trim();
+    const cleanCustDigits = normalizeWhatsAppDigits(posCustomerPhone);
+    const perfumeSummary = ticketItems
+      .map((i) => `${i.productName} (${i.size})`)
+      .join(', ');
+
     setSubmittingSale(true);
     try {
-      await recordPosSale({
+      const { customerId } = await recordPosSale({
         branchId: posBranch,
         paymentMethod: posPaymentMethod,
         items: ticketItems,
         totalAmount: ticketTotal,
+        inukaMemberCode: cleanMemberCode || undefined,
+        customerName: cleanCustName || undefined,
+        customerPhone: cleanCustDigits || undefined,
+        saveCustomer: saveCustomerToList,
         customerNote: posCustomerNote.trim(),
       });
       const branchLabel = posBranch === 'mbabane' ? 'Mbabane' : 'Manzini';
       onNotify(
         'POS Sale Recorded',
-        `${branchLabel} · ${formatPrice(ticketTotal)} (${posPaymentMethod.toUpperCase()}) — stock updated.`
+        `${branchLabel} · ${formatPrice(ticketTotal)} (${posPaymentMethod.toUpperCase()})${
+          cleanCustName && cleanCustDigits ? ` · Saved ${cleanCustName}` : ' — stock updated.'
+        }`
       );
+      if (cleanCustName && cleanCustDigits.length >= 6) {
+        setLastCompletedThankYou({
+          customerId,
+          fullName: cleanCustName,
+          whatsappDigits: cleanCustDigits,
+          perfumeSummary,
+          branchId: posBranch,
+        });
+      } else {
+        setLastCompletedThankYou(null);
+      }
       setTicketItems([]);
+      setPosCustomerName('');
+      setPosCustomerPhone('');
       setPosCustomerNote('');
+      setInukaMemberCode('');
+      setInukaPriceTier('retail');
+      setCustomInukaStockPrice('');
     } catch (err) {
       onNotify(
         'Sale Failed',
@@ -407,53 +541,162 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
             />
 
             {selectedPerfume && (
-              <div className="p-3.5 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl flex flex-wrap items-end gap-3">
-                <div className="min-w-[120px] flex-1">
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252] mb-1">
-                    Bottle Size
-                  </label>
-                  <select
-                    value={selectedSize}
-                    onChange={(e) => setSelectedSize(e.target.value)}
-                    className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-lg text-xs text-[#0A0A0A]"
+              <div className="space-y-3">
+                <div className="p-3.5 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl flex flex-wrap items-end gap-3">
+                  <div className="min-w-[120px] flex-1">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252] mb-1">
+                      Bottle Size
+                    </label>
+                    <select
+                      value={selectedSize}
+                      onChange={(e) => {
+                        setSelectedSize(e.target.value);
+                        setCustomInukaStockPrice('');
+                      }}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-lg text-xs text-[#0A0A0A]"
+                    >
+                      {selectedPerfume.sizes.map((s) => (
+                        <option key={s.size} value={s.size}>
+                          {s.size} ({s.price !== null ? formatPrice(s.price) : 'Unpriced'})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="w-24">
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252] mb-1">
+                      Qty
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={selectedQty}
+                      onChange={(e) => setSelectedQty(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-lg text-xs text-[#0A0A0A]"
+                    />
+                  </div>
+
+                  <div className="text-xs text-[#525252] pb-2">
+                    <span>{posBranch === 'mbabane' ? 'Mbabane' : 'Manzini'} Stock: </span>
+                    <strong className="text-[#0A0A0A]">
+                      {selectedPerfume.branchStock?.[posBranch] ?? 'Not set'}
+                    </strong>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!canAddSelectedItem}
+                    onClick={handleAddItemToTicket}
+                    className="px-4 py-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5"
                   >
-                    {selectedPerfume.sizes.map((s) => (
-                      <option key={s.size} value={s.size}>
-                        {s.size} ({s.price !== null ? formatPrice(s.price) : 'Unpriced'})
-                      </option>
-                    ))}
-                  </select>
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>
+                      {usingInukaMemberStockPrice && !memberCodeUnlocked
+                        ? 'Enter Member Code First'
+                        : usingInukaMemberStockPrice && resolvedMemberStockUnitPrice === null
+                          ? 'Enter Stock Price'
+                          : `Add (${formatPrice(selectedSizePrice * selectedQty)})`}
+                    </span>
+                  </button>
                 </div>
 
-                <div className="w-24">
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252] mb-1">
-                    Qty
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={99}
-                    value={selectedQty}
-                    onChange={(e) => setSelectedQty(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-lg text-xs text-[#0A0A0A]"
-                  />
-                </div>
+                {/* Inuka Product Member Stock Price Gate (ONLY shown for Inuka products) */}
+                {selectedIsInuka && (
+                  <div className="p-3.5 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-[#0A0A0A] flex items-center gap-1.5">
+                          <KeyRound className="w-3.5 h-3.5 text-[#92400E]" />
+                          <span>Inuka Product Pricing Check</span>
+                        </p>
+                        <p className="text-[11px] text-[#78350F]">
+                          Ask the customer for their Inuka Member Code before quoting or applying Member Stock Price.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setInukaPriceTier('retail')}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                            inukaPriceTier === 'retail'
+                              ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                              : 'bg-white text-[#525252] border-[#D4D4D4]'
+                          }`}
+                        >
+                          Retail ({formatPrice(selectedRegularPrice)})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setInukaPriceTier('inuka-member-stock')}
+                          className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
+                            inukaPriceTier === 'inuka-member-stock'
+                              ? 'bg-[#92400E] text-white border-[#92400E]'
+                              : 'bg-white text-[#92400E] border-[#FCD34D]'
+                          }`}
+                        >
+                          Member Stock Price
+                        </button>
+                      </div>
+                    </div>
 
-                <div className="text-xs text-[#525252] pb-2">
-                  <span>{posBranch === 'mbabane' ? 'Mbabane' : 'Manzini'} Stock: </span>
-                  <strong className="text-[#0A0A0A]">
-                    {selectedPerfume.branchStock?.[posBranch] ?? 'Not set'}
-                  </strong>
-                </div>
+                    {usingInukaMemberStockPrice && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#FDE68A]">
+                        <div>
+                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78350F] mb-1">
+                            Customer Inuka Member Code *
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={inukaMemberCode}
+                            onChange={(e) => setInukaMemberCode(e.target.value)}
+                            placeholder="e.g. INU48210"
+                            className="w-full px-3 py-2 bg-white border border-[#F59E0B] rounded-lg text-xs font-mono uppercase text-[#0A0A0A]"
+                          />
+                        </div>
 
-                <button
-                  type="button"
-                  onClick={handleAddItemToTicket}
-                  className="px-4 py-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-1.5"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add ({formatPrice(selectedSizePrice * selectedQty)})</span>
-                </button>
+                        {!memberCodeUnlocked ? (
+                          <div className="flex items-center gap-2 bg-white border border-[#FDE68A] rounded-lg px-3 py-2 text-xs text-[#78350F]">
+                            <Lock className="w-4 h-4 text-[#B45309] shrink-0" />
+                            <span>
+                              Member Stock Price stays hidden until an Inuka Member Code (min 3 characters) is entered.
+                            </span>
+                          </div>
+                        ) : configuredInukaStockPrice !== null ? (
+                          <div className="bg-white border border-[#BBF7D0] rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                            <div>
+                              <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#166534]">
+                                Stock Price Unlocked ({selectedSize})
+                              </span>
+                              <span className="text-sm font-bold text-[#166534] tabular-nums">
+                                {formatPrice(configuredInukaStockPrice)}
+                              </span>
+                            </div>
+                            <span className="text-[11px] font-mono font-semibold text-[#166534]">
+                              {normalizeInukaMemberCode(inukaMemberCode)}
+                            </span>
+                          </div>
+                        ) : (
+                          <div>
+                            <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#78350F] mb-1">
+                              Stock Price for {selectedSize} (E) *
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={customInukaStockPrice}
+                              onChange={(e) => setCustomInukaStockPrice(e.target.value)}
+                              placeholder="Enter member stock price"
+                              className="w-full px-3 py-2 bg-white border border-[#F59E0B] rounded-lg text-xs tabular-nums text-[#0A0A0A]"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -464,44 +707,56 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               </div>
             ) : (
               <div className="space-y-2">
-                {ticketItems.map((item) => (
-                  <div
-                    key={`${item.productId}-${item.size}`}
-                    className="p-3 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl flex items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-semibold text-[#0A0A0A] truncate">
-                        {item.productName}
-                      </p>
-                      <p className="text-xs text-[#525252]">
-                        {item.size} · {formatPrice(item.unitPrice)} each
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs font-semibold px-2 py-1 bg-white border border-[#E5E5E5] rounded-lg tabular-nums">
-                        × {item.quantity}
-                      </span>
-                      <span className="text-sm font-bold text-[#0A0A0A] tabular-nums w-20 text-right">
-                        {formatPrice(item.lineTotal)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setTicketItems((prev) =>
-                            prev.filter(
-                              (x) =>
-                                !(x.productId === item.productId && x.size === item.size)
+                {ticketItems.map((item) => {
+                  const isMemberLine = item.priceTier === 'inuka-member-stock';
+                  return (
+                    <div
+                      key={`${item.productId}-${item.size}-${item.priceTier ?? 'retail'}`}
+                      className="p-3 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#0A0A0A] truncate">
+                          {item.productName}
+                          {isMemberLine && (
+                            <span className="ml-2 text-[10px] font-bold uppercase tracking-wider text-[#92400E]">
+                              · Inuka Member Stock Price
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-xs text-[#525252]">
+                          {item.size} · {formatPrice(item.unitPrice)} each
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-xs font-semibold px-2 py-1 bg-white border border-[#E5E5E5] rounded-lg tabular-nums">
+                          × {item.quantity}
+                        </span>
+                        <span className="text-sm font-bold text-[#0A0A0A] tabular-nums w-20 text-right">
+                          {formatPrice(item.lineTotal)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setTicketItems((prev) =>
+                              prev.filter(
+                                (x) =>
+                                  !(
+                                    x.productId === item.productId &&
+                                    x.size === item.size &&
+                                    (x.priceTier ?? 'retail') === (item.priceTier ?? 'retail')
+                                  )
+                              )
                             )
-                          )
-                        }
-                        aria-label="Remove item"
-                        className="p-1.5 text-[#737373] hover:text-[#DC2626]"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                          }
+                          aria-label="Remove item"
+                          className="p-1.5 text-[#737373] hover:text-[#DC2626]"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -535,15 +790,71 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A] mb-1.5">
-                Customer / Note (Optional)
-              </label>
+            <div className="space-y-2.5 pt-2 border-t border-[#E5E5E5]">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#0A0A0A] flex items-center gap-1.5">
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Shop Customer (Optional)</span>
+                </p>
+                {shopCustomers.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const picked = shopCustomers.find((c) => c.id === e.target.value);
+                      if (picked) {
+                        setPosCustomerName(picked.fullName);
+                        setPosCustomerPhone(formatWhatsAppDisplay(picked.whatsappNumber));
+                      }
+                    }}
+                    aria-label="Pick existing customer"
+                    className="max-w-[170px] px-2.5 py-1 bg-white border border-[#D4D4D4] rounded-lg text-[11px] text-[#0A0A0A]"
+                  >
+                    <option value="">Returning customer...</option>
+                    {shopCustomers.slice(0, 60).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.fullName} ({formatWhatsAppDisplay(c.whatsappNumber)})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={posCustomerName}
+                  onChange={(e) => setPosCustomerName(e.target.value)}
+                  placeholder="Customer name"
+                  className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs text-[#0A0A0A]"
+                />
+                <input
+                  type="tel"
+                  maxLength={32}
+                  value={posCustomerPhone}
+                  onChange={(e) => setPosCustomerPhone(e.target.value)}
+                  placeholder="WhatsApp e.g. 7612 3456"
+                  className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs text-[#0A0A0A]"
+                />
+              </div>
+
+              {posCustomerName.trim() && normalizeWhatsAppDigits(posCustomerPhone).length >= 6 && (
+                <label className="flex items-center gap-2 text-[11px] text-[#525252] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={saveCustomerToList}
+                    onChange={(e) => setSaveCustomerToList(e.target.checked)}
+                    className="rounded border-[#D4D4D4]"
+                  />
+                  <span>Save customer for Thank-You &amp; Specials WhatsApp alerts</span>
+                </label>
+              )}
+
               <input
                 type="text"
                 value={posCustomerNote}
                 onChange={(e) => setPosCustomerNote(e.target.value)}
-                placeholder="Walk-in customer, receipt ref..."
+                placeholder="Receipt note or extra info (optional)..."
                 className="w-full px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs text-[#0A0A0A]"
               />
             </div>
@@ -570,6 +881,47 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                   : `Complete Sale · ${formatPrice(ticketTotal)}`}
               </span>
             </button>
+
+            {lastCompletedThankYou && (
+              <div className="p-3 bg-[#DCFCE7] border border-[#BBF7D0] rounded-xl space-y-2">
+                <p className="text-xs font-semibold text-[#166534]">
+                  Sale saved for {lastCompletedThankYou.fullName}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const msg = buildPersonalizedCustomerMessage(
+                        'Hi {first_name}, thank you so much for shopping at AuraHut Co. ({branch}) today! We hope you love your {perfume}. Reply anytime if you need a refill or new scent!',
+                        {
+                          fullName: lastCompletedThankYou.fullName,
+                          preferredBranch: lastCompletedThankYou.branchId,
+                          lastPurchasedPerfume: lastCompletedThankYou.perfumeSummary,
+                        }
+                      );
+                      const url = createWhatsAppUrl(msg, lastCompletedThankYou.whatsappDigits);
+                      if (url) {
+                        openExternalUrl(url);
+                        if (lastCompletedThankYou.customerId) {
+                          void markCustomerMessaged(lastCompletedThankYou.customerId);
+                        }
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-full bg-[#166534] text-white text-[11px] font-semibold inline-flex items-center gap-1.5 hover:bg-[#14532D]"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Send Thank-You WhatsApp</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLastCompletedThankYou(null)}
+                    className="text-[11px] text-[#166534] underline"
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </section>
@@ -811,15 +1163,30 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                       <span className="text-[11px] font-semibold uppercase text-[#525252]">
                         {sale.paymentMethod.toUpperCase()}
                       </span>
+                      {sale.inukaMemberCode && (
+                        <span className="text-[11px] font-mono font-semibold text-[#92400E]">
+                          · Inuka Member: {sale.inukaMemberCode}
+                        </span>
+                      )}
                       <span className="text-[11px] text-[#737373]">
                         {new Date(sale.createdAtMs).toLocaleString()}
                       </span>
                     </div>
                     <p className="text-xs font-medium text-[#0A0A0A]">
                       {sale.items
-                        .map((it) => `${it.productName} (${it.size}) × ${it.quantity}`)
+                        .map((it) => {
+                          const memberTag =
+                            it.priceTier === 'inuka-member-stock' ? ' [Member Stock]' : '';
+                          return `${it.productName} (${it.size}${memberTag}) × ${it.quantity}`;
+                        })
                         .join(', ')}
                     </p>
+                    {(sale.customerName || sale.customerPhone) && (
+                      <p className="text-[11px] font-medium text-[#0A0A0A]">
+                        Customer: {sale.customerName || 'Walk-in'}
+                        {sale.customerPhone ? ` · ${formatWhatsAppDisplay(sale.customerPhone)}` : ''}
+                      </p>
+                    )}
                     {sale.customerNote && (
                       <p className="text-[11px] text-[#525252]">Note: {sale.customerNote}</p>
                     )}

@@ -4,7 +4,10 @@ import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  Briefcase,
+  Calculator,
   Check,
+  ChevronDown,
   Clock,
   Copy,
   Crown,
@@ -22,7 +25,7 @@ import {
   LogOut,
   Mail,
   MailCheck,
-  MoreVertical,
+  MessageCircle,
   Package,
   Percent,
   Plus,
@@ -40,13 +43,16 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AdminAssetsPanel } from '../components/AdminAssetsPanel';
 import { AdminBankingPanel } from '../components/AdminBankingPanel';
+import { AdminCustomersPanel } from '../components/AdminCustomersPanel';
 import { AdminExpensesPanel } from '../components/AdminExpensesPanel';
 import { AdminOfflineIndicator, AdminPWAInstallButton } from '../components/AdminPWAControls';
 import { AdminPayrollPanel } from '../components/AdminPayrollPanel';
 import { AdminPosPanel } from '../components/AdminPosPanel';
 import { AdminReportsPanel } from '../components/AdminReportsPanel';
 import { AdminStockPurchasesPanel } from '../components/AdminStockPurchasesPanel';
+import { AdminTaxCompliancePanel } from '../components/AdminTaxCompliancePanel';
 import { ResilientImage } from '../components/ResilientImage';
 import { SearchablePerfumeSelect } from '../components/SearchablePerfumeSelect';
 import { formatPrice, getConfiguredPortalSlug, siteConfig } from '../config/siteConfig';
@@ -117,6 +123,7 @@ import {
   pickRandomWeeklyAudienceIds,
   resolveWeeklyFiveMlSelection,
 } from '../utils/weeklySpecial';
+import { isInukaFragrance } from '../utils/inuka';
 
 interface AdminDashboardPageProps {
   onBackToStorefront: () => void;
@@ -126,17 +133,87 @@ interface AdminDashboardPageProps {
 type AdminTab =
   | 'reports'
   | 'pos'
+  | 'customers'
   | 'perfumes'
   | 'stock-purchases'
   | 'banking'
   | 'expenses'
+  | 'assets'
   | 'payroll'
+  | 'tax-compliance'
   | 'specials'
   | 'combos'
   | 'hampers'
   | 'coupons'
   | 'referrals'
   | 'audit';
+
+const ADMIN_TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
+  reports: {
+    title: 'Dashboard Reports',
+    subtitle: 'Quarterly sales, Inuka & referral income, profit breakdown, and branch totals.',
+  },
+  pos: {
+    title: 'POS & Store Stock',
+    subtitle: 'Record in-store or online sales and manage live Manzini and Mbabane bottle counts.',
+  },
+  customers: {
+    title: 'Customers & WhatsApp',
+    subtitle: 'Keep shopper WhatsApp contacts and send personalized Thank-You or promo messages.',
+  },
+  perfumes: {
+    title: 'Perfumes & Pricing',
+    subtitle: 'Manage fragrances, bottle sizes, retail pricing, and branch availability.',
+  },
+  'stock-purchases': {
+    title: 'Restocks & Bottles',
+    subtitle: 'Log supplier stock deliveries, empty atomisers, and Manzini-to-Mbabane transfers.',
+  },
+  banking: {
+    title: 'Banking & Savings',
+    subtitle: 'Track cash safe, MoMo vault, and bank account deposits and withdrawals.',
+  },
+  expenses: {
+    title: 'Business Expenses',
+    subtitle: 'Record rent, fuel, packaging, bills, and confirm year-end expenses for tax.',
+  },
+  assets: {
+    title: 'Company Assets',
+    subtitle: 'Track equipment, store displays, tech, and vehicles owned by the business.',
+  },
+  payroll: {
+    title: 'Payroll & Staff',
+    subtitle: 'Run monthly salaries with Eswatini PAYE & ENPF deductions and printable payslips.',
+  },
+  'tax-compliance': {
+    title: 'Tax Return & Checks',
+    subtitle: 'Calculate Eswatini (ERS) tax totals and review cash, stock, and expense alerts.',
+  },
+  specials: {
+    title: 'Specials & Timer',
+    subtitle: 'Control seasonal promotions, hero display mode, and weekly 5ml discovery deals.',
+  },
+  combos: {
+    title: 'Combos & Layering',
+    subtitle: 'Curate bundled combo deals and scent layering pairings for shoppers.',
+  },
+  hampers: {
+    title: 'Gift Hampers',
+    subtitle: 'Manage ready-to-gift perfume boxes and occasion hampers.',
+  },
+  coupons: {
+    title: 'Coupon Codes',
+    subtitle: 'Create and toggle promotional discount codes for checkout.',
+  },
+  referrals: {
+    title: 'Influencer Referrals',
+    subtitle: 'Manage partner codes, review commissions owed, and approve applications.',
+  },
+  audit: {
+    title: 'Audit Trail',
+    subtitle: 'Full timestamped history of admin updates across products, sales, and finance.',
+  },
+};
 type InventoryFilter =
   | 'all'
   | 'Men'
@@ -158,6 +235,7 @@ function buildInitialSizes(existing?: SizeOption[]): SizeOption[] {
     return existing.map((s) => ({
       size: s.size,
       price: s.price,
+      ...(s.stockPrice !== undefined ? { stockPrice: s.stockPrice } : {}),
       available: s.available,
     }));
   }
@@ -340,6 +418,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     layeringLoading,
     liveHampers,
     hampersLoading,
+    companyAssets,
+    shopCustomers,
     snapshotStatus,
     setAdminConsoleActive,
     publishCatalogueSnapshot,
@@ -376,7 +456,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   } = useStore();
 
   const [publishingSnapshot, setPublishingSnapshot] = useState(false);
-  const [mobileHeaderMenuOpen, setMobileHeaderMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     setAdminConsoleActive(true);
@@ -430,6 +519,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     () => deriveAdminUsername(user?.email, user?.displayName),
     [user?.email, user?.displayName]
   );
+
+  const currentAdminInitials = useMemo(() => {
+    const clean = currentAdminUsername.replace(/[^a-zA-Z0-9]/g, '');
+    return (clean.slice(0, 2) || 'AH').toUpperCase();
+  }, [currentAdminUsername]);
 
   const auditActors = useMemo(() => {
     const counts = new Map<string, { username: string; email: string; count: number }>();
@@ -554,6 +648,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [pBestseller, setPBestseller] = useState(false);
   const [pUnboxed, setPUnboxed] = useState(false);
   const [pIsNewArrival, setPIsNewArrival] = useState(false);
+  const [pIsInukaProduct, setPIsInukaProduct] = useState(false);
   const [pOnSpecial, setPOnSpecial] = useState(false);
   const [pSpecialLabel, setPSpecialLabel] = useState('Black Friday Special');
   const [pSpecialDiscountType, setPSpecialDiscountType] =
@@ -1081,6 +1176,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setPBestseller(false);
     setPUnboxed(false);
     setPIsNewArrival(false);
+    setPIsInukaProduct(false);
     setPOnSpecial(false);
     setPSpecialLabel(campaign.badgeText || 'Black Friday Special');
     setPSpecialDiscountType('percentage');
@@ -1118,6 +1214,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setPBestseller(p.bestseller);
     setPUnboxed(Boolean(p.isUnboxed));
     setPIsNewArrival(Boolean(p.isNewArrival));
+    setPIsInukaProduct(Boolean(p.isInukaProduct));
     setPOnSpecial(Boolean(p.onSpecial));
     setPSpecialLabel(p.specialLabel || campaign.badgeText || 'Black Friday Special');
     setPSpecialDiscountType(p.specialDiscountType === 'fixed' ? 'fixed' : 'percentage');
@@ -1157,6 +1254,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setPBestseller(false);
     setPUnboxed(Boolean(p.isUnboxed));
     setPIsNewArrival(Boolean(p.isNewArrival));
+    setPIsInukaProduct(Boolean(p.isInukaProduct));
     setPOnSpecial(Boolean(p.onSpecial));
     setPSpecialLabel(p.specialLabel || campaign.badgeText || 'Black Friday Special');
     setPSpecialDiscountType(p.specialDiscountType === 'fixed' ? 'fixed' : 'percentage');
@@ -1198,6 +1296,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         bestseller: product.bestseller,
         isUnboxed: Boolean(product.isUnboxed),
         isNewArrival: Boolean(product.isNewArrival),
+        isInukaProduct: Boolean(product.isInukaProduct),
         onSpecial: product.onSpecial,
         specialLabel: product.specialLabel,
         specialDiscountType: product.specialDiscountType,
@@ -1325,6 +1424,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       bestseller: pBestseller,
       isUnboxed: pUnboxed,
       isNewArrival: pIsNewArrival,
+      isInukaProduct:
+        pIsInukaProduct ||
+        isInukaFragrance({ brand: resolvedBrand, name: pName.trim(), isInukaProduct: pIsInukaProduct }),
       onSpecial: pOnSpecial,
       specialLabel: pOnSpecial ? pSpecialLabel.trim() : '',
       specialDiscountType: pOnSpecial ? pSpecialDiscountType : 'percentage',
@@ -2352,43 +2454,54 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F6F6F7] text-[#0A0A0A] flex flex-col overflow-x-clip">
-      {/* Separate Admin Portal Top Bar */}
-      <header className="sticky top-0 z-40 bg-[#0A0A0A] text-white border-b border-white/15">
-        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
+      {/* Modern Black Admin Top Bar */}
+      <header className="sticky top-0 z-40 bg-[#0A0A0A]/95 backdrop-blur-md text-white border-b border-white/15">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+          {/* Zone 1: Brand Wordmark + Contextual Section Breadcrumb */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-black border border-white/15">
+              <img
+                src="/assets/aistudio/aurahut_logo_a0bd1434.jpg"
+                alt={siteConfig.brandName}
+                className="w-full h-full object-contain scale-[1.7] mix-blend-screen"
+              />
+            </div>
+
+            <span className="text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0">
+              {siteConfig.brandName}
+            </span>
+
+            {user && isOwner && (
+              <div className="hidden md:flex items-center gap-2.5 text-xs text-white/45 min-w-0">
+                <span aria-hidden="true" className="text-white/25 select-none">
+                  /
+                </span>
+                <span className="font-medium text-white/70 whitespace-nowrap shrink-0">
+                  Admin
+                </span>
+                <span aria-hidden="true" className="text-white/25 select-none">
+                  /
+                </span>
+                <span className="font-semibold text-[#FACC15] truncate max-w-[220px]">
+                  {ADMIN_TAB_META[activeTab].title}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Zone 2: Clean Storefront Link + Install + Account Menu */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={onBackToStorefront}
               aria-label="View Storefront"
-              className="inline-flex items-center justify-center gap-2 w-9 h-9 sm:w-auto sm:h-auto sm:px-3 sm:py-1.5 rounded-full border border-white/20 hover:border-white text-xs font-medium text-white/85 hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl text-xs font-semibold text-white/80 hover:text-white hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
               <span className="hidden sm:inline">View Storefront</span>
+              <span className="sm:hidden">Shop</span>
             </button>
 
-            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
-              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg overflow-hidden shrink-0 flex items-center justify-center bg-black">
-                <img
-                  src="/assets/aistudio/aurahut_logo_a0bd1434.jpg"
-                  alt={siteConfig.brandName}
-                  className="w-full h-full object-contain scale-[1.7] mix-blend-screen"
-                />
-              </div>
-              <div className="min-w-0 leading-tight">
-                <span className="block text-sm sm:text-lg font-bold tracking-[0.06em] sm:tracking-[0.12em] truncate">
-                  {siteConfig.brandName}
-                </span>
-                <span className="block sm:hidden text-[9px] font-bold uppercase tracking-[0.16em] text-[#FACC15]">
-                  Owner Admin
-                </span>
-              </div>
-              <span className="hidden md:inline-flex px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] bg-[#FACC15] text-[#0A0A0A] rounded-full shrink-0">
-                Owner Console
-              </span>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             {isOwner && (
               <AdminPWAInstallButton
                 variant="header"
@@ -2400,131 +2513,110 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 }
               />
             )}
+
             {user && (
-              <>
-                <div className="hidden lg:flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 max-w-[260px]">
-                  <span className="text-[11px] font-bold text-[#FACC15] truncate">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((open) => !open)}
+                  aria-expanded={accountMenuOpen}
+                  aria-label="Account and admin settings menu"
+                  className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1.5 rounded-xl border border-white/20 hover:border-white/45 bg-white/5 hover:bg-white/10 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <span className="w-7 h-7 rounded-lg bg-[#FACC15] text-[#0A0A0A] text-[11px] font-bold flex items-center justify-center tracking-wider">
+                    {currentAdminInitials}
+                  </span>
+                  <span className="hidden sm:inline text-xs font-semibold text-white max-w-[130px] truncate">
                     @{currentAdminUsername}
                   </span>
-                  <span className="text-[11px] text-white/65 truncate">
-                    {user.email}
-                  </span>
-                </div>
-                {isOwner && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={handleCopyPrivatePortalLink}
-                      title="Copy private owner portal link"
-                      className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/25 hover:border-[#FACC15] hover:text-[#FACC15] text-xs font-medium text-white rounded-full transition-colors whitespace-nowrap"
-                    >
-                      {copiedPortalLink ? (
-                        <Check className="w-3.5 h-3.5 text-[#FACC15]" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      <span>{copiedPortalLink ? 'Copied' : 'Portal Link'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPasswordModalError(null);
-                        setNewOwnerPassword('');
-                        setConfirmOwnerPassword('');
-                        setPasswordModalOpen(true);
-                      }}
-                      className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/25 hover:border-[#FACC15] hover:text-[#FACC15] text-xs font-medium text-white rounded-full transition-colors whitespace-nowrap"
-                    >
-                      <KeyRound className="w-3.5 h-3.5" />
-                      <span>Password</span>
-                    </button>
-                  </>
-                )}
-                <button
-                  type="button"
-                  onClick={signOutOwner}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 border border-white/30 hover:border-white text-xs font-medium text-white rounded-full transition-colors whitespace-nowrap"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-white/70 transition-transform ${
+                      accountMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setMobileHeaderMenuOpen((open) => !open)}
-                  aria-expanded={mobileHeaderMenuOpen}
-                  aria-label="Open admin account and tools menu"
-                  className="sm:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-white/25 text-white hover:border-[#FACC15] transition-colors"
-                >
-                  {mobileHeaderMenuOpen ? (
-                    <X className="w-4 h-4" />
-                  ) : (
-                    <MoreVertical className="w-4 h-4" />
-                  )}
-                </button>
-              </>
+                {accountMenuOpen && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setAccountMenuOpen(false)}
+                      aria-hidden="true"
+                    />
+                    <div
+                      role="menu"
+                      className="absolute right-0 mt-2 w-64 bg-white border border-[#E5E5E5] rounded-2xl shadow-xl p-2 z-50 space-y-1"
+                    >
+                      <div className="px-3 py-2.5 border-b border-[#F0F0F0]">
+                        <p className="text-xs font-bold text-[#0A0A0A] truncate">
+                          @{currentAdminUsername}
+                        </p>
+                        <p className="text-[11px] text-[#737373] truncate">{user.email}</p>
+                        <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#A16207]">
+                          {isOwner ? 'Verified Store Owner' : 'Signed-In Account'}
+                        </p>
+                      </div>
+
+                      {isOwner && (
+                        <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              handleCopyPrivatePortalLink();
+                              setAccountMenuOpen(false);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors"
+                          >
+                            {copiedPortalLink ? (
+                              <Check className="w-3.5 h-3.5 text-[#15803D]" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5 text-[#525252]" />
+                            )}
+                            <span>
+                              {copiedPortalLink ? 'Portal Link Copied' : 'Copy Private Portal Link'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setAccountMenuOpen(false);
+                              setPasswordModalError(null);
+                              setNewOwnerPassword('');
+                              setConfirmOwnerPassword('');
+                              setPasswordModalOpen(true);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors"
+                          >
+                            <KeyRound className="w-3.5 h-3.5 text-[#525252]" />
+                            <span>Change Password</span>
+                          </button>
+                        </>
+                      )}
+
+                      <div className="pt-1 border-t border-[#F0F0F0]">
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => {
+                            setAccountMenuOpen(false);
+                            void signOutOwner();
+                          }}
+                          className="w-full px-3 py-2 rounded-xl text-left text-xs font-semibold text-[#DC2626] hover:bg-[#FEF2F2] inline-flex items-center gap-2.5 transition-colors"
+                        >
+                          <LogOut className="w-3.5 h-3.5" />
+                          <span>Sign Out</span>
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
             )}
           </div>
         </div>
-
-        {/* Mobile Header Utility Drawer (keeps phone top bar spacious) */}
-        {user && mobileHeaderMenuOpen && (
-          <div className="sm:hidden border-t border-white/15 bg-[#121212] px-3 py-3 space-y-2.5">
-            <div className="flex items-center justify-between gap-2 px-1">
-              <span className="text-xs font-bold text-[#FACC15] truncate">
-                @{currentAdminUsername}
-              </span>
-              <span className="text-[11px] text-white/65 truncate">{user.email}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {isOwner && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleCopyPrivatePortalLink();
-                      setMobileHeaderMenuOpen(false);
-                    }}
-                    className="min-h-[40px] px-3 py-2 rounded-xl border border-white/20 text-xs font-medium text-white inline-flex items-center justify-center gap-1.5"
-                  >
-                    {copiedPortalLink ? (
-                      <Check className="w-3.5 h-3.5 text-[#FACC15]" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    <span>{copiedPortalLink ? 'Link Copied' : 'Portal Link'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileHeaderMenuOpen(false);
-                      setPasswordModalError(null);
-                      setNewOwnerPassword('');
-                      setConfirmOwnerPassword('');
-                      setPasswordModalOpen(true);
-                    }}
-                    className="min-h-[40px] px-3 py-2 rounded-xl border border-white/20 text-xs font-medium text-white inline-flex items-center justify-center gap-1.5"
-                  >
-                    <KeyRound className="w-3.5 h-3.5" />
-                    <span>Password</span>
-                  </button>
-                </>
-              )}
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileHeaderMenuOpen(false);
-                  void signOutOwner();
-                }}
-                className={`min-h-[40px] px-3 py-2 rounded-xl bg-white/10 border border-white/25 text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 ${isOwner ? 'col-span-2' : 'col-span-2'
-                  }`}
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </button>
-            </div>
-          </div>
-        )}
       </header>
 
       <main
@@ -2777,8 +2869,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     group: 'Sales & Stock',
                     items: [
                       { id: 'pos', label: 'POS & Store Stock', icon: Receipt },
+                      {
+                        id: 'customers',
+                        label: `Customers (${shopCustomers.length})`,
+                        icon: MessageCircle,
+                      },
                       { id: 'perfumes', label: 'Perfumes & Pricing', icon: Package },
-                      { id: 'stock-purchases', label: 'Stock Purchases', icon: Truck },
+                      { id: 'stock-purchases', label: 'Restocks & Bottles', icon: Truck },
                     ],
                   },
                   {
@@ -2786,7 +2883,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     items: [
                       { id: 'banking', label: 'Banking & Savings', icon: Landmark },
                       { id: 'expenses', label: 'Business Expenses', icon: Wallet },
+                      { id: 'assets', label: `Company Assets (${companyAssets.length})`, icon: Briefcase },
                       { id: 'payroll', label: 'Payroll & Staff', icon: Users },
+                      { id: 'tax-compliance', label: 'Tax Return & Checks', icon: Calculator },
                     ],
                   },
                   {
@@ -2847,9 +2946,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   [
                     { id: 'reports', label: 'Reports', icon: BarChart3 },
                     { id: 'pos', label: 'POS & Stock', icon: Receipt },
+                    { id: 'customers', label: `Customers (${shopCustomers.length})`, icon: MessageCircle },
                     { id: 'banking', label: 'Banking', icon: Landmark },
                     { id: 'expenses', label: 'Expenses', icon: Wallet },
+                    { id: 'assets', label: 'Assets', icon: Briefcase },
                     { id: 'payroll', label: 'Payroll', icon: Users },
+                    { id: 'tax-compliance', label: 'Tax & Checks', icon: Calculator },
                     { id: 'stock-purchases', label: 'Restocks', icon: Truck },
                     { id: 'perfumes', label: 'Perfumes', icon: Package },
                     { id: 'specials', label: 'Specials', icon: Flame },
@@ -2880,25 +2982,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 })}
               </div>
 
-              {/* Overview Header & Quick Actions */}
+              {/* Workspace Section Header & Primary Actions */}
               <div className="space-y-4 border-b border-[#E5E5E5] pb-5">
-                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#525252]">
-                      <span className="font-semibold uppercase tracking-[0.14em]">
-                        Business & Storefront Suite
-                      </span>
-                      <span>·</span>
-                      <span>
-                        Signed in as <strong className="text-[#0A0A0A]">@{currentAdminUsername}</strong>
-                      </span>
-                    </div>
                     <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
-                      Store Control Center
+                      {ADMIN_TAB_META[activeTab].title}
                     </h1>
+                    <p className="text-xs sm:text-sm text-[#525252] leading-relaxed">
+                      {ADMIN_TAB_META[activeTab].subtitle}
+                    </p>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={handlePublishSnapshotClick}
@@ -2908,31 +3004,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           ? `Public 1-read cache: ${snapshotStatus.count} perfumes (${(snapshotStatus.bytes / 1024).toFixed(0)} KB)`
                           : 'Publish 1-read storefront catalogue cache'
                       }
-                      className="px-3 sm:px-4 py-2.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                      className="px-3.5 py-2 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
                     >
                       <RefreshCw
                         className={`w-3.5 h-3.5 shrink-0 ${publishingSnapshot ? 'animate-spin' : ''}`}
                       />
-                      <span className="truncate">
+                      <span className="tabular-nums">
                         {publishingSnapshot
                           ? 'Syncing...'
                           : snapshotStatus
                             ? `Sync Cache (${snapshotStatus.count})`
-                            : 'Sync 1-Read Cache'}
+                            : 'Sync Store Cache'}
                       </span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('specials')}
-                      className="px-3 sm:px-4 py-2.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Clock className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">Specials Timer</span>
-                    </button>
-                    <button
-                      type="button"
                       onClick={openCreatePerfume}
-                      className="col-span-2 sm:col-span-1 px-4 py-2.5 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                      className="px-4 py-2 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                     >
                       <Plus className="w-4 h-4 shrink-0" />
                       <span>Add Perfume</span>
@@ -3070,10 +3158,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               )}
               {activeTab === 'banking' && <AdminBankingPanel onNotify={onNotify} />}
               {activeTab === 'expenses' && <AdminExpensesPanel onNotify={onNotify} />}
+              {activeTab === 'assets' && <AdminAssetsPanel onNotify={onNotify} />}
               {activeTab === 'payroll' && <AdminPayrollPanel onNotify={onNotify} />}
+              {activeTab === 'tax-compliance' && (
+                <AdminTaxCompliancePanel
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onNotify={onNotify}
+                />
+              )}
 
               {/* TAB 0: POINT OF SALE & STORE STOCK */}
               {activeTab === 'pos' && <AdminPosPanel onNotify={onNotify} />}
+              {activeTab === 'customers' && <AdminCustomersPanel onNotify={onNotify} />}
 
             {/* TAB 1: PERFUMES CRUD */}
             {activeTab === 'perfumes' && (
@@ -8744,10 +8840,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <option value="referral-sale">Referral Sales Ledger</option>
                       <option value="referral-partner">Partner Portal</option>
                       <option value="pos">POS & Store Stock</option>
+                      <option value="customers">Customers & WhatsApp</option>
                       <option value="stock-purchase">Stock Purchases</option>
                       <option value="banking">Banking & Savings</option>
                       <option value="expenses">Business Expenses</option>
+                      <option value="assets">Company Assets</option>
                       <option value="payroll">Employees & Payroll</option>
+                      <option value="tax-compliance">Tax Return & Watchdog</option>
                     </select>
 
                     <select
@@ -8817,9 +8916,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           'referral-sale': 'Referral Sale',
                           'referral-partner': 'Partner Portal',
                           pos: 'POS Sale',
+                          customers: 'Customers & WhatsApp',
                           banking: 'Banking',
                           expenses: 'Expenses',
+                          assets: 'Company Assets',
                           payroll: 'Payroll',
+                          'tax-compliance': 'Tax & Audit Check',
                           'stock-purchase': 'Stock Restock',
                         };
 
@@ -9109,75 +9211,113 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                      {pSizes.map((slot, idx) => (
-                        <div
-                          key={idx}
-                          className="bg-white border border-[#E5E5E5] rounded-xl p-3 space-y-2"
-                        >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <input
-                              type="text"
-                              maxLength={24}
-                              value={slot.size}
-                              onChange={(e) => {
-                                const next = [...pSizes];
-                                next[idx] = { ...next[idx], size: e.target.value };
-                                setPSizes(next);
-                              }}
-                              aria-label={`Size label ${idx + 1}`}
-                              placeholder="e.g. 70ml"
-                              className="w-full min-w-0 px-2 py-1 border border-[#E5E5E5] rounded-lg text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
-                            />
-                            <input
-                              type="checkbox"
-                              checked={slot.available}
-                              onChange={(e) => {
-                                const next = [...pSizes];
-                                next[idx] = { ...next[idx], available: e.target.checked };
-                                setPSizes(next);
-                              }}
-                              aria-label={`Enable ${slot.size}`}
-                              className="accent-[#0A0A0A] w-3.5 h-3.5 shrink-0 cursor-pointer"
-                            />
-                            {pSizes.length > 1 && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setPSizes((prev) => prev.filter((_, i) => i !== idx))
-                                }
-                                aria-label={`Remove ${slot.size}`}
-                                className="p-1 text-[#737373] hover:text-[#DC2626] shrink-0"
-                              >
-                                <X className="w-3.5 h-3.5" />
-                              </button>
+                      {pSizes.map((slot, idx) => {
+                        const showInukaMemberField = isInukaFragrance({
+                          brand: pBrandSelect === 'Custom' ? pCustomBrand : pBrandSelect,
+                          name: pName,
+                          isInukaProduct: pIsInukaProduct,
+                        });
+                        return (
+                          <div
+                            key={idx}
+                            className="bg-white border border-[#E5E5E5] rounded-xl p-3 space-y-2"
+                          >
+                            <div className="flex items-center justify-between gap-1.5">
+                              <input
+                                type="text"
+                                maxLength={24}
+                                value={slot.size}
+                                onChange={(e) => {
+                                  const next = [...pSizes];
+                                  next[idx] = { ...next[idx], size: e.target.value };
+                                  setPSizes(next);
+                                }}
+                                aria-label={`Size label ${idx + 1}`}
+                                placeholder="e.g. 70ml"
+                                className="w-full min-w-0 px-2 py-1 border border-[#E5E5E5] rounded-lg text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                              />
+                              <input
+                                type="checkbox"
+                                checked={slot.available}
+                                onChange={(e) => {
+                                  const next = [...pSizes];
+                                  next[idx] = { ...next[idx], available: e.target.checked };
+                                  setPSizes(next);
+                                }}
+                                aria-label={`Enable ${slot.size}`}
+                                className="accent-[#0A0A0A] w-3.5 h-3.5 shrink-0 cursor-pointer"
+                              />
+                              {pSizes.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPSizes((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  aria-label={`Remove ${slot.size}`}
+                                  className="p-1 text-[#737373] hover:text-[#DC2626] shrink-0"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                            <div className="relative">
+                              <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#737373]">
+                                E
+                              </span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={100000}
+                                step="any"
+                                disabled={!slot.available}
+                                value={slot.price === null ? '' : slot.price}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  const next = [...pSizes];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    price: val === '' ? null : Number(val),
+                                  };
+                                  setPSizes(next);
+                                }}
+                                placeholder="Retail price"
+                                className="w-full pl-6 pr-2 py-1.5 border border-[#D4D4D4] rounded-lg text-xs tabular-nums disabled:bg-[#F5F5F5] focus:outline-none focus:border-[#0A0A0A]"
+                              />
+                            </div>
+                            {showInukaMemberField && (
+                              <div className="relative">
+                                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#92400E] mb-0.5">
+                                  Inuka Member Stock Price
+                                </span>
+                                <div className="relative">
+                                  <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#92400E]">
+                                    E
+                                  </span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={100000}
+                                    step="any"
+                                    disabled={!slot.available}
+                                    value={slot.stockPrice === undefined || slot.stockPrice === null ? '' : slot.stockPrice}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      const next = [...pSizes];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        stockPrice: val === '' ? null : Number(val),
+                                      };
+                                      setPSizes(next);
+                                    }}
+                                    placeholder="POS member only"
+                                    className="w-full pl-6 pr-2 py-1.5 bg-[#FFFBEB] border border-[#FCD34D] rounded-lg text-xs tabular-nums disabled:bg-[#F5F5F5] focus:outline-none focus:border-[#92400E]"
+                                  />
+                                </div>
+                              </div>
                             )}
                           </div>
-                          <div className="relative">
-                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-xs text-[#737373]">
-                              E
-                            </span>
-                            <input
-                              type="number"
-                              min={0}
-                              max={100000}
-                              step="any"
-                              disabled={!slot.available}
-                              value={slot.price === null ? '' : slot.price}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                const next = [...pSizes];
-                                next[idx] = {
-                                  ...next[idx],
-                                  price: val === '' ? null : Number(val),
-                                };
-                                setPSizes(next);
-                              }}
-                              placeholder="Price"
-                              className="w-full pl-6 pr-2 py-1.5 border border-[#D4D4D4] rounded-lg text-xs tabular-nums disabled:bg-[#F5F5F5] focus:outline-none focus:border-[#0A0A0A]"
-                            />
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
                     {/* Quick-Add Presets & Custom Size */}
@@ -9389,6 +9529,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         />
                         <Sparkles className="w-3.5 h-3.5" />
                         <span>Place on Special List</span>
+                      </label>
+                      <label className="inline-flex items-center gap-2 cursor-pointer font-semibold text-[#92400E]">
+                        <input
+                          type="checkbox"
+                          checked={
+                            pIsInukaProduct ||
+                            isInukaFragrance({
+                              brand: pBrandSelect === 'Custom' ? pCustomBrand : pBrandSelect,
+                              name: pName,
+                              isInukaProduct: pIsInukaProduct,
+                            })
+                          }
+                          onChange={(e) => setPIsInukaProduct(e.target.checked)}
+                          className="accent-[#92400E] w-4 h-4"
+                        />
+                        <KeyRound className="w-3.5 h-3.5" />
+                        <span>Inuka Product (Member Stock Price in POS)</span>
                       </label>
                     </div>
 

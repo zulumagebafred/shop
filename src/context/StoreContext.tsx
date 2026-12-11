@@ -58,6 +58,8 @@ import {
   isAuthorizedAdminEmail,
 } from '../lib/firebase';
 import {
+  AssetCategory,
+  AssetCondition,
   AuditAction,
   AuditLogEntry,
   AuditSection,
@@ -69,6 +71,7 @@ import {
   BranchStockMap,
   BusinessExpense,
   ComboDeal,
+  CompanyAsset,
   Coupon,
   EmployeePayoutMethod,
   EmployeeRecord,
@@ -80,6 +83,7 @@ import {
   FragranceProduct,
   GiftHamper,
   InfluencerReferral,
+  InukaPriceTier,
   LayeringIdea,
   PayrollCoverItem,
   PayrollRun,
@@ -96,12 +100,28 @@ import {
   ReferralPayoutMethod,
   ReferralSale,
   ReferralSaleStatus,
+  SizeOption,
+  ShopCustomer,
   SpecialCampaign,
   SpecialDiscountType,
   StockPurchase,
+  StockTransfer,
+  StockTransferItem,
+  SupplyItem,
+  SupplyItemType,
+  TaxFilingSnapshot,
+  TaxFilingStatus,
+  TaxRegimeType,
+  WatchdogReview,
+  WatchdogReviewStatus,
   WeeklyFiveMlSpecial,
+  WhatsAppCampaignLog,
+  WhatsAppCampaignType,
+  YearExpenseClosure,
 } from '../types/fragrance';
+import { normalizeInukaMemberCode } from '../utils/inuka';
 import { calculateEswatiniPayrollBreakdown } from '../utils/eswatiniPayroll';
+import { normalizeWhatsAppDigits } from '../utils/whatsapp';
 import {
   DEFAULT_WEEKLY_FIVE_ML_SPECIAL,
   getWeekWindowBounds,
@@ -267,6 +287,14 @@ interface StoreContextValue {
   employees: EmployeeRecord[];
   payrollRuns: PayrollRun[];
   stockPurchases: StockPurchase[];
+  supplyItems: SupplyItem[];
+  stockTransfers: StockTransfer[];
+  companyAssets: CompanyAsset[];
+  yearClosures: YearExpenseClosure[];
+  shopCustomers: ShopCustomer[];
+  whatsappCampaigns: WhatsAppCampaignLog[];
+  taxFilings: TaxFilingSnapshot[];
+  watchdogReviews: WatchdogReview[];
   operationsLoading: boolean;
   snapshotStatus: SnapshotStatusInfo | null;
 
@@ -364,8 +392,12 @@ interface StoreContextValue {
     paymentMethod: PosPaymentMethod;
     items: PosSaleItem[];
     totalAmount: number;
+    inukaMemberCode?: string;
+    customerName?: string;
+    customerPhone?: string;
+    saveCustomer?: boolean;
     customerNote?: string;
-  }) => Promise<string>;
+  }) => Promise<{ saleId: string; customerId?: string }>;
   recordOnlineOrderSale: (input: {
     branchId: BranchId;
     paymentMethod: PosPaymentMethod;
@@ -414,6 +446,68 @@ interface StoreContextValue {
     existingId?: string
   ) => Promise<string>;
   deleteBusinessExpense: (expenseId: string) => Promise<void>;
+  confirmYearExpenses: (year: number, note?: string) => Promise<void>;
+  reopenYearExpenses: (year: number, note?: string) => Promise<void>;
+  saveCompanyAsset: (
+    input: {
+      name: string;
+      category: AssetCategory;
+      branchScope: FinanceScope;
+      quantity: number;
+      purchaseCost: number;
+      currentValue: number;
+      purchaseDate: string;
+      condition: AssetCondition;
+      serialOrTag: string;
+      notes: string;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  deleteCompanyAsset: (assetId: string) => Promise<void>;
+  saveShopCustomer: (
+    input: {
+      fullName: string;
+      whatsappNumber: string;
+      preferredBranch: BranchId;
+      whatsappOptIn: boolean;
+      notes: string;
+      lastPurchasedPerfume?: string;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  deleteShopCustomer: (customerId: string) => Promise<void>;
+  markCustomerMessaged: (customerId: string) => Promise<void>;
+  recordWhatsAppCampaign: (input: {
+    campaignType: WhatsAppCampaignType;
+    title: string;
+    messageTemplate: string;
+    recipientCount: number;
+    sentCount: number;
+  }) => Promise<string>;
+  saveTaxFilingSnapshot: (input: {
+    taxYear: number;
+    periodKey: string;
+    regime: TaxRegimeType;
+    vatRegistered: boolean;
+    grossTurnover: number;
+    deductibleExpenses: number;
+    taxableProfit: number;
+    estimatedIncomeTax: number;
+    estimatedVatPayable: number;
+    payeRemitted: number;
+    enpfRemitted: number;
+    status: TaxFilingStatus;
+    referenceNumber: string;
+    filedDate: string;
+    notes: string;
+  }) => Promise<string>;
+  saveWatchdogReview: (input: {
+    alertKey: string;
+    title: string;
+    status: WatchdogReviewStatus;
+    note: string;
+  }) => Promise<void>;
+  clearWatchdogReview: (reviewId: string) => Promise<void>;
   saveEmployee: (
     input: {
       fullName: string;
@@ -474,7 +568,10 @@ interface StoreContextValue {
   recordStockPurchase: (input: {
     supplierName: string;
     perfumeId: string;
+    supplyItemId?: string;
     perfumeName: string;
+    itemKind?: 'perfume' | 'supply';
+    sizeLabel?: string;
     branchId: BranchId;
     quantity: number;
     totalCost: number;
@@ -485,6 +582,61 @@ interface StoreContextValue {
     logAsExpense: boolean;
   }) => Promise<string>;
   deleteStockPurchase: (purchaseId: string) => Promise<void>;
+  saveSupplyItem: (
+    input: {
+      name: string;
+      itemType: SupplyItemType;
+      sizeLabel: string;
+      unitCost: number;
+      lowStockThreshold: number;
+      branchStock: BranchStockMap;
+      notes: string;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  adjustSupplyItemStock: (
+    itemId: string,
+    branchId: BranchId,
+    quantityOrDelta: number,
+    mode?: 'set' | 'delta'
+  ) => Promise<void>;
+  deleteSupplyItem: (itemId: string) => Promise<void>;
+  initializeStandardSupplyBottles: () => Promise<number>;
+  transferStockBetweenBranches: (input: {
+    fromBranch: BranchId;
+    toBranch: BranchId;
+    transferDate: string;
+    reference: string;
+    driverOrNote: string;
+    items: StockTransferItem[];
+  }) => Promise<string>;
+  deleteStockTransfer: (transferId: string) => Promise<void>;
+  recordBatchStockReceiving: (input: {
+    supplierName: string;
+    purchaseDate: string;
+    reference: string;
+    notes: string;
+    logAsExpense: boolean;
+    items: Array<{
+      itemKind: 'perfume' | 'supply';
+      actionMode: 'match-existing' | 'create-new' | 'custom-only';
+      matchedId?: string;
+      itemName: string;
+      brandHint?: string;
+      sizeLabel: string;
+      supplyType?: SupplyItemType;
+      newRetailPrice?: number;
+      manziniQty: number;
+      mbabaneQty: number;
+      unitCost: number;
+      lineTotal: number;
+    }>;
+  }) => Promise<{
+    purchaseCount: number;
+    transferCreated: boolean;
+    createdPerfumes: number;
+    createdSupplies: number;
+  }>;
 }
 
 const StoreContext = createContext<StoreContextValue | undefined>(undefined);
@@ -722,18 +874,18 @@ function decodeCompactPerfumes(jsonStr: string): FragranceProduct[] {
   }));
 }
 
-function normalizeAndDedupeSizes(
-  rawSizes: unknown
-): { size: string; price: number | null; available: boolean }[] {
+function normalizeAndDedupeSizes(rawSizes: unknown): SizeOption[] {
   if (!Array.isArray(rawSizes)) return [];
-  const byKey = new Map<
-    string,
-    { size: string; price: number | null; available: boolean }
-  >();
+  const byKey = new Map<string, SizeOption>();
 
   for (const entry of rawSizes) {
     if (!entry || typeof entry !== 'object') continue;
-    const s = entry as { size?: unknown; price?: unknown; available?: unknown };
+    const s = entry as {
+      size?: unknown;
+      price?: unknown;
+      stockPrice?: unknown;
+      available?: unknown;
+    };
     const cleanSize = String(s.size ?? '').trim().slice(0, 24);
     if (!cleanSize) continue;
     const parsedPrice =
@@ -743,21 +895,39 @@ function normalizeAndDedupeSizes(
         Number(s.price) >= 0
         ? Math.min(100000, Number(s.price))
         : null;
+    const parsedStockPrice =
+      s.stockPrice !== null &&
+        s.stockPrice !== undefined &&
+        s.stockPrice !== '' &&
+        Number.isFinite(Number(s.stockPrice)) &&
+        Number(s.stockPrice) >= 0
+        ? Math.min(100000, Math.round(Number(s.stockPrice) * 100) / 100)
+        : undefined;
     const available = Boolean(s.available);
     const dedupeKey = cleanSize.toLowerCase();
     const existing = byKey.get(dedupeKey);
 
     if (!existing) {
-      byKey.set(dedupeKey, { size: cleanSize, price: parsedPrice, available });
+      byKey.set(dedupeKey, {
+        size: cleanSize,
+        price: parsedPrice,
+        ...(parsedStockPrice !== undefined ? { stockPrice: parsedStockPrice } : {}),
+        available,
+      });
     } else {
       const nextAvailable = existing.available || available;
       const nextPrice =
         parsedPrice !== null && (available || existing.price === null)
           ? parsedPrice
           : existing.price;
+      const nextStockPrice =
+        parsedStockPrice !== undefined && (available || existing.stockPrice === undefined)
+          ? parsedStockPrice
+          : existing.stockPrice;
       byKey.set(dedupeKey, {
         size: existing.size,
         price: nextPrice,
+        ...(nextStockPrice !== undefined ? { stockPrice: nextStockPrice } : {}),
         available: nextAvailable,
       });
     }
@@ -808,6 +978,7 @@ function mapPerfumeDoc(id: string, d: DocumentData): FragranceProduct {
     bestseller: Boolean(d.bestseller),
     isUnboxed: Boolean(d.isUnboxed),
     isNewArrival: Boolean(d.isNewArrival),
+    isInukaProduct: Boolean(d.isInukaProduct),
     createdAtMs:
       d.createdAt && typeof (d.createdAt as { toMillis?: () => number }).toMillis === 'function'
         ? (d.createdAt as { toMillis: () => number }).toMillis()
@@ -1179,6 +1350,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
   const [stockPurchases, setStockPurchases] = useState<StockPurchase[]>([]);
+  const [supplyItems, setSupplyItems] = useState<SupplyItem[]>([]);
+  const [stockTransfers, setStockTransfers] = useState<StockTransfer[]>([]);
+  const [companyAssets, setCompanyAssets] = useState<CompanyAsset[]>([]);
+  const [yearClosures, setYearClosures] = useState<YearExpenseClosure[]>([]);
+  const [shopCustomers, setShopCustomers] = useState<ShopCustomer[]>([]);
+  const [whatsappCampaigns, setWhatsappCampaigns] = useState<WhatsAppCampaignLog[]>([]);
+  const [taxFilings, setTaxFilings] = useState<TaxFilingSnapshot[]>([]);
+  const [watchdogReviews, setWatchdogReviews] = useState<WatchdogReview[]>([]);
   const [operationsLoading, setOperationsLoading] = useState(false);
 
   const [liveCombos, setLiveCombos] = useState<ComboDeal[]>(initialCachedCombos);
@@ -1999,20 +2178,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
                 ? d.createdAtMs
                 : Date.now();
           const rawItems = Array.isArray(d.items) ? d.items : [];
-          const mappedItems: PosSaleItem[] = rawItems.map((it: Record<string, unknown>) => ({
-            productId: String(it.productId ?? ''),
-            productName: String(it.productName ?? ''),
-            size: String(it.size ?? ''),
-            quantity: Math.max(1, Math.floor(Number(it.quantity ?? 1))),
-            unitPrice: Number(it.unitPrice ?? 0),
-            lineTotal: Number(it.lineTotal ?? 0),
-          }));
+          const mappedItems: PosSaleItem[] = rawItems.map((it: Record<string, unknown>) => {
+            const tier: InukaPriceTier =
+              it.priceTier === 'inuka-member-stock' ? 'inuka-member-stock' : 'retail';
+            return {
+              productId: String(it.productId ?? ''),
+              productName: String(it.productName ?? ''),
+              size: String(it.size ?? ''),
+              quantity: Math.max(1, Math.floor(Number(it.quantity ?? 1))),
+              unitPrice: Number(it.unitPrice ?? 0),
+              lineTotal: Number(it.lineTotal ?? 0),
+              ...(typeof it.isInuka === 'boolean' ? { isInuka: it.isInuka } : {}),
+              ...(it.priceTier === 'inuka-member-stock' || it.priceTier === 'retail'
+                ? { priceTier: tier }
+                : {}),
+            };
+          });
           const pm = d.paymentMethod;
           const paymentMethod: PosPaymentMethod =
             pm === 'momo' || pm === 'card' || pm === 'eft' ? pm : 'cash';
           const st = d.status;
           const status: PosSaleStatus =
             st === 'pending' || st === 'cancelled' ? st : 'completed';
+          const rawMemberCode = typeof d.inukaMemberCode === 'string' ? d.inukaMemberCode.trim() : '';
+          const rawCustId = typeof d.customerId === 'string' ? d.customerId.trim() : '';
+          const rawCustName = typeof d.customerName === 'string' ? d.customerName.trim() : '';
+          const rawCustPhone = typeof d.customerPhone === 'string' ? d.customerPhone.trim() : '';
           return {
             id: docSnap.id,
             branchId: d.branchId === 'mbabane' ? 'mbabane' : 'manzini',
@@ -2021,6 +2212,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             status,
             items: mappedItems,
             totalAmount: Number(d.totalAmount ?? 0),
+            ...(rawMemberCode ? { inukaMemberCode: rawMemberCode } : {}),
+            ...(rawCustId ? { customerId: rawCustId } : {}),
+            ...(rawCustName ? { customerName: rawCustName } : {}),
+            ...(rawCustPhone ? { customerPhone: rawCustPhone } : {}),
             customerNote: String(d.customerNote ?? ''),
             actorEmail: String(d.actorEmail ?? ''),
             createdAtMs,
@@ -2343,12 +2538,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       setEmployees([]);
       setPayrollRuns([]);
       setStockPurchases([]);
+      setSupplyItems([]);
+      setStockTransfers([]);
+      setCompanyAssets([]);
+      setYearClosures([]);
+      setShopCustomers([]);
+      setWhatsappCampaigns([]);
+      setTaxFilings([]);
+      setWatchdogReviews([]);
       setOperationsLoading(false);
       return;
     }
 
     setOperationsLoading(true);
-    let pendingInitial = 6;
+    let pendingInitial = 14;
     const markSettled = () => {
       pendingInitial = Math.max(0, pendingInitial - 1);
       if (pendingInitial === 0) {
@@ -2629,7 +2832,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             id: docSnap.id,
             supplierName: String(d.supplierName ?? ''),
             perfumeId: String(d.perfumeId ?? ''),
+            supplyItemId: typeof d.supplyItemId === 'string' ? d.supplyItemId : undefined,
             perfumeName: String(d.perfumeName ?? ''),
+            itemKind: d.itemKind === 'supply' ? 'supply' : 'perfume',
+            sizeLabel: typeof d.sizeLabel === 'string' ? d.sizeLabel : undefined,
             branchId: d.branchId === 'mbabane' ? 'mbabane' : 'manzini',
             quantity: Number(d.quantity ?? 0),
             totalCost: Number(d.totalCost ?? 0),
@@ -2656,6 +2862,323 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
 
+    const unsubSupplyItems = onSnapshot(
+      query(collection(db, 'supplyItems'), limit(300)),
+      (snapshot) => {
+        const items: SupplyItem[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const bs = (d.branchStock ?? {}) as Record<string, unknown>;
+          const rawType = d.itemType;
+          const itemType: SupplyItemType =
+            rawType === 'bottle' ||
+            rawType === 'atomiser' ||
+            rawType === 'box' ||
+            rawType === 'label' ||
+            rawType === 'oil-base'
+              ? rawType
+              : 'other';
+          return {
+            id: docSnap.id,
+            name: String(d.name ?? ''),
+            itemType,
+            sizeLabel: String(d.sizeLabel ?? 'Universal'),
+            unitCost: Number(d.unitCost ?? 0),
+            lowStockThreshold: Number(d.lowStockThreshold ?? 20),
+            branchStock: {
+              manzini: Math.max(0, Number(bs.manzini ?? 0)),
+              mbabane: Math.max(0, Number(bs.mbabane ?? 0)),
+            },
+            notes: String(d.notes ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => a.name.localeCompare(b.name));
+        setSupplyItems(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'supplyItems');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubStockTransfers = onSnapshot(
+      query(collection(db, 'stockTransfers'), limit(300)),
+      (snapshot) => {
+        const items: StockTransfer[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const rawItems = Array.isArray(d.items) ? d.items : [];
+          const cleanItems: StockTransferItem[] = rawItems
+            .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+            .map((x) => ({
+              itemKind: x.itemKind === 'supply' ? 'supply' : 'perfume',
+              itemId: String(x.itemId ?? ''),
+              itemName: String(x.itemName ?? ''),
+              sizeLabel: typeof x.sizeLabel === 'string' ? x.sizeLabel : undefined,
+              quantity: Math.max(1, Number(x.quantity ?? 1)),
+            }));
+          return {
+            id: docSnap.id,
+            fromBranch: d.fromBranch === 'mbabane' ? 'mbabane' : 'manzini',
+            toBranch: d.toBranch === 'manzini' ? 'manzini' : 'mbabane',
+            transferDate: String(d.transferDate ?? ''),
+            reference: String(d.reference ?? ''),
+            driverOrNote: String(d.driverOrNote ?? ''),
+            items: cleanItems,
+            totalUnits: Number(d.totalUnits ?? cleanItems.reduce((s, i) => s + i.quantity, 0)),
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          };
+        });
+        items.sort(
+          (a, b) =>
+            (b.transferDate || '').localeCompare(a.transferDate || '') ||
+            b.createdAtMs - a.createdAtMs
+        );
+        setStockTransfers(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'stockTransfers');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubAssets = onSnapshot(
+      query(collection(db, 'companyAssets'), limit(300)),
+      (snapshot) => {
+        const items: CompanyAsset[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const branchScope: FinanceScope =
+            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+              ? d.branchScope
+              : 'shared';
+          const cat = d.category as AssetCategory;
+          const validCats: AssetCategory[] = [
+            'Store Equipment',
+            'Furniture & Displays',
+            'POS & Tech',
+            'Vehicles & Delivery',
+            'Property & Fittings',
+            'Other',
+          ];
+          const cond = d.condition as AssetCondition;
+          const validConds: AssetCondition[] = ['New', 'Good', 'Fair', 'Needs Repair', 'Retired'];
+          return {
+            id: docSnap.id,
+            name: String(d.name ?? ''),
+            category: validCats.includes(cat) ? cat : 'Other',
+            branchScope,
+            quantity: Math.max(1, Math.floor(Number(d.quantity ?? 1))),
+            purchaseCost: Math.max(0, Number(d.purchaseCost ?? 0)),
+            currentValue: Math.max(0, Number(d.currentValue ?? 0)),
+            purchaseDate: String(d.purchaseDate ?? ''),
+            condition: validConds.includes(cond) ? cond : 'Good',
+            serialOrTag: String(d.serialOrTag ?? ''),
+            notes: String(d.notes ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => b.currentValue * b.quantity - a.currentValue * a.quantity || a.name.localeCompare(b.name));
+        setCompanyAssets(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'companyAssets');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubYearClosures = onSnapshot(
+      query(collection(db, 'yearClosures'), limit(50)),
+      (snapshot) => {
+        const items: YearExpenseClosure[] = snapshot.docs
+          .map((docSnap) => {
+            const d = docSnap.data();
+            const parsedYear = Number(d.year ?? docSnap.id);
+            if (!Number.isFinite(parsedYear) || parsedYear < 2020) return null;
+            return {
+              year: Math.floor(parsedYear),
+              status: d.status === 'confirmed' ? 'confirmed' : 'open',
+              confirmedTotalAmount: Number(d.confirmedTotalAmount ?? 0),
+              confirmedCount: Math.max(0, Math.floor(Number(d.confirmedCount ?? 0))),
+              confirmedAtMs: Number(d.confirmedAtMs ?? 0),
+              confirmedByEmail: String(d.confirmedByEmail ?? ''),
+              note: String(d.note ?? ''),
+              updatedAtMs: Number(d.updatedAtMs ?? 0),
+            } satisfies YearExpenseClosure;
+          })
+          .filter((item): item is YearExpenseClosure => item !== null)
+          .sort((a, b) => b.year - a.year);
+        setYearClosures(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'yearClosures');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubCustomers = onSnapshot(
+      query(collection(db, 'shopCustomers'), limit(800)),
+      (snapshot) => {
+        const items: ShopCustomer[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            fullName: String(d.fullName ?? ''),
+            whatsappNumber: String(d.whatsappNumber ?? ''),
+            preferredBranch: d.preferredBranch === 'mbabane' ? 'mbabane' : 'manzini',
+            whatsappOptIn: d.whatsappOptIn !== false,
+            totalPurchases: Math.max(0, Math.floor(Number(d.totalPurchases ?? 0))),
+            totalSpent: Math.max(0, Number(d.totalSpent ?? 0)),
+            lastPurchasedPerfume: String(d.lastPurchasedPerfume ?? ''),
+            lastPurchaseAtMs: Number(d.lastPurchaseAtMs ?? 0),
+            lastMessagedAtMs: Number(d.lastMessagedAtMs ?? 0),
+            notes: String(d.notes ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => b.lastPurchaseAtMs - a.lastPurchaseAtMs || b.updatedAtMs - a.updatedAtMs);
+        setShopCustomers(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'shopCustomers');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubCampaigns = onSnapshot(
+      query(collection(db, 'whatsappCampaigns'), limit(150)),
+      (snapshot) => {
+        const items: WhatsAppCampaignLog[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const ct = d.campaignType;
+          const campaignType: WhatsAppCampaignType =
+            ct === 'thank-you' || ct === 'special-promo' ? ct : 'custom';
+          return {
+            id: docSnap.id,
+            campaignType,
+            title: String(d.title ?? ''),
+            messageTemplate: String(d.messageTemplate ?? ''),
+            recipientCount: Math.max(0, Number(d.recipientCount ?? 0)),
+            sentCount: Math.max(0, Number(d.sentCount ?? 0)),
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => b.createdAtMs - a.createdAtMs);
+        setWhatsappCampaigns(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'whatsappCampaigns');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubTaxFilings = onSnapshot(
+      query(collection(db, 'taxFilings'), limit(100)),
+      (snapshot) => {
+        const items: TaxFilingSnapshot[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const r = d.regime;
+          const regime: TaxRegimeType =
+            r === 'company-pty' || r === 'presumptive-turnover' ? r : 'sole-trader';
+          const st = d.status;
+          const status: TaxFilingStatus = st === 'ready' || st === 'filed' ? st : 'draft';
+          return {
+            id: docSnap.id,
+            taxYear: Number(d.taxYear ?? new Date().getFullYear()),
+            periodKey: String(d.periodKey ?? 'annual'),
+            regime,
+            vatRegistered: Boolean(d.vatRegistered),
+            grossTurnover: Number(d.grossTurnover ?? 0),
+            deductibleExpenses: Number(d.deductibleExpenses ?? 0),
+            taxableProfit: Number(d.taxableProfit ?? 0),
+            estimatedIncomeTax: Number(d.estimatedIncomeTax ?? 0),
+            estimatedVatPayable: Number(d.estimatedVatPayable ?? 0),
+            payeRemitted: Number(d.payeRemitted ?? 0),
+            enpfRemitted: Number(d.enpfRemitted ?? 0),
+            status,
+            referenceNumber: String(d.referenceNumber ?? ''),
+            filedDate: String(d.filedDate ?? ''),
+            notes: String(d.notes ?? ''),
+            actorEmail: String(d.actorEmail ?? ''),
+            updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => b.taxYear - a.taxYear || b.updatedAtMs - a.updatedAtMs);
+        setTaxFilings(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'taxFilings');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubWatchdogReviews = onSnapshot(
+      query(collection(db, 'watchdogReviews'), limit(300)),
+      (snapshot) => {
+        const items: WatchdogReview[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            alertKey: String(d.alertKey ?? docSnap.id),
+            title: String(d.title ?? ''),
+            status: d.status === 'dismissed' ? 'dismissed' : 'checked',
+            note: String(d.note ?? ''),
+            actorEmail: String(d.actorEmail ?? ''),
+            reviewedAtMs: Number(d.reviewedAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => b.reviewedAtMs - a.reviewedAtMs);
+        setWatchdogReviews(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'watchdogReviews');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
     return () => {
       unsubAccounts();
       unsubBankTx();
@@ -2663,6 +3186,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       unsubEmployees();
       unsubPayroll();
       unsubStockPurchases();
+      unsubSupplyItems();
+      unsubStockTransfers();
+      unsubAssets();
+      unsubYearClosures();
+      unsubCustomers();
+      unsubCampaigns();
+      unsubTaxFilings();
+      unsubWatchdogReviews();
     };
   }, [authReady, isOwner, adminConsoleActive]);
 
@@ -3424,6 +3955,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         bestseller: Boolean(input.bestseller),
         isUnboxed: Boolean(input.isUnboxed),
         isNewArrival: Boolean(input.isNewArrival),
+        isInukaProduct: Boolean(input.isInukaProduct),
         onSpecial: Boolean(input.onSpecial),
         specialLabel: sanitizeText(input.specialLabel ?? '', 60),
         specialDiscountType,
@@ -3456,6 +3988,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         bestseller: basePayload.bestseller,
         isUnboxed: basePayload.isUnboxed,
         isNewArrival: basePayload.isNewArrival,
+        isInukaProduct: basePayload.isInukaProduct,
         createdAtMs: prevPerfume?.createdAtMs ?? Date.now(),
         onSpecial: basePayload.onSpecial,
         specialLabel: basePayload.specialLabel,
@@ -5334,8 +5867,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       paymentMethod: PosPaymentMethod;
       items: PosSaleItem[];
       totalAmount: number;
+      inukaMemberCode?: string;
+      customerName?: string;
+      customerPhone?: string;
+      saveCustomer?: boolean;
       customerNote?: string;
-    }): Promise<string> => {
+    }): Promise<{ saleId: string; customerId?: string }> => {
       const ownerUid = requireOwnerUid();
       if (input.items.length === 0) {
         throw new Error('Add at least one item to complete the sale.');
@@ -5343,7 +5880,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       const saleId = `pos-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const cleanTotal = Math.max(0, Math.round(Number(input.totalAmount) * 100) / 100);
       const cleanNote = sanitizeText(input.customerNote ?? '', 200);
+      const cleanMemberCode = normalizeInukaMemberCode(input.inukaMemberCode ?? '');
+      const cleanCustName = sanitizeText(input.customerName ?? '', 120);
+      const cleanCustDigits = normalizeWhatsAppDigits(input.customerPhone ?? '');
+      const shouldSaveCust =
+        input.saveCustomer !== false &&
+        cleanCustName.length > 0 &&
+        cleanCustDigits.length >= 6;
+      const resolvedCustId = shouldSaveCust
+        ? `cust-${cleanCustDigits.slice(0, 24)}`
+        : undefined;
+
+      const cleanItems: PosSaleItem[] = input.items.map((item) => ({
+        productId: item.productId,
+        productName: sanitizeText(item.productName, 140),
+        size: sanitizeText(item.size, 32),
+        quantity: Math.max(1, Math.floor(Number(item.quantity || 1))),
+        unitPrice: Math.max(0, Math.round(Number(item.unitPrice || 0) * 100) / 100),
+        lineTotal: Math.max(0, Math.round(Number(item.lineTotal || 0) * 100) / 100),
+        ...(item.isInuka !== undefined ? { isInuka: Boolean(item.isInuka) } : {}),
+        ...(item.priceTier ? { priceTier: item.priceTier } : {}),
+      }));
       const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase();
+      const nowMs = Date.now();
 
       try {
         await setDoc(doc(db, 'posSales', saleId), {
@@ -5351,34 +5910,69 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           source: 'in-store',
           paymentMethod: input.paymentMethod,
           status: 'completed',
-          items: input.items,
+          items: cleanItems,
           totalAmount: cleanTotal,
+          ...(cleanMemberCode ? { inukaMemberCode: cleanMemberCode } : {}),
+          ...(resolvedCustId ? { customerId: resolvedCustId } : {}),
+          ...(cleanCustName ? { customerName: cleanCustName } : {}),
+          ...(cleanCustDigits ? { customerPhone: cleanCustDigits } : {}),
           customerNote: cleanNote,
           actorEmail,
           ownerUid,
-          createdAtMs: Date.now(),
+          createdAtMs: nowMs,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
 
-        await applyStockDeltaLocallyAndRemote(input.branchId, input.items, -1);
+        await applyStockDeltaLocallyAndRemote(input.branchId, cleanItems, -1);
         scheduleDebouncedSnapshotPublish(1500);
+
+        if (shouldSaveCust && resolvedCustId) {
+          const existingCust =
+            shopCustomers.find(
+              (c) =>
+                c.id === resolvedCustId ||
+                normalizeWhatsAppDigits(c.whatsappNumber) === cleanCustDigits
+            ) ?? null;
+          const targetId = existingCust?.id ?? resolvedCustId;
+          const boughtSummary = cleanItems
+            .map((i) => `${i.productName} (${i.size})`)
+            .join(', ')
+            .slice(0, 200);
+          await setDoc(doc(db, 'shopCustomers', targetId), {
+            fullName: cleanCustName,
+            whatsappNumber: cleanCustDigits.slice(0, 32),
+            preferredBranch: input.branchId,
+            whatsappOptIn: existingCust ? existingCust.whatsappOptIn : true,
+            totalPurchases: (existingCust?.totalPurchases ?? 0) + 1,
+            totalSpent: Math.round(((existingCust?.totalSpent ?? 0) + cleanTotal) * 100) / 100,
+            lastPurchasedPerfume: boughtSummary,
+            lastPurchaseAtMs: nowMs,
+            lastMessagedAtMs: existingCust?.lastMessagedAtMs ?? 0,
+            notes: existingCust?.notes ?? cleanNote.slice(0, 400),
+            ownerUid,
+            createdAtMs: existingCust?.createdAtMs ?? nowMs,
+            updatedAtMs: nowMs,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
 
         void writeAuditLog({
           action: 'create',
           section: 'pos',
           targetId: saleId,
           targetLabel: `${input.branchId === 'mbabane' ? 'Mbabane' : 'Manzini'} POS · R${cleanTotal.toFixed(0)}`,
-          summary: `Recorded in-store ${input.paymentMethod.toUpperCase()} sale at ${input.branchId} (R${cleanTotal.toFixed(2)})`,
-          changes: input.items.slice(0, 5).map((i) => `${i.productName} (${i.size}) × ${i.quantity}`),
+          summary: `Recorded in-store ${input.paymentMethod.toUpperCase()} sale at ${input.branchId} (R${cleanTotal.toFixed(2)})${cleanMemberCode ? ` · Inuka Member ${cleanMemberCode}` : ''}${cleanCustName ? ` · Customer: ${cleanCustName}` : ''}`,
+          changes: cleanItems.slice(0, 5).map((i) => `${i.productName} (${i.size}) × ${i.quantity}`),
         }).catch(() => { });
 
-        return saleId;
+        return { saleId, customerId: resolvedCustId };
       } catch (error) {
         handleFirestoreError(error, OperationType.CREATE, `posSales/${saleId}`);
       }
     },
-    [applyStockDeltaLocallyAndRemote, requireOwnerUid, scheduleDebouncedSnapshotPublish, writeAuditLog]
+    [applyStockDeltaLocallyAndRemote, requireOwnerUid, scheduleDebouncedSnapshotPublish, shopCustomers, writeAuditLog]
   );
 
   const recordOnlineOrderSale = useCallback(
@@ -5584,6 +6178,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     [requireOwnerUid]
   );
 
+  const isExpenseYearLocked = useCallback(
+    (dateStr: string): number | null => {
+      const yr = Number(String(dateStr ?? '').slice(0, 4));
+      if (!Number.isFinite(yr)) return null;
+      const closure = yearClosures.find((c) => c.year === yr);
+      return closure?.status === 'confirmed' ? yr : null;
+    },
+    [yearClosures]
+  );
+
   const saveBusinessExpense = useCallback(
     async (
       input: {
@@ -5610,6 +6214,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       const existing = existingId ? businessExpenses.find((e) => e.id === existingId) : undefined;
       const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
       const expenseDate = sanitizeText(input.expenseDate, 20) || new Date().toISOString().slice(0, 10);
+
+      const lockedExistingYr = existing ? isExpenseYearLocked(existing.expenseDate) : null;
+      const lockedTargetYr = isExpenseYearLocked(expenseDate);
+      const lockedYr = lockedExistingYr ?? lockedTargetYr;
+      if (lockedYr !== null) {
+        throw new Error(
+          `${lockedYr} expenses have already been confirmed and finalised. Reopen ${lockedYr} under Year-End Confirmation if you need to add or edit an entry.`
+        );
+      }
 
       try {
         await setDoc(doc(db, 'businessExpenses', id), {
@@ -5642,13 +6255,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `businessExpenses/${id}`);
       }
     },
-    [businessExpenses, requireOwnerUid, writeAuditLog]
+    [businessExpenses, isExpenseYearLocked, requireOwnerUid, writeAuditLog]
   );
 
   const deleteBusinessExpense = useCallback(
     async (expenseId: string): Promise<void> => {
       requireOwnerUid();
       const existing = businessExpenses.find((e) => e.id === expenseId);
+      if (existing) {
+        const lockedYr = isExpenseYearLocked(existing.expenseDate);
+        if (lockedYr !== null) {
+          throw new Error(
+            `${lockedYr} expenses are confirmed and finalised. Reopen ${lockedYr} under Year-End Confirmation before deleting entries.`
+          );
+        }
+      }
       try {
         await deleteDoc(doc(db, 'businessExpenses', expenseId));
         void writeAuditLog({
@@ -5663,7 +6284,452 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         handleFirestoreError(error, OperationType.DELETE, `businessExpenses/${expenseId}`);
       }
     },
+    [businessExpenses, isExpenseYearLocked, requireOwnerUid, writeAuditLog]
+  );
+
+  const confirmYearExpenses = useCallback(
+    async (year: number, note = ''): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const safeYear = Math.floor(Number(year));
+      if (!Number.isFinite(safeYear) || safeYear < 2020 || safeYear > 2050) {
+        throw new Error('Select a valid financial year between 2020 and 2050.');
+      }
+      const yearPrefix = `${safeYear}-`;
+      const matching = businessExpenses.filter((e) => (e.expenseDate || '').startsWith(yearPrefix));
+      const confirmedTotalAmount = Math.round(matching.reduce((s, e) => s + e.amount, 0) * 100) / 100;
+      const confirmedCount = matching.length;
+      const nowMs = Date.now();
+      const actorEmail = (auth.currentUser?.email ?? 'owner').toLowerCase().slice(0, 160);
+      const cleanNote = sanitizeText(note, 400);
+
+      try {
+        await setDoc(doc(db, 'yearClosures', String(safeYear)), {
+          year: safeYear,
+          status: 'confirmed',
+          confirmedTotalAmount,
+          confirmedCount,
+          confirmedAtMs: nowMs,
+          confirmedByEmail: actorEmail,
+          note: cleanNote,
+          ownerUid,
+          updatedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: 'update',
+          section: 'expenses',
+          targetId: String(safeYear),
+          targetLabel: `${safeYear} Year-End Expenses`,
+          summary: `Confirmed & finalised ${safeYear} expenses (${confirmedCount} entries, R${confirmedTotalAmount.toFixed(2)})`,
+          changes: cleanNote ? [cleanNote] : [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `yearClosures/${safeYear}`);
+      }
+    },
     [businessExpenses, requireOwnerUid, writeAuditLog]
+  );
+
+  const reopenYearExpenses = useCallback(
+    async (year: number, note = ''): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const safeYear = Math.floor(Number(year));
+      if (!Number.isFinite(safeYear) || safeYear < 2020 || safeYear > 2050) {
+        throw new Error('Invalid year.');
+      }
+      const existing = yearClosures.find((c) => c.year === safeYear);
+      const nowMs = Date.now();
+      const actorEmail = (auth.currentUser?.email ?? 'owner').toLowerCase().slice(0, 160);
+      const cleanNote = sanitizeText(note, 400);
+
+      try {
+        await setDoc(doc(db, 'yearClosures', String(safeYear)), {
+          year: safeYear,
+          status: 'open',
+          confirmedTotalAmount: existing?.confirmedTotalAmount ?? 0,
+          confirmedCount: existing?.confirmedCount ?? 0,
+          confirmedAtMs: existing?.confirmedAtMs ?? 0,
+          confirmedByEmail: actorEmail,
+          note: cleanNote,
+          ownerUid,
+          updatedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: 'update',
+          section: 'expenses',
+          targetId: String(safeYear),
+          targetLabel: `${safeYear} Year-End Expenses`,
+          summary: `Reopened ${safeYear} expenses for adjustment`,
+          changes: cleanNote ? [cleanNote] : [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `yearClosures/${safeYear}`);
+      }
+    },
+    [requireOwnerUid, writeAuditLog, yearClosures]
+  );
+
+  const saveCompanyAsset = useCallback(
+    async (
+      input: {
+        name: string;
+        category: AssetCategory;
+        branchScope: FinanceScope;
+        quantity: number;
+        purchaseCost: number;
+        currentValue: number;
+        purchaseDate: string;
+        condition: AssetCondition;
+        serialOrTag: string;
+        notes: string;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const name = sanitizeText(input.name, 140);
+      if (!name) throw new Error('Asset name is required.');
+      const quantity = Math.max(1, Math.min(100000, Math.floor(Number(input.quantity || 1))));
+      const purchaseCost = Math.max(0, Math.round(Number(input.purchaseCost || 0) * 100) / 100);
+      const currentValue = Math.max(0, Math.round(Number(input.currentValue || 0) * 100) / 100);
+      const purchaseDate = sanitizeText(input.purchaseDate, 20) || new Date().toISOString().slice(0, 10);
+      const id =
+        existingId ??
+        `asset-${slugifyId(name).slice(0, 40)}-${Math.random().toString(36).slice(2, 6)}`;
+      const existing = existingId ? companyAssets.find((a) => a.id === existingId) : undefined;
+      const nowMs = Date.now();
+
+      try {
+        await setDoc(doc(db, 'companyAssets', id), {
+          name,
+          category: input.category,
+          branchScope: input.branchScope,
+          quantity,
+          purchaseCost,
+          currentValue,
+          purchaseDate,
+          condition: input.condition,
+          serialOrTag: sanitizeText(input.serialOrTag, 100),
+          notes: sanitizeText(input.notes, 400),
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? nowMs,
+          updatedAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: existingId ? 'update' : 'create',
+          section: 'assets',
+          targetId: id,
+          targetLabel: `${name} (${quantity}x)`,
+          summary: `${existingId ? 'Updated' : 'Added'} company asset "${name}" — current value E${(currentValue * quantity).toFixed(2)}`,
+          changes: [`Category: ${input.category}`, `Branch: ${input.branchScope}`, `Condition: ${input.condition}`],
+        }).catch(() => {});
+        return id;
+      } catch (error) {
+        handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `companyAssets/${id}`);
+      }
+    },
+    [companyAssets, requireOwnerUid, writeAuditLog]
+  );
+
+  const deleteCompanyAsset = useCallback(
+    async (assetId: string): Promise<void> => {
+      requireOwnerUid();
+      const existing = companyAssets.find((a) => a.id === assetId);
+      try {
+        await deleteDoc(doc(db, 'companyAssets', assetId));
+        void writeAuditLog({
+          action: 'delete',
+          section: 'assets',
+          targetId: assetId,
+          targetLabel: existing?.name ?? assetId,
+          summary: `Removed company asset "${existing?.name ?? assetId}"`,
+          changes: [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `companyAssets/${assetId}`);
+      }
+    },
+    [companyAssets, requireOwnerUid, writeAuditLog]
+  );
+
+  const saveShopCustomer = useCallback(
+    async (
+      input: {
+        fullName: string;
+        whatsappNumber: string;
+        preferredBranch: BranchId;
+        whatsappOptIn: boolean;
+        notes: string;
+        lastPurchasedPerfume?: string;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const fullName = sanitizeText(input.fullName, 120);
+      if (!fullName) throw new Error('Customer name is required.');
+      const normalizedDigits = normalizeWhatsAppDigits(input.whatsappNumber);
+      if (normalizedDigits.length < 6) {
+        throw new Error('Enter a valid WhatsApp phone number (e.g. 76123456 or +268 7612 3456).');
+      }
+      const existingByPhone = !existingId
+        ? shopCustomers.find((c) => normalizeWhatsAppDigits(c.whatsappNumber) === normalizedDigits)
+        : undefined;
+      const targetId = existingId ?? existingByPhone?.id ?? `cust-${normalizedDigits.slice(0, 24)}`;
+      const existing =
+        (existingId ? shopCustomers.find((c) => c.id === existingId) : existingByPhone) ?? undefined;
+      const nowMs = Date.now();
+
+      try {
+        await setDoc(doc(db, 'shopCustomers', targetId), {
+          fullName,
+          whatsappNumber: normalizedDigits.slice(0, 32),
+          preferredBranch: input.preferredBranch,
+          whatsappOptIn: Boolean(input.whatsappOptIn),
+          totalPurchases: existing?.totalPurchases ?? 0,
+          totalSpent: existing?.totalSpent ?? 0,
+          lastPurchasedPerfume: sanitizeText(
+            input.lastPurchasedPerfume ?? existing?.lastPurchasedPerfume ?? '',
+            200
+          ),
+          lastPurchaseAtMs: existing?.lastPurchaseAtMs ?? 0,
+          lastMessagedAtMs: existing?.lastMessagedAtMs ?? 0,
+          notes: sanitizeText(input.notes, 400),
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? nowMs,
+          updatedAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: existing ? 'update' : 'create',
+          section: 'customers',
+          targetId,
+          targetLabel: `${fullName} (+${normalizedDigits})`,
+          summary: `${existing ? 'Updated' : 'Saved'} shop customer "${fullName}" (+${normalizedDigits})`,
+          changes: [`Branch: ${input.preferredBranch}`, `WhatsApp Opt-In: ${input.whatsappOptIn ? 'Yes' : 'No'}`],
+        }).catch(() => {});
+        return targetId;
+      } catch (error) {
+        handleFirestoreError(
+          error,
+          existing ? OperationType.UPDATE : OperationType.CREATE,
+          `shopCustomers/${targetId}`
+        );
+      }
+    },
+    [requireOwnerUid, shopCustomers, writeAuditLog]
+  );
+
+  const deleteShopCustomer = useCallback(
+    async (customerId: string): Promise<void> => {
+      requireOwnerUid();
+      const existing = shopCustomers.find((c) => c.id === customerId);
+      try {
+        await deleteDoc(doc(db, 'shopCustomers', customerId));
+        void writeAuditLog({
+          action: 'delete',
+          section: 'customers',
+          targetId: customerId,
+          targetLabel: existing?.fullName ?? customerId,
+          summary: `Removed customer "${existing?.fullName ?? customerId}"`,
+          changes: [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `shopCustomers/${customerId}`);
+      }
+    },
+    [requireOwnerUid, shopCustomers, writeAuditLog]
+  );
+
+  const markCustomerMessaged = useCallback(
+    async (customerId: string): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const existing = shopCustomers.find((c) => c.id === customerId);
+      if (!existing) return;
+      const nowMs = Date.now();
+      try {
+        await setDoc(doc(db, 'shopCustomers', customerId), {
+          fullName: existing.fullName,
+          whatsappNumber: existing.whatsappNumber,
+          preferredBranch: existing.preferredBranch,
+          whatsappOptIn: existing.whatsappOptIn,
+          totalPurchases: existing.totalPurchases,
+          totalSpent: existing.totalSpent,
+          lastPurchasedPerfume: existing.lastPurchasedPerfume,
+          lastPurchaseAtMs: existing.lastPurchaseAtMs,
+          lastMessagedAtMs: nowMs,
+          notes: existing.notes,
+          ownerUid,
+          createdAtMs: existing.createdAtMs,
+          updatedAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // Non-blocking timestamp update
+      }
+    },
+    [requireOwnerUid, shopCustomers]
+  );
+
+  const recordWhatsAppCampaign = useCallback(
+    async (input: {
+      campaignType: WhatsAppCampaignType;
+      title: string;
+      messageTemplate: string;
+      recipientCount: number;
+      sentCount: number;
+    }): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const id = `wa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const title = sanitizeText(input.title, 140) || 'WhatsApp Customer Campaign';
+      const messageTemplate = sanitizeText(input.messageTemplate, 1200) || 'Thank you from AuraHut Co.';
+      const actorEmail = (auth.currentUser?.email ?? 'owner').toLowerCase().slice(0, 160);
+      try {
+        await setDoc(doc(db, 'whatsappCampaigns', id), {
+          campaignType: input.campaignType,
+          title,
+          messageTemplate,
+          recipientCount: Math.max(0, Math.floor(Number(input.recipientCount || 0))),
+          sentCount: Math.max(0, Math.floor(Number(input.sentCount || 0))),
+          actorEmail,
+          ownerUid,
+          createdAtMs: Date.now(),
+          createdAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: 'create',
+          section: 'customers',
+          targetId: id,
+          targetLabel: title,
+          summary: `Sent "${title}" campaign (${input.sentCount}/${input.recipientCount} WhatsApp messages)`,
+          changes: [],
+        }).catch(() => {});
+        return id;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `whatsappCampaigns/${id}`);
+      }
+    },
+    [requireOwnerUid, writeAuditLog]
+  );
+
+  const saveTaxFilingSnapshot = useCallback(
+    async (input: {
+      taxYear: number;
+      periodKey: string;
+      regime: TaxRegimeType;
+      vatRegistered: boolean;
+      grossTurnover: number;
+      deductibleExpenses: number;
+      taxableProfit: number;
+      estimatedIncomeTax: number;
+      estimatedVatPayable: number;
+      payeRemitted: number;
+      enpfRemitted: number;
+      status: TaxFilingStatus;
+      referenceNumber: string;
+      filedDate: string;
+      notes: string;
+    }): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const safeYear = Math.max(2020, Math.min(2050, Math.floor(Number(input.taxYear))));
+      const safePeriod = sanitizeText(input.periodKey, 12).replace(/[^a-zA-Z0-9_-]/g, '') || 'annual';
+      const filingId = `${safeYear}-${safePeriod}`;
+      const actorEmail = (auth.currentUser?.email ?? 'owner').toLowerCase().slice(0, 160);
+      const nowMs = Date.now();
+      const round2 = (v: number) => Math.round((Number.isFinite(v) ? v : 0) * 100) / 100;
+
+      try {
+        await setDoc(doc(db, 'taxFilings', filingId), {
+          taxYear: safeYear,
+          periodKey: safePeriod,
+          regime: input.regime,
+          vatRegistered: Boolean(input.vatRegistered),
+          grossTurnover: Math.max(0, round2(input.grossTurnover)),
+          deductibleExpenses: Math.max(0, round2(input.deductibleExpenses)),
+          taxableProfit: Math.max(0, round2(input.taxableProfit)),
+          estimatedIncomeTax: Math.max(0, round2(input.estimatedIncomeTax)),
+          estimatedVatPayable: round2(input.estimatedVatPayable),
+          payeRemitted: Math.max(0, round2(input.payeRemitted)),
+          enpfRemitted: Math.max(0, round2(input.enpfRemitted)),
+          status: input.status,
+          referenceNumber: sanitizeText(input.referenceNumber, 100),
+          filedDate: sanitizeText(input.filedDate, 20),
+          notes: sanitizeText(input.notes, 500),
+          actorEmail,
+          ownerUid,
+          updatedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: 'update',
+          section: 'tax-compliance',
+          targetId: filingId,
+          targetLabel: `ERS Tax Return ${filingId}`,
+          summary: `Saved ${filingId} ERS tax filing snapshot (${input.status.toUpperCase()})`,
+          changes: [
+            `Turnover: R${round2(input.grossTurnover).toFixed(2)}`,
+            `Taxable Profit: R${round2(input.taxableProfit).toFixed(2)}`,
+            `Est. Income Tax: R${round2(input.estimatedIncomeTax).toFixed(2)}`,
+          ],
+        }).catch(() => {});
+        return filingId;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `taxFilings/${filingId}`);
+      }
+    },
+    [requireOwnerUid, writeAuditLog]
+  );
+
+  const saveWatchdogReview = useCallback(
+    async (input: {
+      alertKey: string;
+      title: string;
+      status: WatchdogReviewStatus;
+      note: string;
+    }): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const reviewId = `wd-${slugifyId(input.alertKey).slice(0, 90)}`;
+      const actorEmail = (auth.currentUser?.email ?? 'owner').toLowerCase().slice(0, 160);
+      const nowMs = Date.now();
+      try {
+        await setDoc(doc(db, 'watchdogReviews', reviewId), {
+          alertKey: sanitizeText(input.alertKey, 128) || reviewId,
+          title: sanitizeText(input.title, 160) || 'Flagged Item',
+          status: input.status,
+          note: sanitizeText(input.note, 400),
+          actorEmail,
+          ownerUid,
+          reviewedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: 'update',
+          section: 'tax-compliance',
+          targetId: reviewId,
+          targetLabel: input.title,
+          summary: `Marked anomaly check "${input.title}" as ${input.status}`,
+          changes: input.note ? [input.note] : [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `watchdogReviews/${reviewId}`);
+      }
+    },
+    [requireOwnerUid, writeAuditLog]
+  );
+
+  const clearWatchdogReview = useCallback(
+    async (reviewId: string): Promise<void> => {
+      requireOwnerUid();
+      try {
+        await deleteDoc(doc(db, 'watchdogReviews', reviewId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `watchdogReviews/${reviewId}`);
+      }
+    },
+    [requireOwnerUid]
   );
 
   const saveEmployee = useCallback(
@@ -6072,7 +7138,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     async (input: {
       supplierName: string;
       perfumeId: string;
+      supplyItemId?: string;
       perfumeName: string;
+      itemKind?: 'perfume' | 'supply';
+      sizeLabel?: string;
       branchId: BranchId;
       quantity: number;
       totalCost: number;
@@ -6093,19 +7162,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       const purchaseDate = sanitizeText(input.purchaseDate, 20) || new Date().toISOString().slice(0, 10);
       const purchaseId = `stk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const itemKind = input.itemKind === 'supply' ? 'supply' : 'perfume';
 
       try {
         await setDoc(doc(db, 'stockPurchases', purchaseId), {
           supplierName,
           perfumeId: sanitizeText(input.perfumeId, 128),
+          ...(input.supplyItemId ? { supplyItemId: sanitizeText(input.supplyItemId, 128) } : {}),
           perfumeName,
+          itemKind,
+          ...(input.sizeLabel ? { sizeLabel: sanitizeText(input.sizeLabel, 32) } : {}),
           branchId: input.branchId,
           quantity,
           totalCost,
           purchaseDate,
           reference: sanitizeText(input.reference, 100),
           notes: sanitizeText(input.notes, 300),
-          addedToBranchStock: Boolean(input.addToBranchStock && input.perfumeId && quantity > 0),
+          addedToBranchStock: Boolean(
+            input.addToBranchStock && (input.perfumeId || input.supplyItemId) && quantity > 0
+          ),
           loggedAsExpense: Boolean(input.logAsExpense && totalCost > 0),
           actorEmail,
           ownerUid,
@@ -6113,20 +7188,45 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           createdAt: serverTimestamp(),
         });
 
-        if (input.addToBranchStock && input.perfumeId && quantity > 0) {
+        if (input.addToBranchStock && input.perfumeId && quantity > 0 && itemKind === 'perfume') {
           await applyStockDeltaLocallyAndRemote(
             input.branchId,
-            [{ productId: input.perfumeId, productName: perfumeName, size: '100ml', quantity, unitPrice: 0, lineTotal: 0 }],
+            [
+              {
+                productId: input.perfumeId,
+                productName: perfumeName,
+                size: input.sizeLabel || '100ml',
+                quantity,
+                unitPrice: 0,
+                lineTotal: 0,
+              },
+            ],
             1
           );
           scheduleDebouncedSnapshotPublish(1500);
+        }
+
+        if (input.addToBranchStock && input.supplyItemId && quantity > 0 && itemKind === 'supply') {
+          const targetSupply = supplyItems.find((s) => s.id === input.supplyItemId);
+          if (targetSupply) {
+            const nextStock: BranchStockMap = {
+              manzini: Math.max(0, Number(targetSupply.branchStock?.manzini ?? 0)),
+              mbabane: Math.max(0, Number(targetSupply.branchStock?.mbabane ?? 0)),
+            };
+            nextStock[input.branchId] = Math.max(0, (nextStock[input.branchId] ?? 0) + quantity);
+            await setDoc(
+              doc(db, 'supplyItems', targetSupply.id),
+              { branchStock: nextStock, updatedAtMs: Date.now(), updatedAt: serverTimestamp() },
+              { merge: true }
+            );
+          }
         }
 
         if (input.logAsExpense && totalCost > 0) {
           const expId = `exp-stk-${purchaseId}`.slice(0, 128);
           await setDoc(doc(db, 'businessExpenses', expId), {
             title: `Stock Purchase — ${perfumeName} (${quantity} units)`,
-            category: 'Stock Restock',
+            category: itemKind === 'supply' ? 'Packaging & Bottles' : 'Stock Restock',
             amount: totalCost,
             branchScope: input.branchId,
             paymentMethod: 'eft',
@@ -6156,7 +7256,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         handleFirestoreError(error, OperationType.CREATE, `stockPurchases/${purchaseId}`);
       }
     },
-    [applyStockDeltaLocallyAndRemote, requireOwnerUid, scheduleDebouncedSnapshotPublish, writeAuditLog]
+    [applyStockDeltaLocallyAndRemote, requireOwnerUid, scheduleDebouncedSnapshotPublish, supplyItems, writeAuditLog]
   );
 
   const deleteStockPurchase = useCallback(
@@ -6169,6 +7269,695 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     },
     [requireOwnerUid]
+  );
+
+  const saveSupplyItem = useCallback(
+    async (
+      input: {
+        name: string;
+        itemType: SupplyItemType;
+        sizeLabel: string;
+        unitCost: number;
+        lowStockThreshold: number;
+        branchStock: BranchStockMap;
+        notes: string;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const name = sanitizeText(input.name, 140);
+      if (!name) throw new Error('Bottle or supply name is required.');
+      const id =
+        existingId ??
+        `sup-${slugifyId(`${name}-${input.sizeLabel}`).slice(0, 44)}-${Math.random().toString(36).slice(2, 6)}`;
+      const existing = existingId ? supplyItems.find((s) => s.id === existingId) : undefined;
+      const nowMs = Date.now();
+      const cleanStock: BranchStockMap = {
+        manzini: Math.max(0, Math.floor(Number(input.branchStock?.manzini ?? 0) || 0)),
+        mbabane: Math.max(0, Math.floor(Number(input.branchStock?.mbabane ?? 0) || 0)),
+      };
+
+      try {
+        await setDoc(doc(db, 'supplyItems', id), {
+          name,
+          itemType: input.itemType,
+          sizeLabel: sanitizeText(input.sizeLabel || 'Universal', 32) || 'Universal',
+          unitCost: Math.max(0, Math.round(Number(input.unitCost || 0) * 100) / 100),
+          lowStockThreshold: Math.max(0, Math.floor(Number(input.lowStockThreshold || 20))),
+          branchStock: cleanStock,
+          notes: sanitizeText(input.notes, 300),
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? nowMs,
+          updatedAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return id;
+      } catch (error) {
+        handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `supplyItems/${id}`);
+      }
+    },
+    [requireOwnerUid, supplyItems]
+  );
+
+  const adjustSupplyItemStock = useCallback(
+    async (
+      itemId: string,
+      branchId: BranchId,
+      quantityOrDelta: number,
+      mode: 'set' | 'delta' = 'delta'
+    ): Promise<void> => {
+      requireOwnerUid();
+      const target = supplyItems.find((s) => s.id === itemId);
+      if (!target) throw new Error('Supply item not found.');
+      const currentVal = Number(target.branchStock?.[branchId] ?? 0);
+      const nextVal =
+        mode === 'set'
+          ? Math.max(0, Math.floor(Number(quantityOrDelta) || 0))
+          : Math.max(0, Math.floor(currentVal + (Number(quantityOrDelta) || 0)));
+      const nextStock: BranchStockMap = {
+        manzini: Math.max(0, Number(target.branchStock?.manzini ?? 0)),
+        mbabane: Math.max(0, Number(target.branchStock?.mbabane ?? 0)),
+        [branchId]: nextVal,
+      };
+      try {
+        await setDoc(
+          doc(db, 'supplyItems', itemId),
+          { branchStock: nextStock, updatedAtMs: Date.now(), updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `supplyItems/${itemId}`);
+      }
+    },
+    [requireOwnerUid, supplyItems]
+  );
+
+  const deleteSupplyItem = useCallback(
+    async (itemId: string): Promise<void> => {
+      requireOwnerUid();
+      try {
+        await deleteDoc(doc(db, 'supplyItems', itemId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `supplyItems/${itemId}`);
+      }
+    },
+    [requireOwnerUid]
+  );
+
+  const initializeStandardSupplyBottles = useCallback(async (): Promise<number> => {
+    const ownerUid = requireOwnerUid();
+    const existingKeys = new Set(
+      supplyItems.map((s) => `${s.sizeLabel.toLowerCase()}::${s.itemType}`)
+    );
+    const starterTemplates: Array<{
+      id: string;
+      name: string;
+      itemType: SupplyItemType;
+      sizeLabel: string;
+      unitCost: number;
+      lowStockThreshold: number;
+      notes: string;
+    }> = [
+      {
+        id: 'sup-5ml-atomiser',
+        name: '5ml Travel Atomiser Bottle',
+        itemType: 'atomiser',
+        sizeLabel: '5ml',
+        unitCost: 8,
+        lowStockThreshold: 30,
+        notes: 'Used for 5ml discovery decants & Weekly Special packs',
+      },
+      {
+        id: 'sup-10ml-atomiser',
+        name: '10ml Pocket Spray Atomiser',
+        itemType: 'atomiser',
+        sizeLabel: '10ml',
+        unitCost: 12,
+        lowStockThreshold: 25,
+        notes: 'Standard 10ml travel spray bottle',
+      },
+      {
+        id: 'sup-22ml-atomiser',
+        name: '22ml Luxury Glass Atomiser',
+        itemType: 'bottle',
+        sizeLabel: '22ml',
+        unitCost: 22,
+        lowStockThreshold: 20,
+        notes: 'Signature 22ml travel bottle',
+      },
+      {
+        id: 'sup-100ml-bottle',
+        name: '100ml Refill Spray Bottle',
+        itemType: 'bottle',
+        sizeLabel: '100ml',
+        unitCost: 45,
+        lowStockThreshold: 12,
+        notes: 'Full-size 100ml glass perfume bottle with crimp/screw pump',
+      },
+      {
+        id: 'sup-gift-boxes',
+        name: 'AuraHut Presentation Gift Boxes',
+        itemType: 'box',
+        sizeLabel: 'Universal',
+        unitCost: 18,
+        lowStockThreshold: 15,
+        notes: 'Store gift bags & hamper boxes',
+      },
+    ];
+
+    const toCreate = starterTemplates.filter(
+      (t) => !existingKeys.has(`${t.sizeLabel.toLowerCase()}::${t.itemType}`)
+    );
+    if (toCreate.length === 0) return 0;
+
+    const batch = writeBatch(db);
+    const nowMs = Date.now();
+    for (const tpl of toCreate) {
+      batch.set(doc(db, 'supplyItems', tpl.id), {
+        name: tpl.name,
+        itemType: tpl.itemType,
+        sizeLabel: tpl.sizeLabel,
+        unitCost: tpl.unitCost,
+        lowStockThreshold: tpl.lowStockThreshold,
+        branchStock: { manzini: 0, mbabane: 0 },
+        notes: tpl.notes,
+        ownerUid,
+        createdAtMs: nowMs,
+        updatedAtMs: nowMs,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    try {
+      await batch.commit();
+      return toCreate.length;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, 'supplyItems');
+    }
+  }, [requireOwnerUid, supplyItems]);
+
+  const transferStockBetweenBranches = useCallback(
+    async (input: {
+      fromBranch: BranchId;
+      toBranch: BranchId;
+      transferDate: string;
+      reference: string;
+      driverOrNote: string;
+      items: StockTransferItem[];
+    }): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      if (input.fromBranch === input.toBranch) {
+        throw new Error('Source and destination shops must be different.');
+      }
+      const validItems = (input.items ?? [])
+        .filter((i) => i.itemId && i.itemName.trim() && i.quantity > 0)
+        .slice(0, 100);
+      if (validItems.length === 0) {
+        throw new Error('Select at least one perfume or empty bottle to transfer.');
+      }
+
+      const transferId = `trf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const transferDate = sanitizeText(input.transferDate, 20) || new Date().toISOString().slice(0, 10);
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const cleanItems: StockTransferItem[] = validItems.map((i) => ({
+        itemKind: i.itemKind === 'supply' ? 'supply' : 'perfume',
+        itemId: sanitizeText(i.itemId, 128),
+        itemName: sanitizeText(i.itemName, 140),
+        sizeLabel: i.sizeLabel ? sanitizeText(i.sizeLabel, 32) : undefined,
+        quantity: Math.max(1, Math.floor(Number(i.quantity) || 1)),
+      }));
+      const totalUnits = cleanItems.reduce((acc, i) => acc + i.quantity, 0);
+
+      const batch = writeBatch(db);
+      const nowMs = Date.now();
+      let updatedPerfumes = [...livePerfumesRef.current];
+
+      for (const line of cleanItems) {
+        if (line.itemKind === 'perfume') {
+          const target = updatedPerfumes.find((p) => p.id === line.itemId);
+          if (!target) continue;
+          const prevFrom = Math.max(0, Number(target.branchStock?.[input.fromBranch] ?? 0));
+          const prevTo = Math.max(0, Number(target.branchStock?.[input.toBranch] ?? 0));
+          const nextStock: BranchStockMap = {
+            ...(target.branchStock ?? {}),
+            [input.fromBranch]: Math.max(0, prevFrom - line.quantity),
+            [input.toBranch]: prevTo + line.quantity,
+          };
+          const nextBranches = Array.from(
+            new Set([
+              ...(target.availableBranches ?? []),
+              ...(nextStock[input.toBranch]! > 0 ? [input.toBranch] : []),
+            ])
+          );
+          batch.set(
+            doc(db, 'perfumes', target.id),
+            {
+              branchStock: nextStock,
+              availableBranches: normalizeBranches(nextBranches),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+          updatedPerfumes = updatedPerfumes.map((p) =>
+            p.id === target.id
+              ? { ...p, branchStock: nextStock, availableBranches: normalizeBranches(nextBranches) }
+              : p
+          );
+        } else {
+          const targetSup = supplyItems.find((s) => s.id === line.itemId);
+          if (!targetSup) continue;
+          const prevFrom = Math.max(0, Number(targetSup.branchStock?.[input.fromBranch] ?? 0));
+          const prevTo = Math.max(0, Number(targetSup.branchStock?.[input.toBranch] ?? 0));
+          const nextStock: BranchStockMap = {
+            ...(targetSup.branchStock ?? {}),
+            [input.fromBranch]: Math.max(0, prevFrom - line.quantity),
+            [input.toBranch]: prevTo + line.quantity,
+          };
+          batch.set(
+            doc(db, 'supplyItems', targetSup.id),
+            {
+              branchStock: nextStock,
+              updatedAtMs: nowMs,
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+      }
+
+      batch.set(doc(db, 'stockTransfers', transferId), {
+        fromBranch: input.fromBranch,
+        toBranch: input.toBranch,
+        transferDate,
+        reference: sanitizeText(input.reference, 100) || `TRF-${transferId.slice(-5).toUpperCase()}`,
+        driverOrNote: sanitizeText(input.driverOrNote, 300),
+        items: cleanItems,
+        totalUnits,
+        actorEmail,
+        ownerUid,
+        createdAtMs: nowMs,
+        createdAt: serverTimestamp(),
+      });
+
+      try {
+        await batch.commit();
+        livePerfumesRef.current = updatedPerfumes;
+        setLivePerfumes(updatedPerfumes);
+        schedulePerfumesCacheWrite(updatedPerfumes, true);
+        scheduleDebouncedSnapshotPublish(1500);
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'stock-purchase',
+          targetId: transferId,
+          targetLabel: `${input.fromBranch} → ${input.toBranch} (${totalUnits} units)`,
+          summary: `Divided/transferred ${totalUnits} units from ${input.fromBranch} to ${input.toBranch}`,
+          changes: cleanItems.slice(0, 6).map((i) => `${i.itemName} × ${i.quantity}`),
+        }).catch(() => {});
+
+        return transferId;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `stockTransfers/${transferId}`);
+      }
+    },
+    [requireOwnerUid, scheduleDebouncedSnapshotPublish, supplyItems, writeAuditLog]
+  );
+
+  const deleteStockTransfer = useCallback(
+    async (transferId: string): Promise<void> => {
+      requireOwnerUid();
+      try {
+        await deleteDoc(doc(db, 'stockTransfers', transferId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `stockTransfers/${transferId}`);
+      }
+    },
+    [requireOwnerUid]
+  );
+
+  const recordBatchStockReceiving = useCallback(
+    async (input: {
+      supplierName: string;
+      purchaseDate: string;
+      reference: string;
+      notes: string;
+      logAsExpense: boolean;
+      items: Array<{
+        itemKind: 'perfume' | 'supply';
+        actionMode: 'match-existing' | 'create-new' | 'custom-only';
+        matchedId?: string;
+        itemName: string;
+        brandHint?: string;
+        sizeLabel: string;
+        supplyType?: SupplyItemType;
+        newRetailPrice?: number;
+        manziniQty: number;
+        mbabaneQty: number;
+        unitCost: number;
+        lineTotal: number;
+      }>;
+    }): Promise<{
+      purchaseCount: number;
+      transferCreated: boolean;
+      createdPerfumes: number;
+      createdSupplies: number;
+    }> => {
+      const ownerUid = requireOwnerUid();
+      const supplierName = sanitizeText(input.supplierName, 120) || 'Wholesale Supplier';
+      const purchaseDate = sanitizeText(input.purchaseDate, 20) || new Date().toISOString().slice(0, 10);
+      const baseRef = sanitizeText(input.reference, 100);
+      const baseNotes = sanitizeText(input.notes, 300);
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const nowMs = Date.now();
+
+      const activeItems = (input.items ?? []).filter(
+        (row) => row.itemName.trim().length > 0 && row.manziniQty + row.mbabaneQty > 0
+      );
+      if (activeItems.length === 0) {
+        throw new Error('Add at least one received item with a quantity above 0.');
+      }
+
+      const batch = writeBatch(db);
+      let updatedPerfumes = [...livePerfumesRef.current];
+      const createdPerfumeRecords: FragranceProduct[] = [];
+      let purchaseCount = 0;
+      let createdPerfumes = 0;
+      let createdSupplies = 0;
+      let grandExpenseTotal = 0;
+      let hasPerfumeLines = false;
+      const transferItemsForMbabane: StockTransferItem[] = [];
+
+      // Track cumulative deltas if the same perfume/supply appears on multiple rows
+      const perfumeStockAccum = new Map<string, BranchStockMap>();
+      const supplyStockAccum = new Map<string, BranchStockMap>();
+
+      const getCurrentPerfumeStock = (perfId: string): BranchStockMap => {
+        if (perfumeStockAccum.has(perfId)) return perfumeStockAccum.get(perfId)!;
+        const p = updatedPerfumes.find((x) => x.id === perfId);
+        const s: BranchStockMap = {
+          manzini: Math.max(0, Number(p?.branchStock?.manzini ?? 0)),
+          mbabane: Math.max(0, Number(p?.branchStock?.mbabane ?? 0)),
+        };
+        perfumeStockAccum.set(perfId, s);
+        return s;
+      };
+
+      const getCurrentSupplyStock = (supId: string): BranchStockMap => {
+        if (supplyStockAccum.has(supId)) return supplyStockAccum.get(supId)!;
+        const sObj = supplyItems.find((x) => x.id === supId);
+        const s: BranchStockMap = {
+          manzini: Math.max(0, Number(sObj?.branchStock?.manzini ?? 0)),
+          mbabane: Math.max(0, Number(sObj?.branchStock?.mbabane ?? 0)),
+        };
+        supplyStockAccum.set(supId, s);
+        return s;
+      };
+
+      for (let idx = 0; idx < activeItems.length; idx += 1) {
+        const row = activeItems[idx];
+        const cleanName = sanitizeText(row.itemName, 140);
+        const cleanBrand = sanitizeText(row.brandHint || 'Arabian Collection', 100) || 'Arabian Collection';
+        const cleanSize = sanitizeText(row.sizeLabel || (row.itemKind === 'supply' ? '10ml' : '100ml'), 32);
+        const mQty = Math.max(0, Math.floor(Number(row.manziniQty) || 0));
+        const bQty = Math.max(0, Math.floor(Number(row.mbabaneQty) || 0));
+        const totalQty = mQty + bQty;
+        if (totalQty <= 0) continue;
+
+        const safeLineTotal = Math.max(
+          0,
+          Math.round((Number(row.lineTotal) > 0 ? Number(row.lineTotal) : row.unitCost * totalQty) * 100) / 100
+        );
+        grandExpenseTotal += safeLineTotal;
+
+        let targetPerfumeId = '';
+        let targetSupplyId = '';
+
+        if (row.itemKind === 'perfume') {
+          hasPerfumeLines = true;
+          if (row.actionMode === 'match-existing' && row.matchedId) {
+            targetPerfumeId = row.matchedId;
+            const st = getCurrentPerfumeStock(targetPerfumeId);
+            st.manzini = (st.manzini ?? 0) + mQty;
+            st.mbabane = (st.mbabane ?? 0) + bQty;
+          } else if (row.actionMode === 'create-new') {
+            const newId = `${slugifyId(`${cleanName}-${cleanSize}`)}-${Math.random().toString(36).slice(2, 5)}`;
+            targetPerfumeId = newId;
+            const fullBottlePrice = Math.max(
+              50,
+              Math.round(Number(row.newRetailPrice) || Math.max(150, (Number(row.unitCost) || 120) * 1.8))
+            );
+            const activeBranches: BranchId[] = [];
+            if (mQty > 0) activeBranches.push('manzini');
+            if (bQty > 0) activeBranches.push('mbabane');
+            if (activeBranches.length === 0) activeBranches.push('manzini');
+
+            const sizes = [
+              { size: '5ml' as const, price: 35, available: true },
+              { size: '10ml' as const, price: 75, available: true },
+              { size: '22ml' as const, price: 150, available: true },
+              {
+                size: cleanSize.toLowerCase() === '50ml' ? ('50ml' as const) : ('100ml' as const),
+                price: fullBottlePrice,
+                available: true,
+              },
+            ];
+            const newPerf: FragranceProduct = {
+              id: newId,
+              slug: newId,
+              isSampleListing: false,
+              name: cleanName,
+              brand: cleanBrand,
+              category: 'Unisex',
+              concentration: 'Eau de Parfum',
+              description: `${cleanName} by ${cleanBrand}. Newly restocked fragrance selection available at AuraHut Co.`,
+              image: '/images/perfume-placeholder.png',
+              notes: { top: ['Bergamot', 'Amber'], heart: ['Oud', 'Rose'], base: ['Musk', 'Vanilla'] },
+              sizes,
+              availability: 'In Stock',
+              availableBranches: activeBranches,
+              branchStock: { manzini: mQty, mbabane: bQty },
+              featured: false,
+              bestseller: false,
+              isUnboxed: false,
+              isNewArrival: true,
+              createdAtMs: nowMs,
+              onSpecial: false,
+              specialLabel: '',
+              specialDiscountType: 'percentage',
+              specialDiscountPercent: 0,
+              specialDiscountAmount: 0,
+            };
+            batch.set(doc(db, 'perfumes', newId), {
+              ...newPerf,
+              ownerUid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            createdPerfumeRecords.push(newPerf);
+            createdPerfumes += 1;
+          }
+        } else {
+          if (row.actionMode === 'match-existing' && row.matchedId) {
+            targetSupplyId = row.matchedId;
+            const st = getCurrentSupplyStock(targetSupplyId);
+            st.manzini = (st.manzini ?? 0) + mQty;
+            st.mbabane = (st.mbabane ?? 0) + bQty;
+          } else if (row.actionMode === 'create-new') {
+            const newSupId = `sup-${slugifyId(`${cleanName}-${cleanSize}`).slice(0, 42)}-${Math.random().toString(36).slice(2, 5)}`;
+            targetSupplyId = newSupId;
+            batch.set(doc(db, 'supplyItems', newSupId), {
+              name: cleanName,
+              itemType: row.supplyType ?? 'atomiser',
+              sizeLabel: cleanSize,
+              unitCost: Math.max(0, Math.round((Number(row.unitCost) || (safeLineTotal / totalQty)) * 100) / 100),
+              lowStockThreshold: 20,
+              branchStock: { manzini: mQty, mbabane: bQty },
+              notes: `Received from ${supplierName}`,
+              ownerUid,
+              createdAtMs: nowMs,
+              updatedAtMs: nowMs,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            createdSupplies += 1;
+          }
+        }
+
+        // Write stockPurchases entries proportional to branch split
+        const manzCost =
+          totalQty > 0 ? Math.round((safeLineTotal * (mQty / totalQty)) * 100) / 100 : 0;
+        const mbaCost = Math.max(0, Math.round((safeLineTotal - manzCost) * 100) / 100);
+
+        if (mQty > 0) {
+          const pId = `stk-${nowMs.toString(36)}-${idx}m-${Math.random().toString(36).slice(2, 5)}`;
+          batch.set(doc(db, 'stockPurchases', pId), {
+            supplierName,
+            perfumeId: targetPerfumeId,
+            ...(targetSupplyId ? { supplyItemId: targetSupplyId } : {}),
+            perfumeName: cleanName,
+            itemKind: row.itemKind,
+            sizeLabel: cleanSize,
+            branchId: 'manzini',
+            quantity: mQty,
+            totalCost: manzCost,
+            purchaseDate,
+            reference: baseRef || `INV-${nowMs.toString(36).toUpperCase().slice(-5)}`,
+            notes: baseNotes,
+            addedToBranchStock: Boolean(targetPerfumeId || targetSupplyId),
+            loggedAsExpense: Boolean(input.logAsExpense && safeLineTotal > 0),
+            actorEmail,
+            ownerUid,
+            createdAtMs: nowMs + idx,
+            createdAt: serverTimestamp(),
+          });
+          purchaseCount += 1;
+        }
+
+        if (bQty > 0) {
+          const pId = `stk-${nowMs.toString(36)}-${idx}b-${Math.random().toString(36).slice(2, 5)}`;
+          batch.set(doc(db, 'stockPurchases', pId), {
+            supplierName,
+            perfumeId: targetPerfumeId,
+            ...(targetSupplyId ? { supplyItemId: targetSupplyId } : {}),
+            perfumeName: cleanName,
+            itemKind: row.itemKind,
+            sizeLabel: cleanSize,
+            branchId: 'mbabane',
+            quantity: bQty,
+            totalCost: mbaCost,
+            purchaseDate,
+            reference: baseRef || `INV-${nowMs.toString(36).toUpperCase().slice(-5)}`,
+            notes: `Split from Manzini delivery${baseNotes ? ` · ${baseNotes}` : ''}`.slice(0, 300),
+            addedToBranchStock: Boolean(targetPerfumeId || targetSupplyId),
+            loggedAsExpense: Boolean(input.logAsExpense && safeLineTotal > 0),
+            actorEmail,
+            ownerUid,
+            createdAtMs: nowMs + idx + 1,
+            createdAt: serverTimestamp(),
+          });
+          purchaseCount += 1;
+
+          if (targetPerfumeId || targetSupplyId) {
+            transferItemsForMbabane.push({
+              itemKind: row.itemKind,
+              itemId: row.itemKind === 'perfume' ? targetPerfumeId : targetSupplyId,
+              itemName: cleanName,
+              sizeLabel: cleanSize,
+              quantity: bQty,
+            });
+          }
+        }
+      }
+
+      // Apply accumulated updates to existing perfumes & supply items
+      perfumeStockAccum.forEach((nextStock, perfId) => {
+        const target = updatedPerfumes.find((p) => p.id === perfId);
+        const nextBranches = new Set<BranchId>(target?.availableBranches ?? []);
+        if ((nextStock.manzini ?? 0) > 0) nextBranches.add('manzini');
+        if ((nextStock.mbabane ?? 0) > 0) nextBranches.add('mbabane');
+        const normalized = normalizeBranches(Array.from(nextBranches));
+
+        batch.set(
+          doc(db, 'perfumes', perfId),
+          {
+            branchStock: nextStock,
+            availableBranches: normalized,
+            availability: target?.availability === 'Out of Stock' ? 'In Stock' : target?.availability ?? 'In Stock',
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+        updatedPerfumes = updatedPerfumes.map((p) =>
+          p.id === perfId
+            ? {
+                ...p,
+                branchStock: nextStock,
+                availableBranches: normalized,
+                availability: p.availability === 'Out of Stock' ? 'In Stock' : p.availability,
+              }
+            : p
+        );
+      });
+
+      supplyStockAccum.forEach((nextStock, supId) => {
+        batch.set(
+          doc(db, 'supplyItems', supId),
+          {
+            branchStock: nextStock,
+            updatedAtMs: nowMs,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true }
+        );
+      });
+
+      // Automatically log transfer slip for items split to Mbabane
+      let transferCreated = false;
+      if (transferItemsForMbabane.length > 0) {
+        const transferId = `trf-${nowMs.toString(36)}-${Math.random().toString(36).slice(2, 5)}`;
+        batch.set(doc(db, 'stockTransfers', transferId), {
+          fromBranch: 'manzini',
+          toBranch: 'mbabane',
+          transferDate: purchaseDate,
+          reference: baseRef || `DEL-${nowMs.toString(36).toUpperCase().slice(-5)}`,
+          driverOrNote: `Initial split from ${supplierName} delivery`,
+          items: transferItemsForMbabane.slice(0, 100),
+          totalUnits: transferItemsForMbabane.reduce((s, i) => s + i.quantity, 0),
+          actorEmail,
+          ownerUid,
+          createdAtMs: nowMs,
+          createdAt: serverTimestamp(),
+        });
+        transferCreated = true;
+      }
+
+      // Single consolidated Business Expense entry for the supplier invoice
+      if (input.logAsExpense && grandExpenseTotal > 0) {
+        const expId = `exp-inv-${nowMs.toString(36)}`.slice(0, 128);
+        batch.set(doc(db, 'businessExpenses', expId), {
+          title: `Supplier Delivery — ${supplierName} (${activeItems.length} ${activeItems.length === 1 ? 'item' : 'items'})`.slice(0, 140),
+          category: hasPerfumeLines ? 'Stock Restock' : 'Packaging & Bottles',
+          amount: Math.round(grandExpenseTotal * 100) / 100,
+          branchScope: transferCreated ? 'shared' : 'manzini',
+          paymentMethod: 'eft',
+          vendor: supplierName,
+          reference: baseRef || expId,
+          expenseDate: purchaseDate,
+          notes: baseNotes || `${activeItems.length} line items received`,
+          actorEmail,
+          ownerUid,
+          createdAtMs: nowMs,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      try {
+        await batch.commit();
+        const finalPerfumes =
+          createdPerfumeRecords.length > 0
+            ? mergePerfumeLists(updatedPerfumes, createdPerfumeRecords)
+            : updatedPerfumes;
+        livePerfumesRef.current = finalPerfumes;
+        setLivePerfumes(finalPerfumes);
+        schedulePerfumesCacheWrite(finalPerfumes, true);
+        scheduleDebouncedSnapshotPublish(1500);
+
+        void writeAuditLog({
+          action: 'create',
+          section: 'stock-purchase',
+          targetId: baseRef || supplierName,
+          targetLabel: `${supplierName} (${activeItems.length} items)`,
+          summary: `Received ${activeItems.length} line items from ${supplierName} (R${grandExpenseTotal.toFixed(2)})${transferCreated ? ' & split to Mbabane' : ''}`,
+          changes: activeItems.slice(0, 5).map((i) => `${i.itemName}: Manzini +${i.manziniQty}, Mbabane +${i.mbabaneQty}`),
+        }).catch(() => {});
+
+        return { purchaseCount, transferCreated, createdPerfumes, createdSupplies };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'stockPurchases');
+      }
+    },
+    [requireOwnerUid, scheduleDebouncedSnapshotPublish, supplyItems, writeAuditLog]
   );
 
   const value = useMemo<StoreContextValue>(
@@ -6226,6 +8015,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       employees,
       payrollRuns,
       stockPurchases,
+      supplyItems,
+      stockTransfers,
+      companyAssets,
+      yearClosures,
+      shopCustomers,
+      whatsappCampaigns,
+      taxFilings,
+      watchdogReviews,
       operationsLoading,
       snapshotStatus,
       combos,
@@ -6287,6 +8084,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       deleteBankTransaction,
       saveBusinessExpense,
       deleteBusinessExpense,
+      confirmYearExpenses,
+      reopenYearExpenses,
+      saveCompanyAsset,
+      deleteCompanyAsset,
+      saveShopCustomer,
+      deleteShopCustomer,
+      markCustomerMessaged,
+      recordWhatsAppCampaign,
+      saveTaxFilingSnapshot,
+      saveWatchdogReview,
+      clearWatchdogReview,
       saveEmployee,
       deleteEmployee,
       generateMonthlyPayrollDrafts,
@@ -6295,6 +8103,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       deletePayrollRun,
       recordStockPurchase,
       deleteStockPurchase,
+      saveSupplyItem,
+      adjustSupplyItemStock,
+      deleteSupplyItem,
+      initializeStandardSupplyBottles,
+      transferStockBetweenBranches,
+      deleteStockTransfer,
+      recordBatchStockReceiving,
     }),
     [
       user,
@@ -6349,6 +8164,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       employees,
       payrollRuns,
       stockPurchases,
+      supplyItems,
+      stockTransfers,
+      companyAssets,
+      yearClosures,
+      shopCustomers,
+      whatsappCampaigns,
+      taxFilings,
+      watchdogReviews,
       operationsLoading,
       snapshotStatus,
       combos,
@@ -6409,6 +8232,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       deleteBankTransaction,
       saveBusinessExpense,
       deleteBusinessExpense,
+      confirmYearExpenses,
+      reopenYearExpenses,
+      saveCompanyAsset,
+      deleteCompanyAsset,
+      saveShopCustomer,
+      deleteShopCustomer,
+      markCustomerMessaged,
+      recordWhatsAppCampaign,
+      saveTaxFilingSnapshot,
+      saveWatchdogReview,
+      clearWatchdogReview,
       saveEmployee,
       deleteEmployee,
       generateMonthlyPayrollDrafts,
@@ -6417,6 +8251,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       deletePayrollRun,
       recordStockPurchase,
       deleteStockPurchase,
+      saveSupplyItem,
+      adjustSupplyItemStock,
+      deleteSupplyItem,
+      initializeStandardSupplyBottles,
+      transferStockBetweenBranches,
+      deleteStockTransfer,
+      recordBatchStockReceiving,
     ]
   );
 

@@ -39,8 +39,8 @@ export const AdminPWAInstallButton: React.FC<AdminPWAInstallButtonProps> = ({
   const buttonClass =
     variant === 'header'
       ? isInstallable
-        ? 'inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#FACC15] hover:bg-[#FDE047] text-[#0A0A0A] text-xs font-bold rounded-full transition-colors whitespace-nowrap shrink-0'
-        : 'inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#FACC15]/55 hover:border-[#FACC15] text-[#FACC15] hover:bg-[#FACC15]/10 text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0'
+        ? 'inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FACC15] hover:bg-[#FDE047] text-[#0A0A0A] text-xs font-bold rounded-xl transition-colors whitespace-nowrap shrink-0'
+        : 'inline-flex items-center gap-1.5 px-3 py-1.5 border border-white/25 hover:border-[#FACC15] text-white/90 hover:text-[#FACC15] hover:bg-white/5 text-xs font-semibold rounded-xl transition-colors whitespace-nowrap shrink-0'
       : isInstallable
       ? 'w-full py-3 px-4 rounded-full bg-[#FACC15] hover:bg-[#FDE047] text-[#0A0A0A] text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors'
       : 'w-full py-2.5 px-4 rounded-full border border-[#D4D4D4] hover:border-[#0A0A0A] text-[#0A0A0A] text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors';

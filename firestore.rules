@@ -349,13 +349,16 @@ service cloud.firestore {
           'addedToBranchStock', 'loggedAsExpense', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
         ]) &&
         data.keys().hasOnly([
-          'supplierName', 'perfumeId', 'perfumeName', 'branchId',
+          'supplierName', 'perfumeId', 'supplyItemId', 'perfumeName', 'itemKind', 'sizeLabel', 'branchId',
           'quantity', 'totalCost', 'purchaseDate', 'reference', 'notes',
           'addedToBranchStock', 'loggedAsExpense', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
         ]) &&
         data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120 &&
         data.perfumeId is string && data.perfumeId.size() <= 128 &&
+        (!('supplyItemId' in data) || (data.supplyItemId is string && data.supplyItemId.size() <= 128)) &&
         data.perfumeName is string && data.perfumeName.size() >= 1 && data.perfumeName.size() <= 160 &&
+        (!('itemKind' in data) || data.itemKind in ['perfume', 'supply']) &&
+        (!('sizeLabel' in data) || (data.sizeLabel is string && data.sizeLabel.size() <= 32)) &&
         data.branchId in ['manzini', 'mbabane'] &&
         data.quantity is number && data.quantity >= 0 && data.quantity <= 100000 &&
         data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 100000000 &&
@@ -366,6 +369,192 @@ service cloud.firestore {
         data.loggedAsExpense is bool &&
         data.actorEmail is string && data.actorEmail.size() <= 160 &&
         data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidSupplyItem(data) {
+      return data.keys().hasAll([
+          'name', 'itemType', 'sizeLabel', 'unitCost', 'lowStockThreshold',
+          'branchStock', 'notes', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'itemType', 'sizeLabel', 'unitCost', 'lowStockThreshold',
+          'branchStock', 'notes', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.itemType in ['bottle', 'atomiser', 'box', 'label', 'oil-base', 'other'] &&
+        data.sizeLabel is string && data.sizeLabel.size() >= 1 && data.sizeLabel.size() <= 32 &&
+        data.unitCost is number && data.unitCost >= 0 && data.unitCost <= 1000000 &&
+        data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000 &&
+        data.branchStock is map &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.createdAtMs is number &&
+        data.updatedAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidStockTransfer(data) {
+      return data.keys().hasAll([
+          'fromBranch', 'toBranch', 'transferDate', 'reference', 'driverOrNote',
+          'items', 'totalUnits', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fromBranch', 'toBranch', 'transferDate', 'reference', 'driverOrNote',
+          'items', 'totalUnits', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.fromBranch in ['manzini', 'mbabane'] &&
+        data.toBranch in ['manzini', 'mbabane'] &&
+        data.fromBranch != data.toBranch &&
+        data.transferDate is string && data.transferDate.size() >= 4 && data.transferDate.size() <= 20 &&
+        data.reference is string && data.reference.size() <= 100 &&
+        data.driverOrNote is string && data.driverOrNote.size() <= 300 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 100 &&
+        data.totalUnits is number && data.totalUnits >= 1 && data.totalUnits <= 100000 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidCompanyAsset(data) {
+      return data.keys().hasAll([
+          'name', 'category', 'branchScope', 'quantity', 'purchaseCost', 'currentValue',
+          'purchaseDate', 'condition', 'serialOrTag', 'notes', 'ownerUid',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'category', 'branchScope', 'quantity', 'purchaseCost', 'currentValue',
+          'purchaseDate', 'condition', 'serialOrTag', 'notes', 'ownerUid',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category in [
+          'Store Equipment', 'Furniture & Displays', 'POS & Tech',
+          'Vehicles & Delivery', 'Property & Fittings', 'Other'
+        ] &&
+        isValidFinanceScope(data.branchScope) &&
+        data.quantity is number && data.quantity >= 1 && data.quantity <= 100000 &&
+        data.purchaseCost is number && data.purchaseCost >= 0 && data.purchaseCost <= 100000000 &&
+        data.currentValue is number && data.currentValue >= 0 && data.currentValue <= 100000000 &&
+        data.purchaseDate is string && data.purchaseDate.size() >= 4 && data.purchaseDate.size() <= 20 &&
+        data.condition in ['New', 'Good', 'Fair', 'Needs Repair', 'Retired'] &&
+        data.serialOrTag is string && data.serialOrTag.size() <= 100 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.createdAtMs is number &&
+        data.updatedAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidYearClosure(data) {
+      return data.keys().hasAll([
+          'year', 'status', 'confirmedTotalAmount', 'confirmedCount',
+          'confirmedAtMs', 'confirmedByEmail', 'note', 'ownerUid', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'year', 'status', 'confirmedTotalAmount', 'confirmedCount',
+          'confirmedAtMs', 'confirmedByEmail', 'note', 'ownerUid', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.year is number && data.year >= 2020 && data.year <= 2050 &&
+        data.status in ['open', 'confirmed'] &&
+        data.confirmedTotalAmount is number && data.confirmedTotalAmount >= 0 && data.confirmedTotalAmount <= 1000000000 &&
+        data.confirmedCount is number && data.confirmedCount >= 0 && data.confirmedCount <= 100000 &&
+        data.confirmedAtMs is number &&
+        data.confirmedByEmail is string && data.confirmedByEmail.size() <= 160 &&
+        data.note is string && data.note.size() <= 400 &&
+        data.updatedAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidShopCustomer(data) {
+      return data.keys().hasAll([
+          'fullName', 'whatsappNumber', 'preferredBranch', 'whatsappOptIn',
+          'totalPurchases', 'totalSpent', 'lastPurchasedPerfume', 'lastPurchaseAtMs',
+          'lastMessagedAtMs', 'notes', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'whatsappNumber', 'preferredBranch', 'whatsappOptIn',
+          'totalPurchases', 'totalSpent', 'lastPurchasedPerfume', 'lastPurchaseAtMs',
+          'lastMessagedAtMs', 'notes', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.whatsappNumber is string && data.whatsappNumber.size() >= 5 && data.whatsappNumber.size() <= 32 &&
+        data.preferredBranch in ['manzini', 'mbabane'] &&
+        data.whatsappOptIn is bool &&
+        data.totalPurchases is number && data.totalPurchases >= 0 && data.totalPurchases <= 100000 &&
+        data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 100000000 &&
+        data.lastPurchasedPerfume is string && data.lastPurchasedPerfume.size() <= 200 &&
+        data.lastPurchaseAtMs is number &&
+        data.lastMessagedAtMs is number &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.createdAtMs is number &&
+        data.updatedAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidWhatsAppCampaign(data) {
+      return data.keys().hasAll([
+          'campaignType', 'title', 'messageTemplate', 'recipientCount', 'sentCount',
+          'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'campaignType', 'title', 'messageTemplate', 'recipientCount', 'sentCount',
+          'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.campaignType in ['thank-you', 'special-promo', 'custom'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.messageTemplate is string && data.messageTemplate.size() >= 1 && data.messageTemplate.size() <= 1200 &&
+        data.recipientCount is number && data.recipientCount >= 0 && data.recipientCount <= 50000 &&
+        data.sentCount is number && data.sentCount >= 0 && data.sentCount <= 50000 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidTaxFiling(data) {
+      return data.keys().hasAll([
+          'taxYear', 'periodKey', 'regime', 'vatRegistered', 'grossTurnover',
+          'deductibleExpenses', 'taxableProfit', 'estimatedIncomeTax', 'estimatedVatPayable',
+          'payeRemitted', 'enpfRemitted', 'status', 'referenceNumber', 'filedDate', 'notes',
+          'actorEmail', 'ownerUid', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'taxYear', 'periodKey', 'regime', 'vatRegistered', 'grossTurnover',
+          'deductibleExpenses', 'taxableProfit', 'estimatedIncomeTax', 'estimatedVatPayable',
+          'payeRemitted', 'enpfRemitted', 'status', 'referenceNumber', 'filedDate', 'notes',
+          'actorEmail', 'ownerUid', 'updatedAtMs', 'updatedAt'
+        ]) &&
+        data.taxYear is number && data.taxYear >= 2020 && data.taxYear <= 2050 &&
+        data.periodKey is string && data.periodKey.size() >= 2 && data.periodKey.size() <= 12 &&
+        data.regime in ['sole-trader', 'company-pty', 'presumptive-turnover'] &&
+        data.vatRegistered is bool &&
+        data.grossTurnover is number && data.grossTurnover >= 0 && data.grossTurnover <= 1000000000 &&
+        data.deductibleExpenses is number && data.deductibleExpenses >= 0 && data.deductibleExpenses <= 1000000000 &&
+        data.taxableProfit is number && data.taxableProfit >= 0 && data.taxableProfit <= 1000000000 &&
+        data.estimatedIncomeTax is number && data.estimatedIncomeTax >= 0 && data.estimatedIncomeTax <= 1000000000 &&
+        data.estimatedVatPayable is number && data.estimatedVatPayable >= -1000000000 && data.estimatedVatPayable <= 1000000000 &&
+        data.payeRemitted is number && data.payeRemitted >= 0 && data.payeRemitted <= 1000000000 &&
+        data.enpfRemitted is number && data.enpfRemitted >= 0 && data.enpfRemitted <= 1000000000 &&
+        data.status in ['draft', 'ready', 'filed'] &&
+        data.referenceNumber is string && data.referenceNumber.size() <= 100 &&
+        data.filedDate is string && data.filedDate.size() <= 20 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.updatedAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidWatchdogReview(data) {
+      return data.keys().hasAll([
+          'alertKey', 'title', 'status', 'note', 'actorEmail', 'ownerUid', 'reviewedAtMs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'alertKey', 'title', 'status', 'note', 'actorEmail', 'ownerUid', 'reviewedAtMs', 'updatedAt'
+        ]) &&
+        data.alertKey is string && data.alertKey.size() >= 1 && data.alertKey.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.status in ['checked', 'dismissed'] &&
+        data.note is string && data.note.size() <= 400 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.reviewedAtMs is number &&
         data.ownerUid is string && data.ownerUid == request.auth.uid;
     }
 
@@ -403,6 +592,54 @@ service cloud.firestore {
       allow get, list: if isOwnerEmail();
       allow create, update: if isOwnerEmail() && isValidId(purchaseId) && isValidStockPurchase(request.resource.data);
       allow delete: if isOwnerEmail() && isValidId(purchaseId);
+    }
+
+    match /supplyItems/{itemId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(itemId) && isValidSupplyItem(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(itemId);
+    }
+
+    match /stockTransfers/{transferId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(transferId) && isValidStockTransfer(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(transferId);
+    }
+
+    match /companyAssets/{assetId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(assetId) && isValidCompanyAsset(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(assetId);
+    }
+
+    match /yearClosures/{closureId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(closureId) && isValidYearClosure(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(closureId);
+    }
+
+    match /shopCustomers/{customerId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(customerId) && isValidShopCustomer(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(customerId);
+    }
+
+    match /whatsappCampaigns/{campaignId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(campaignId) && isValidWhatsAppCampaign(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(campaignId);
+    }
+
+    match /taxFilings/{filingId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(filingId) && isValidTaxFiling(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(filingId);
+    }
+
+    match /watchdogReviews/{reviewId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(reviewId) && isValidWatchdogReview(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(reviewId);
     }
   }
 }

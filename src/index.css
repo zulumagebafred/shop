@@ -61,7 +61,9 @@
     display: none !important;
   }
 
-  #payroll-print-portal {
+  #payroll-print-portal,
+  #stock-transfer-print-portal,
+  #tax-return-print-portal {
     display: block !important;
     position: static !important;
     width: 100% !important;

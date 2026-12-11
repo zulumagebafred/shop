@@ -1,20 +1,26 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Briefcase,
   Building2,
   Calendar,
   Download,
+  KeyRound,
   Landmark,
+  Lock,
   PackageCheck,
   Receipt,
   RefreshCw,
+  Share2,
   ShoppingBag,
   TrendingUp,
+  Unlock,
   Users,
   Wallet,
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import { BranchId, ExpenseCategory, FinanceScope } from '../types/fragrance';
+import { isInukaFragrance, isPosSaleItemInuka } from '../utils/inuka';
 import {
   DonutSlice,
   InteractiveDonutChart,
@@ -28,6 +34,7 @@ export type ReportTargetTab =
   | 'stock-purchases'
   | 'banking'
   | 'expenses'
+  | 'assets'
   | 'payroll'
   | 'referrals';
 
@@ -158,6 +165,8 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
     payrollRuns,
     employees,
     referralSales,
+    companyAssets,
+    yearClosures,
     operationsLoading,
   } = useStore();
 
@@ -167,11 +176,13 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
 
   const [selectedYear, setSelectedYear] = useState<number>(currentYear);
   const [selectedMonthYm, setSelectedMonthYm] = useState<string>(currentYm);
+  const [selectedQuarter, setSelectedQuarter] = useState<'all' | 1 | 2 | 3 | 4>('all');
   const [branchFilter, setBranchFilter] = useState<'all' | BranchId>('all');
   const [numberMode, setNumberMode] = useState<'easy' | 'exact'>('easy');
   const [pieScope, setPieScope] = useState<'year' | 'month'>('year');
   const [channelPieMode, setChannelPieMode] = useState<'shop' | 'channel'>('shop');
   const [mixPieMode, setMixPieMode] = useState<'sizes' | 'expenses'>('sizes');
+  const [programScope, setProgramScope] = useState<'year' | 'month'>('year');
   const [refreshStamp, setRefreshStamp] = useState<number>(Date.now());
 
   const fmt = (val: number) => formatMoney(val, numberMode);
@@ -218,6 +229,40 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
       totalSavedBalance,
     };
   }, [bankAccounts, bankTransactions]);
+
+  const assetsSummary = useMemo(() => {
+    let activeCount = 0;
+    let totalUnits = 0;
+    let totalCurrentValue = 0;
+    let totalPurchaseCost = 0;
+    for (const a of companyAssets) {
+      if (a.condition === 'Retired') continue;
+      if (branchFilter !== 'all' && a.branchScope !== branchFilter) continue;
+      activeCount += 1;
+      totalUnits += a.quantity;
+      totalCurrentValue += a.currentValue * a.quantity;
+      totalPurchaseCost += a.purchaseCost * a.quantity;
+    }
+    return {
+      activeCount,
+      totalUnits,
+      totalCurrentValue,
+      totalPurchaseCost,
+    };
+  }, [companyAssets, branchFilter]);
+
+  const selectedYearClosure = useMemo(
+    () => yearClosures.find((c) => c.year === selectedYear) ?? null,
+    [yearClosures, selectedYear]
+  );
+
+  const inukaPerfumeIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const p of perfumes) {
+      if (isInukaFragrance(p)) ids.add(p.id);
+    }
+    return ids;
+  }, [perfumes]);
 
   // Compute full financial & sales snapshot for any period filter
   const computePeriodSnapshot = useMemo(() => {
@@ -276,6 +321,12 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
       const onlineOrders = sales.filter((s) => s.source === 'online').length;
 
       let soldPerfumes = 0;
+      let inukaRevenue = 0;
+      let inukaRetailRevenue = 0;
+      let inukaMemberStockRevenue = 0;
+      let inukaUnitsSold = 0;
+      const inukaMemberSaleIds = new Set<string>();
+      const inukaMemberCodes = new Set<string>();
       const sizeCounts = {
         s3ml: 0,
         s5ml: 0,
@@ -287,9 +338,27 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
       };
 
       for (const sale of sales) {
+        if (sale.inukaMemberCode) {
+          inukaMemberCodes.add(sale.inukaMemberCode);
+        }
         for (const item of sale.items) {
           const qty = item.quantity || 0;
+          const lineAmt = Number.isFinite(item.lineTotal)
+            ? item.lineTotal
+            : (item.unitPrice || 0) * qty;
           soldPerfumes += qty;
+
+          if (isPosSaleItemInuka(item, inukaPerfumeIds)) {
+            inukaRevenue += lineAmt;
+            inukaUnitsSold += qty;
+            if (item.priceTier === 'inuka-member-stock' || Boolean(sale.inukaMemberCode)) {
+              inukaMemberStockRevenue += lineAmt;
+              inukaMemberSaleIds.add(sale.id);
+            } else {
+              inukaRetailRevenue += lineAmt;
+            }
+          }
+
           const sz = (item.size || '').toLowerCase();
           if (sz.includes('3ml')) sizeCounts.s3ml += qty;
           else if (sz.includes('5ml')) sizeCounts.s5ml += qty;
@@ -305,6 +374,48 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
       const stockPurchasedUnits = purchases.reduce((acc, p) => acc + p.quantity, 0);
       const payrollPaidTotal = payrolls.reduce((acc, r) => acc + r.netPay, 0);
       const commissionsTotal = commissions.reduce((acc, c) => acc + c.commissionAmount, 0);
+
+      const referralGrossSales = commissions.reduce((acc, c) => acc + c.orderSubtotal, 0);
+      const referralFollowerDiscounts = commissions.reduce((acc, c) => acc + c.discountAmount, 0);
+      const referralRevenueCollected = commissions.reduce((acc, c) => acc + c.netOrderAmount, 0);
+      const referralPaidCommissions = commissions
+        .filter((c) => c.commissionStatus === 'paid')
+        .reduce((acc, c) => acc + c.commissionAmount, 0);
+      const referralUnpaidCommissions = commissions
+        .filter((c) => c.commissionStatus === 'pending' || c.commissionStatus === 'confirmed')
+        .reduce((acc, c) => acc + c.commissionAmount, 0);
+      const referralNetKept = referralRevenueCollected - commissionsTotal;
+
+      const referralCodeMap = new Map<
+        string,
+        {
+          code: string;
+          influencerName: string;
+          ordersCount: number;
+          revenueCollected: number;
+          commissionAmount: number;
+          netKept: number;
+        }
+      >();
+      for (const rs of commissions) {
+        const code = rs.referralCode || 'UNKNOWN';
+        const prev = referralCodeMap.get(code) ?? {
+          code,
+          influencerName: rs.influencerName || code,
+          ordersCount: 0,
+          revenueCollected: 0,
+          commissionAmount: 0,
+          netKept: 0,
+        };
+        prev.ordersCount += 1;
+        prev.revenueCollected += rs.netOrderAmount;
+        prev.commissionAmount += rs.commissionAmount;
+        prev.netKept = prev.revenueCollected - prev.commissionAmount;
+        referralCodeMap.set(code, prev);
+      }
+      const topReferralCodes = Array.from(referralCodeMap.values()).sort(
+        (a, b) => b.revenueCollected - a.revenueCollected
+      );
 
       const allRecordedExpenses = expenses.reduce((acc, e) => acc + e.amount, 0);
       const standaloneExpenses = expenses
@@ -361,12 +472,26 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
         inStoreOrders,
         onlineOrders,
         soldPerfumes,
+        inukaRevenue,
+        inukaRetailRevenue,
+        inukaMemberStockRevenue,
+        inukaUnitsSold,
+        inukaMemberOrderCount: inukaMemberSaleIds.size,
+        inukaMemberCodesCount: inukaMemberCodes.size,
         sizeCounts,
         stockPurchasedTotal,
         stockPurchasedUnits,
         payrollPaidTotal,
         payrollCount: payrolls.length,
         commissionsTotal,
+        referralOrdersCount: commissions.length,
+        referralGrossSales,
+        referralFollowerDiscounts,
+        referralRevenueCollected,
+        referralPaidCommissions,
+        referralUnpaidCommissions,
+        referralNetKept,
+        topReferralCodes,
         allRecordedExpenses,
         standaloneExpenses,
         expenseByCategory,
@@ -388,6 +513,7 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
     bankTransactions,
     referralSales,
     branchFilter,
+    inukaPerfumeIds,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     refreshStamp,
   ]);
@@ -409,19 +535,66 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
     return `${mName} ${yStr}`;
   }, [selectedMonthYm]);
 
-  // 12-month data for Bar Graph and Comparison Table
+  // 12-month data for Bar Graph and Quarterly Comparison Table
   const monthlyBreakdownRows = useMemo(() => {
     return MONTH_NAMES.map((name, idx) => {
       const ym = `${selectedYear}-${String(idx + 1).padStart(2, '0')}`;
+      const quarter = (Math.floor(idx / 3) + 1) as 1 | 2 | 3 | 4;
       const snap = computePeriodSnapshot((rowYm) => rowYm === ym);
       return {
         ym,
+        quarter,
         shortMonth: SHORT_MONTHS[idx],
         monthName: name,
         ...snap,
       };
     });
   }, [computePeriodSnapshot, selectedYear]);
+
+  const quarterlyGroups = useMemo(() => {
+    const meta: { quarter: 1 | 2 | 3 | 4; label: string; rangeLabel: string }[] = [
+      { quarter: 1, label: 'Quarter 1', rangeLabel: 'Jan – Mar' },
+      { quarter: 2, label: 'Quarter 2', rangeLabel: 'Apr – Jun' },
+      { quarter: 3, label: 'Quarter 3', rangeLabel: 'Jul – Sep' },
+      { quarter: 4, label: 'Quarter 4', rangeLabel: 'Oct – Dec' },
+    ];
+    return meta.map((qMeta) => {
+      const rows = monthlyBreakdownRows.filter((r) => r.quarter === qMeta.quarter);
+      const totalOrders = rows.reduce((s, r) => s + r.totalOrders, 0);
+      const soldPerfumes = rows.reduce((s, r) => s + r.soldPerfumes, 0);
+      const salesTotal = rows.reduce((s, r) => s + r.salesTotal, 0);
+      const stockPurchasedTotal = rows.reduce((s, r) => s + r.stockPurchasedTotal, 0);
+      const payrollPaidTotal = rows.reduce((s, r) => s + r.payrollPaidTotal, 0);
+      const standaloneExpenses = rows.reduce((s, r) => s + r.standaloneExpenses, 0);
+      const bankedTotal = rows.reduce((s, r) => s + r.bankedTotal, 0);
+      const commissionsTotal = rows.reduce((s, r) => s + r.commissionsTotal, 0);
+      const netProfit = rows.reduce((s, r) => s + r.netProfit, 0);
+      return {
+        ...qMeta,
+        rows,
+        totalOrders,
+        soldPerfumes,
+        salesTotal,
+        stockPurchasedTotal,
+        payrollPaidTotal,
+        standaloneExpenses,
+        bankedTotal,
+        commissionsTotal,
+        netProfit,
+      };
+    });
+  }, [monthlyBreakdownRows]);
+
+  const visibleQuarterlyGroups = useMemo(
+    () =>
+      selectedQuarter === 'all'
+        ? quarterlyGroups
+        : quarterlyGroups.filter((g) => g.quarter === selectedQuarter),
+    [quarterlyGroups, selectedQuarter]
+  );
+
+  const activeProgramData = programScope === 'year' ? yearlyData : monthlyData;
+  const activeProgramLabel = programScope === 'year' ? `${selectedYear}` : selectedMonthLabel;
 
   const chartData: MonthlyChartDatum[] = useMemo(
     () =>
@@ -583,7 +756,8 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
 
   const handleExportYearCsv = () => {
     const headers = [
-      'Month',
+      'Quarter',
+      'Period',
       'Orders',
       'Units Sold',
       'Sales Revenue',
@@ -594,17 +768,49 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
       'Net Operating Profit',
       'Banked / Saved',
     ];
-    const rows = monthlyBreakdownRows.map((r) => [
-      `${r.monthName} ${selectedYear}`,
-      r.totalOrders,
-      r.soldPerfumes,
-      r.salesTotal.toFixed(2),
-      r.stockPurchasedTotal.toFixed(2),
-      r.payrollPaidTotal.toFixed(2),
-      r.standaloneExpenses.toFixed(2),
-      r.commissionsTotal.toFixed(2),
-      r.netProfit.toFixed(2),
-      r.bankedTotal.toFixed(2),
+    const rows: (string | number)[][] = [];
+    for (const q of quarterlyGroups) {
+      for (const r of q.rows) {
+        rows.push([
+          `Q${q.quarter}`,
+          `${r.monthName} ${selectedYear}`,
+          r.totalOrders,
+          r.soldPerfumes,
+          r.salesTotal.toFixed(2),
+          r.stockPurchasedTotal.toFixed(2),
+          r.payrollPaidTotal.toFixed(2),
+          r.standaloneExpenses.toFixed(2),
+          r.commissionsTotal.toFixed(2),
+          r.netProfit.toFixed(2),
+          r.bankedTotal.toFixed(2),
+        ]);
+      }
+      rows.push([
+        `Q${q.quarter} Total`,
+        `${q.label} (${q.rangeLabel}) ${selectedYear}`,
+        q.totalOrders,
+        q.soldPerfumes,
+        q.salesTotal.toFixed(2),
+        q.stockPurchasedTotal.toFixed(2),
+        q.payrollPaidTotal.toFixed(2),
+        q.standaloneExpenses.toFixed(2),
+        q.commissionsTotal.toFixed(2),
+        q.netProfit.toFixed(2),
+        q.bankedTotal.toFixed(2),
+      ]);
+    }
+    rows.push([
+      'FULL YEAR',
+      `${selectedYear} Annual Total`,
+      yearlyData.totalOrders,
+      yearlyData.soldPerfumes,
+      yearlyData.salesTotal.toFixed(2),
+      yearlyData.stockPurchasedTotal.toFixed(2),
+      yearlyData.payrollPaidTotal.toFixed(2),
+      yearlyData.standaloneExpenses.toFixed(2),
+      yearlyData.commissionsTotal.toFixed(2),
+      yearlyData.netProfit.toFixed(2),
+      yearlyData.bankedTotal.toFixed(2),
     ]);
     const csv = [headers, ...rows]
       .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
@@ -613,10 +819,10 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `aurahut-business-report-${selectedYear}-${branchFilter}.csv`;
+    link.download = `aurahut-quarterly-report-${selectedYear}-${branchFilter}.csv`;
     link.click();
     URL.revokeObjectURL(url);
-    onNotify('Report Exported', `${selectedYear} financial report downloaded as CSV.`);
+    onNotify('Report Exported', `${selectedYear} quarterly financial report downloaded as CSV.`);
   };
 
   return (
@@ -742,7 +948,7 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
         </div>
 
         {/* LIVE OPERATIONS SNAPSHOT STRIP */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
           <button
             type="button"
             onClick={() => onNavigateTab('banking')}
@@ -759,7 +965,27 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
               {fmt(bankSummary.totalSavedBalance)}
             </p>
             <p className="text-[11px] text-[#525252] mt-0.5">
-              {bankSummary.accountCount} active {bankSummary.accountCount === 1 ? 'account' : 'accounts'} · Open Banking
+              {bankSummary.accountCount} active {bankSummary.accountCount === 1 ? 'account' : 'accounts'} · Banking
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('assets')}
+            title={fmtExact(assetsSummary.totalCurrentValue)}
+            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
+          >
+            <div className="flex items-center justify-between text-[#737373]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider">
+                Company Assets
+              </span>
+              <Briefcase className="w-4 h-4 text-[#0A0A0A]" />
+            </div>
+            <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
+              {fmt(assetsSummary.totalCurrentValue)}
+            </p>
+            <p className="text-[11px] text-[#525252] mt-0.5">
+              {assetsSummary.activeCount} assets ({assetsSummary.totalUnits} units) · Manage
             </p>
           </button>
 
@@ -798,7 +1024,7 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
               {employees.filter((e) => e.active).length} active staff
             </p>
             <p className="text-[11px] text-[#525252] mt-0.5">
-              {payrollRuns.filter((r) => r.status === 'draft').length} pending payslips · Open Payroll
+              {payrollRuns.filter((r) => r.status === 'draft').length} pending payslips · Payroll
             </p>
           </button>
 
@@ -806,7 +1032,7 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
             type="button"
             onClick={() => onNavigateTab('stock-purchases')}
             title={fmtExact(yearlyData.stockPurchasedTotal)}
-            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
+            className="col-span-2 lg:col-span-1 text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
           >
             <div className="flex items-center justify-between text-[#737373]">
               <span className="text-[11px] font-semibold uppercase tracking-wider">
@@ -818,7 +1044,7 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
               {formatCount(yearlyData.stockPurchasedUnits)} units
             </p>
             <p className="text-[11px] text-[#525252] mt-0.5">
-              Spend {fmt(yearlyData.stockPurchasedTotal)} · Record Restock
+              Spend {fmt(yearlyData.stockPurchasedTotal)} · Restocks
             </p>
           </button>
         </div>
@@ -1258,16 +1484,311 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
         </div>
       </div>
 
-      {/* SECTION 3: 12-MONTH LEDGER TABLE FOR SELECTED YEAR */}
-      <div className="bg-white border border-[#E5E5E5] rounded-2xl overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2">
+      {/* SECTION 2.5: INUKA & REFERRAL PROGRAM MONEY REPORT */}
+      <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5E5] pb-4">
           <div>
-            <h3 className="text-sm sm:text-base font-bold text-[#0A0A0A]">
-              {selectedYear} Monthly Breakdown
+            <h3 className="text-base font-bold text-[#0A0A0A]">
+              Money Made from Inuka &amp; Referral Program ({activeProgramLabel})
             </h3>
             <p className="text-xs text-[#737373]">
-              Click any month row to sync the charts and deep dive cards above.
+              See how much revenue AuraHut Co. brought in from Inuka products (retail vs member stock price) and influencer referral orders after payouts.
             </p>
+          </div>
+          <div className="inline-flex rounded-xl border border-[#D4D4D4] bg-[#F6F6F7] p-1 self-start sm:self-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => setProgramScope('year')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                programScope === 'year' ? 'bg-[#0A0A0A] text-white' : 'text-[#525252]'
+              }`}
+            >
+              {selectedYear} Year
+            </button>
+            <button
+              type="button"
+              onClick={() => setProgramScope('month')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                programScope === 'month' ? 'bg-[#0A0A0A] text-white' : 'text-[#525252]'
+              }`}
+            >
+              {selectedMonthLabel}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          {/* Inuka Product Revenue */}
+          <div className="border border-[#E5E5E5] rounded-2xl p-4 sm:p-5 bg-[#FAFAFB] space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#92400E] flex items-center gap-1.5">
+                  <KeyRound className="w-3.5 h-3.5" />
+                  <span>Inuka Product Revenue</span>
+                </p>
+                <p
+                  title={fmtExact(activeProgramData.inukaRevenue)}
+                  className="mt-1 text-2xl sm:text-3xl font-bold text-[#0A0A0A] tabular-nums"
+                >
+                  {fmt(activeProgramData.inukaRevenue)}
+                </p>
+                <p className="text-xs text-[#525252] mt-0.5">
+                  {activeProgramData.salesTotal > 0
+                    ? `${((activeProgramData.inukaRevenue / activeProgramData.salesTotal) * 100).toFixed(1)}% of total store revenue`
+                    : 'No store sales yet in this period'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('pos')}
+                className="px-3 py-1.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-[11px] font-semibold text-[#0A0A0A] shrink-0"
+              >
+                Open POS
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="bg-white border border-[#E5E5E5] rounded-xl p-3">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+                  Retail Sales
+                </span>
+                <span
+                  title={fmtExact(activeProgramData.inukaRetailRevenue)}
+                  className="mt-1 block text-sm font-bold text-[#0A0A0A] tabular-nums"
+                >
+                  {fmt(activeProgramData.inukaRetailRevenue)}
+                </span>
+              </div>
+              <div className="bg-white border border-[#E5E5E5] rounded-xl p-3">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#92400E]">
+                  Member Stock
+                </span>
+                <span
+                  title={fmtExact(activeProgramData.inukaMemberStockRevenue)}
+                  className="mt-1 block text-sm font-bold text-[#92400E] tabular-nums"
+                >
+                  {fmt(activeProgramData.inukaMemberStockRevenue)}
+                </span>
+              </div>
+              <div className="bg-white border border-[#E5E5E5] rounded-xl p-3">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+                  Inuka Units
+                </span>
+                <span className="mt-1 block text-sm font-bold text-[#0A0A0A] tabular-nums">
+                  {formatCount(activeProgramData.inukaUnitsSold)}
+                </span>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-[#525252]">
+              <strong className="text-[#0A0A0A]">
+                {activeProgramData.inukaMemberOrderCount}
+              </strong>{' '}
+              Inuka Member Stock-Price sale{activeProgramData.inukaMemberOrderCount === 1 ? '' : 's'} ·{' '}
+              <strong className="text-[#0A0A0A]">
+                {activeProgramData.inukaMemberCodesCount}
+              </strong>{' '}
+              verified member code{activeProgramData.inukaMemberCodesCount === 1 ? '' : 's'} used in POS.
+            </p>
+          </div>
+
+          {/* Referral Program Revenue */}
+          <div className="border border-[#E5E5E5] rounded-2xl p-4 sm:p-5 bg-[#FAFAFB] space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#525252] flex items-center gap-1.5">
+                  <Share2 className="w-3.5 h-3.5 text-[#0A0A0A]" />
+                  <span>Referral Program Net Revenue Kept</span>
+                </p>
+                <p
+                  title={fmtExact(activeProgramData.referralNetKept)}
+                  className={`mt-1 text-2xl sm:text-3xl font-bold tabular-nums ${
+                    activeProgramData.referralNetKept >= 0 ? 'text-[#15803D]' : 'text-[#DC2626]'
+                  }`}
+                >
+                  {fmt(activeProgramData.referralNetKept)}
+                </p>
+                <p className="text-xs text-[#525252] mt-0.5">
+                  From {formatCount(activeProgramData.referralOrdersCount)} referred order
+                  {activeProgramData.referralOrdersCount === 1 ? '' : 's'} (after influencer commissions)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('referrals')}
+                className="px-3 py-1.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-[11px] font-semibold text-[#0A0A0A] shrink-0"
+              >
+                Manage Referrals
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="bg-white border border-[#E5E5E5] rounded-xl p-3">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+                  Cash Collected
+                </span>
+                <span
+                  title={fmtExact(activeProgramData.referralRevenueCollected)}
+                  className="mt-1 block text-sm font-bold text-[#0A0A0A] tabular-nums"
+                >
+                  {fmt(activeProgramData.referralRevenueCollected)}
+                </span>
+              </div>
+              <div className="bg-white border border-[#E5E5E5] rounded-xl p-3">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+                  Follower Disc.
+                </span>
+                <span
+                  title={fmtExact(activeProgramData.referralFollowerDiscounts)}
+                  className="mt-1 block text-sm font-bold text-[#0A0A0A] tabular-nums"
+                >
+                  {fmt(activeProgramData.referralFollowerDiscounts)}
+                </span>
+              </div>
+              <div className="bg-white border border-[#E5E5E5] rounded-xl p-3">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#9333EA]">
+                  Commissions
+                </span>
+                <span
+                  title={fmtExact(activeProgramData.commissionsTotal)}
+                  className="mt-1 block text-sm font-bold text-[#9333EA] tabular-nums"
+                >
+                  {fmt(activeProgramData.commissionsTotal)}
+                </span>
+              </div>
+            </div>
+
+            {activeProgramData.topReferralCodes.length > 0 ? (
+              <div className="bg-white border border-[#E5E5E5] rounded-xl overflow-hidden">
+                <div className="px-3 py-2 border-b border-[#E5E5E5] bg-[#F6F6F7] flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+                  <span>Partner / Code</span>
+                  <span>Collected · Net Kept</span>
+                </div>
+                <div className="divide-y divide-[#F0F0F0] max-h-36 overflow-y-auto">
+                  {activeProgramData.topReferralCodes.slice(0, 5).map((row) => (
+                    <div
+                      key={row.code}
+                      className="px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="truncate text-[#0A0A0A]">
+                        <strong className="font-mono">{row.code}</strong> · {row.influencerName} (
+                        {row.ordersCount})
+                      </span>
+                      <span className="tabular-nums shrink-0 text-right">
+                        <span className="font-semibold text-[#0A0A0A]">
+                          {fmt(row.revenueCollected)}
+                        </span>
+                        <span className="text-[#15803D] font-bold ml-1.5">
+                          ({fmt(row.netKept)} net)
+                        </span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-[#737373]">
+                Paid Commissions: {fmt(activeProgramData.referralPaidCommissions)} · Pending/Confirmed:{' '}
+                {fmt(activeProgramData.referralUnpaidCommissions)}
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* SECTION 3: QUARTERLY REPORTS (Q1–Q4) & MONTHLY BREAKDOWN */}
+      <div className="bg-white border border-[#E5E5E5] rounded-2xl overflow-hidden">
+        <div className="p-4 sm:p-5 border-b border-[#E5E5E5] space-y-4">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-[#0A0A0A]">
+                {selectedYear} Quarterly &amp; Monthly Breakdown (Q1 – Q4)
+              </h3>
+              <p className="text-xs text-[#737373]">
+                Click a quarter below to focus on Q1–Q4 or click any month row to inspect its numbers above.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedYearClosure?.status === 'confirmed' ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('expenses')}
+                  className="px-3 py-1.5 rounded-xl bg-[#DCFCE7] border border-[#BBF7D0] text-[#166534] text-[11px] font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>{selectedYear} Expenses Finalised</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => onNavigateTab('expenses')}
+                  className="px-3 py-1.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-[#92400E] text-[11px] font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  <span>{selectedYear} Expenses Pending Confirmation</span>
+                </button>
+              )}
+
+              <div className="inline-flex rounded-xl border border-[#D4D4D4] bg-[#F6F6F7] p-1">
+                {(['all', 1, 2, 3, 4] as const).map((qOpt) => (
+                  <button
+                    key={String(qOpt)}
+                    type="button"
+                    onClick={() => setSelectedQuarter(qOpt)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                      selectedQuarter === qOpt
+                        ? 'bg-[#0A0A0A] text-white'
+                        : 'text-[#525252] hover:text-[#0A0A0A]'
+                    }`}
+                  >
+                    {qOpt === 'all' ? 'All Year' : `Q${qOpt}`}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 4 Quarter Summary Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            {quarterlyGroups.map((q) => {
+              const active = selectedQuarter === q.quarter;
+              return (
+                <button
+                  key={q.quarter}
+                  type="button"
+                  onClick={() => setSelectedQuarter(active ? 'all' : q.quarter)}
+                  className={`text-left rounded-xl border p-3.5 transition-colors ${
+                    active
+                      ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                      : 'bg-[#FAFAFB] text-[#0A0A0A] border-[#E5E5E5] hover:border-[#0A0A0A]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider">
+                    <span className={active ? 'text-[#FACC15]' : 'text-[#0A0A0A]'}>
+                      Q{q.quarter} ({q.rangeLabel})
+                    </span>
+                    <span className={active ? 'text-white/70' : 'text-[#737373]'}>
+                      {formatCount(q.totalOrders)} orders
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-lg font-bold tabular-nums">
+                    {fmt(q.salesTotal)}
+                  </p>
+                  <p
+                    className={`mt-0.5 text-[11px] tabular-nums ${
+                      active
+                        ? 'text-white/80'
+                        : q.netProfit >= 0
+                          ? 'text-[#15803D]'
+                          : 'text-[#DC2626]'
+                    }`}
+                  >
+                    Net Profit: {fmt(q.netProfit)}
+                  </p>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -1275,7 +1796,7 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
           <table className="w-full text-left border-collapse min-w-[780px]">
             <thead>
               <tr className="border-b border-[#E5E5E5] bg-[#FAFAFB] text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
-                <th className="py-3 px-4">Month</th>
+                <th className="py-3 px-4">Quarter / Month</th>
                 <th className="py-3 px-3 text-right">Orders</th>
                 <th className="py-3 px-3 text-right">Units</th>
                 <th className="py-3 px-3 text-right">Sales</th>
@@ -1287,68 +1808,145 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0F0F0] text-xs">
-              {monthlyBreakdownRows.map((row) => {
-                const isSelected = row.ym === selectedMonthYm;
-                const hasActivity =
-                  row.salesTotal > 0 ||
-                  row.stockPurchasedTotal > 0 ||
-                  row.payrollPaidTotal > 0 ||
-                  row.standaloneExpenses > 0 ||
-                  row.bankedTotal > 0;
-                return (
-                  <tr
-                    key={row.ym}
-                    onClick={() => setSelectedMonthYm(row.ym)}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected
-                        ? 'bg-[#FEFCE8]'
-                        : hasActivity
-                          ? 'hover:bg-[#FAFAFB]'
-                          : 'text-[#A3A3A3] hover:bg-[#FAFAFB]'
-                    }`}
-                  >
-                    <td className="py-2.5 px-4 font-semibold text-[#0A0A0A]">
-                      {row.monthName}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums">
-                      {formatCount(row.totalOrders)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums">
-                      {formatCount(row.soldPerfumes)}
-                    </td>
+              {visibleQuarterlyGroups.map((q) => (
+                <React.Fragment key={q.quarter}>
+                  <tr className="bg-[#F6F6F7] border-y border-[#E5E5E5]">
                     <td
-                      title={fmtExact(row.salesTotal)}
-                      className="py-2.5 px-3 text-right font-semibold text-[#0A0A0A] tabular-nums"
+                      colSpan={9}
+                      className="py-2 px-4 text-[11px] font-bold uppercase tracking-wider text-[#0A0A0A]"
                     >
-                      {fmt(row.salesTotal)}
+                      {q.label} ({q.rangeLabel} {selectedYear})
                     </td>
-                    <td title={fmtExact(row.stockPurchasedTotal)} className="py-2.5 px-3 text-right tabular-nums">
-                      {fmt(row.stockPurchasedTotal)}
+                  </tr>
+                  {q.rows.map((row) => {
+                    const isSelected = row.ym === selectedMonthYm;
+                    const hasActivity =
+                      row.salesTotal > 0 ||
+                      row.stockPurchasedTotal > 0 ||
+                      row.payrollPaidTotal > 0 ||
+                      row.standaloneExpenses > 0 ||
+                      row.bankedTotal > 0;
+                    return (
+                      <tr
+                        key={row.ym}
+                        onClick={() => setSelectedMonthYm(row.ym)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#FEFCE8]'
+                            : hasActivity
+                              ? 'hover:bg-[#FAFAFB]'
+                              : 'text-[#A3A3A3] hover:bg-[#FAFAFB]'
+                        }`}
+                      >
+                        <td className="py-2.5 px-4 font-semibold text-[#0A0A0A]">
+                          {row.monthName}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">
+                          {formatCount(row.totalOrders)}
+                        </td>
+                        <td className="py-2.5 px-3 text-right tabular-nums">
+                          {formatCount(row.soldPerfumes)}
+                        </td>
+                        <td
+                          title={fmtExact(row.salesTotal)}
+                          className="py-2.5 px-3 text-right font-semibold text-[#0A0A0A] tabular-nums"
+                        >
+                          {fmt(row.salesTotal)}
+                        </td>
+                        <td title={fmtExact(row.stockPurchasedTotal)} className="py-2.5 px-3 text-right tabular-nums">
+                          {fmt(row.stockPurchasedTotal)}
+                        </td>
+                        <td title={fmtExact(row.payrollPaidTotal)} className="py-2.5 px-3 text-right tabular-nums">
+                          {fmt(row.payrollPaidTotal)}
+                        </td>
+                        <td title={fmtExact(row.standaloneExpenses)} className="py-2.5 px-3 text-right tabular-nums">
+                          {fmt(row.standaloneExpenses)}
+                        </td>
+                        <td title={fmtExact(row.bankedTotal)} className="py-2.5 px-3 text-right tabular-nums">
+                          {fmt(row.bankedTotal)}
+                        </td>
+                        <td
+                          title={fmtExact(row.netProfit)}
+                          className={`py-2.5 px-4 text-right font-bold tabular-nums ${
+                            row.netProfit > 0
+                              ? 'text-[#15803D]'
+                              : row.netProfit < 0
+                                ? 'text-[#DC2626]'
+                                : ''
+                          }`}
+                        >
+                          {fmt(row.netProfit)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  <tr className="bg-[#FAFAFB] font-bold text-[#0A0A0A] border-t border-[#E5E5E5]">
+                    <td className="py-2.5 px-4">Q{q.quarter} Subtotal</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums">
+                      {formatCount(q.totalOrders)}
                     </td>
-                    <td title={fmtExact(row.payrollPaidTotal)} className="py-2.5 px-3 text-right tabular-nums">
-                      {fmt(row.payrollPaidTotal)}
+                    <td className="py-2.5 px-3 text-right tabular-nums">
+                      {formatCount(q.soldPerfumes)}
                     </td>
-                    <td title={fmtExact(row.standaloneExpenses)} className="py-2.5 px-3 text-right tabular-nums">
-                      {fmt(row.standaloneExpenses)}
+                    <td title={fmtExact(q.salesTotal)} className="py-2.5 px-3 text-right tabular-nums">
+                      {fmt(q.salesTotal)}
                     </td>
-                    <td title={fmtExact(row.bankedTotal)} className="py-2.5 px-3 text-right tabular-nums">
-                      {fmt(row.bankedTotal)}
+                    <td title={fmtExact(q.stockPurchasedTotal)} className="py-2.5 px-3 text-right tabular-nums">
+                      {fmt(q.stockPurchasedTotal)}
+                    </td>
+                    <td title={fmtExact(q.payrollPaidTotal)} className="py-2.5 px-3 text-right tabular-nums">
+                      {fmt(q.payrollPaidTotal)}
+                    </td>
+                    <td title={fmtExact(q.standaloneExpenses)} className="py-2.5 px-3 text-right tabular-nums">
+                      {fmt(q.standaloneExpenses)}
+                    </td>
+                    <td title={fmtExact(q.bankedTotal)} className="py-2.5 px-3 text-right tabular-nums">
+                      {fmt(q.bankedTotal)}
                     </td>
                     <td
-                      title={fmtExact(row.netProfit)}
-                      className={`py-2.5 px-4 text-right font-bold tabular-nums ${
-                        row.netProfit > 0
+                      title={fmtExact(q.netProfit)}
+                      className={`py-2.5 px-4 text-right tabular-nums ${
+                        q.netProfit > 0
                           ? 'text-[#15803D]'
-                          : row.netProfit < 0
+                          : q.netProfit < 0
                             ? 'text-[#DC2626]'
                             : ''
                       }`}
                     >
-                      {fmt(row.netProfit)}
+                      {fmt(q.netProfit)}
                     </td>
                   </tr>
-                );
-              })}
+                </React.Fragment>
+              ))}
+              {selectedQuarter === 'all' && (
+                <tr className="bg-[#0A0A0A] text-white font-bold">
+                  <td className="py-3 px-4">{selectedYear} Full Year Total</td>
+                  <td className="py-3 px-3 text-right tabular-nums">
+                    {formatCount(yearlyData.totalOrders)}
+                  </td>
+                  <td className="py-3 px-3 text-right tabular-nums">
+                    {formatCount(yearlyData.soldPerfumes)}
+                  </td>
+                  <td title={fmtExact(yearlyData.salesTotal)} className="py-3 px-3 text-right tabular-nums text-[#FACC15]">
+                    {fmt(yearlyData.salesTotal)}
+                  </td>
+                  <td title={fmtExact(yearlyData.stockPurchasedTotal)} className="py-3 px-3 text-right tabular-nums">
+                    {fmt(yearlyData.stockPurchasedTotal)}
+                  </td>
+                  <td title={fmtExact(yearlyData.payrollPaidTotal)} className="py-3 px-3 text-right tabular-nums">
+                    {fmt(yearlyData.payrollPaidTotal)}
+                  </td>
+                  <td title={fmtExact(yearlyData.standaloneExpenses)} className="py-3 px-3 text-right tabular-nums">
+                    {fmt(yearlyData.standaloneExpenses)}
+                  </td>
+                  <td title={fmtExact(yearlyData.bankedTotal)} className="py-3 px-3 text-right tabular-nums">
+                    {fmt(yearlyData.bankedTotal)}
+                  </td>
+                  <td title={fmtExact(yearlyData.netProfit)} className="py-3 px-4 text-right tabular-nums text-[#FACC15]">
+                    {fmt(yearlyData.netProfit)}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

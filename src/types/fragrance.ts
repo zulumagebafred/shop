@@ -39,6 +39,8 @@ export interface SizeOption {
   size: BottleSize;
   /** Catalogue price in configured store currency (e.g. ZAR / R) */
   price: number | null;
+  /** Optional Member Stock Price for Inuka products (revealed only when a member code is provided in POS) */
+  stockPrice?: number | null;
   available: boolean;
 }
 
@@ -70,6 +72,8 @@ export interface FragranceProduct {
   concentration: string;
   isUnboxed?: boolean;
   isNewArrival?: boolean;
+  /** Explicit flag marking an Inuka product eligible for Member Stock Price lookup in POS */
+  isInukaProduct?: boolean;
   createdAtMs?: number;
   onSpecial?: boolean;
   specialLabel?: string;
@@ -345,9 +349,12 @@ export type AuditSection =
   | 'referral-attribution'
   | 'referral-partner'
   | 'pos'
+  | 'customers'
   | 'banking'
   | 'expenses'
+  | 'assets'
   | 'payroll'
+  | 'tax-compliance'
   | 'stock-purchase';
 
 export type FinanceScope = BranchId | 'shared';
@@ -485,11 +492,56 @@ export interface PayrollRun {
   createdAtMs: number;
 }
 
+export type SupplyItemType =
+  | 'bottle'
+  | 'atomiser'
+  | 'box'
+  | 'label'
+  | 'oil-base'
+  | 'other';
+
+export interface SupplyItem {
+  id: string;
+  name: string;
+  itemType: SupplyItemType;
+  sizeLabel: string;
+  unitCost: number;
+  lowStockThreshold: number;
+  branchStock: BranchStockMap;
+  notes: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface StockTransferItem {
+  itemKind: 'perfume' | 'supply';
+  itemId: string;
+  itemName: string;
+  sizeLabel?: string;
+  quantity: number;
+}
+
+export interface StockTransfer {
+  id: string;
+  fromBranch: BranchId;
+  toBranch: BranchId;
+  transferDate: string;
+  reference: string;
+  driverOrNote: string;
+  items: StockTransferItem[];
+  totalUnits: number;
+  actorEmail: string;
+  createdAtMs: number;
+}
+
 export interface StockPurchase {
   id: string;
   supplierName: string;
   perfumeId: string;
+  supplyItemId?: string;
   perfumeName: string;
+  itemKind?: 'perfume' | 'supply';
+  sizeLabel?: string;
   branchId: BranchId;
   quantity: number;
   totalCost: number;
@@ -505,6 +557,7 @@ export interface StockPurchase {
 export type PosSaleSource = 'in-store' | 'online';
 export type PosPaymentMethod = 'cash' | 'momo' | 'card' | 'eft';
 export type PosSaleStatus = 'completed' | 'pending' | 'cancelled';
+export type InukaPriceTier = 'retail' | 'inuka-member-stock';
 
 export interface PosSaleItem {
   productId: string;
@@ -513,6 +566,8 @@ export interface PosSaleItem {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  isInuka?: boolean;
+  priceTier?: InukaPriceTier;
 }
 
 export interface PosSale {
@@ -523,9 +578,117 @@ export interface PosSale {
   status: PosSaleStatus;
   items: PosSaleItem[];
   totalAmount: number;
+  inukaMemberCode?: string;
+  customerId?: string;
+  customerName?: string;
+  customerPhone?: string;
   customerNote: string;
   actorEmail: string;
   createdAtMs: number;
+}
+
+export interface ShopCustomer {
+  id: string;
+  fullName: string;
+  whatsappNumber: string;
+  preferredBranch: BranchId;
+  whatsappOptIn: boolean;
+  totalPurchases: number;
+  totalSpent: number;
+  lastPurchasedPerfume: string;
+  lastPurchaseAtMs: number;
+  lastMessagedAtMs: number;
+  notes: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type WhatsAppCampaignType = 'thank-you' | 'special-promo' | 'custom';
+
+export interface WhatsAppCampaignLog {
+  id: string;
+  campaignType: WhatsAppCampaignType;
+  title: string;
+  messageTemplate: string;
+  recipientCount: number;
+  sentCount: number;
+  actorEmail: string;
+  createdAtMs: number;
+}
+
+export type TaxRegimeType = 'sole-trader' | 'company-pty' | 'presumptive-turnover';
+export type TaxFilingStatus = 'draft' | 'ready' | 'filed';
+
+export interface TaxFilingSnapshot {
+  id: string;
+  taxYear: number;
+  periodKey: string;
+  regime: TaxRegimeType;
+  vatRegistered: boolean;
+  grossTurnover: number;
+  deductibleExpenses: number;
+  taxableProfit: number;
+  estimatedIncomeTax: number;
+  estimatedVatPayable: number;
+  payeRemitted: number;
+  enpfRemitted: number;
+  status: TaxFilingStatus;
+  referenceNumber: string;
+  filedDate: string;
+  notes: string;
+  actorEmail: string;
+  updatedAtMs: number;
+}
+
+export type WatchdogReviewStatus = 'checked' | 'dismissed';
+
+export interface WatchdogReview {
+  id: string;
+  alertKey: string;
+  title: string;
+  status: WatchdogReviewStatus;
+  note: string;
+  actorEmail: string;
+  reviewedAtMs: number;
+}
+
+export type AssetCategory =
+  | 'Store Equipment'
+  | 'Furniture & Displays'
+  | 'POS & Tech'
+  | 'Vehicles & Delivery'
+  | 'Property & Fittings'
+  | 'Other';
+
+export type AssetCondition = 'New' | 'Good' | 'Fair' | 'Needs Repair' | 'Retired';
+
+export interface CompanyAsset {
+  id: string;
+  name: string;
+  category: AssetCategory;
+  branchScope: FinanceScope;
+  quantity: number;
+  purchaseCost: number;
+  currentValue: number;
+  purchaseDate: string;
+  condition: AssetCondition;
+  serialOrTag: string;
+  notes: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type YearExpenseClosureStatus = 'open' | 'confirmed';
+
+export interface YearExpenseClosure {
+  year: number;
+  status: YearExpenseClosureStatus;
+  confirmedTotalAmount: number;
+  confirmedCount: number;
+  confirmedAtMs: number;
+  confirmedByEmail: string;
+  note: string;
+  updatedAtMs: number;
 }
 
 export interface AuditLogEntry {

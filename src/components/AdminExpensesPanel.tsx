@@ -3,10 +3,13 @@ import {
   Check,
   Download,
   Edit3,
+  Lock,
   Plus,
   Receipt,
   Search,
+  ShieldCheck,
   Trash2,
+  Unlock,
   X,
 } from 'lucide-react';
 import { formatPrice, siteConfig } from '../config/siteConfig';
@@ -41,7 +44,14 @@ function getTodayDateString(): string {
 }
 
 export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify }) => {
-  const { businessExpenses, saveBusinessExpense, deleteBusinessExpense } = useStore();
+  const {
+    businessExpenses,
+    yearClosures,
+    saveBusinessExpense,
+    deleteBusinessExpense,
+    confirmYearExpenses,
+    reopenYearExpenses,
+  } = useStore();
 
   // Form State
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -62,6 +72,12 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
   const [filterScope, setFilterScope] = useState<'all' | FinanceScope>('all');
   const [filterMonth, setFilterMonth] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  // Year-End Confirmation State
+  const currentYearNum = new Date().getFullYear();
+  const [reviewYear, setReviewYear] = useState<number>(currentYearNum);
+  const [closureNote, setClosureNote] = useState('');
+  const [confirmingClosure, setConfirmingClosure] = useState(false);
 
   const currentMonthYm = useMemo(() => {
     const d = new Date();
@@ -137,6 +153,90 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
       filteredTotal,
     };
   }, [businessExpenses, filteredExpenses, currentMonthYm]);
+
+  const availableYears = useMemo(() => {
+    const yrs = new Set<number>([currentYearNum, currentYearNum - 1]);
+    for (const exp of businessExpenses) {
+      const y = Number((exp.expenseDate || '').slice(0, 4));
+      if (Number.isFinite(y) && y >= 2020 && y <= 2050) yrs.add(y);
+    }
+    for (const cl of yearClosures) {
+      yrs.add(cl.year);
+    }
+    return Array.from(yrs).sort((a, b) => b - a);
+  }, [businessExpenses, yearClosures, currentYearNum]);
+
+  const confirmedYearSet = useMemo(() => {
+    const set = new Set<number>();
+    for (const cl of yearClosures) {
+      if (cl.status === 'confirmed') set.add(cl.year);
+    }
+    return set;
+  }, [yearClosures]);
+
+  const selectedFormYear = useMemo(() => {
+    const y = Number((expenseDate || '').slice(0, 4));
+    return Number.isFinite(y) ? y : currentYearNum;
+  }, [expenseDate, currentYearNum]);
+
+  const formYearLocked = confirmedYearSet.has(selectedFormYear);
+
+  const reviewYearSummary = useMemo(() => {
+    const prefix = `${reviewYear}-`;
+    const list = businessExpenses.filter((e) => (e.expenseDate || '').startsWith(prefix));
+    const quarters = [0, 0, 0, 0];
+    let total = 0;
+    for (const exp of list) {
+      total += exp.amount;
+      const monthNum = Number((exp.expenseDate || '').slice(5, 7));
+      if (Number.isFinite(monthNum) && monthNum >= 1 && monthNum <= 12) {
+        quarters[Math.floor((monthNum - 1) / 3)] += exp.amount;
+      }
+    }
+    const closure = yearClosures.find((c) => c.year === reviewYear);
+    return {
+      count: list.length,
+      total,
+      quarters,
+      closure,
+      isConfirmed: closure?.status === 'confirmed',
+    };
+  }, [businessExpenses, reviewYear, yearClosures]);
+
+  const handleConfirmYear = async () => {
+    setConfirmingClosure(true);
+    try {
+      await confirmYearExpenses(reviewYear, closureNote);
+      onNotify(
+        `${reviewYear} Expenses Finalised`,
+        `Confirmed ${reviewYearSummary.count} expense entries totaling ${formatPrice(reviewYearSummary.total)}.`
+      );
+      setClosureNote('');
+    } catch (err) {
+      onNotify(
+        'Confirmation Failed',
+        err instanceof Error ? err.message : 'Unable to confirm year expenses.'
+      );
+    } finally {
+      setConfirmingClosure(false);
+    }
+  };
+
+  const handleReopenYear = async () => {
+    setConfirmingClosure(true);
+    try {
+      await reopenYearExpenses(reviewYear, closureNote || 'Reopened by owner for update');
+      onNotify(`${reviewYear} Reopened`, `${reviewYear} expenses can now be added or edited again.`);
+      setClosureNote('');
+    } catch (err) {
+      onNotify(
+        'Reopen Failed',
+        err instanceof Error ? err.message : 'Unable to reopen year expenses.'
+      );
+    } finally {
+      setConfirmingClosure(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -266,6 +366,151 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
             {formatPrice(stats.topCategoryAmount)}
           </p>
         </div>
+      </div>
+
+      {/* Year-End Expense Review & Finalisation */}
+      <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E5E5] pb-3.5">
+          <div>
+            <h3 className="text-sm font-bold text-[#0A0A0A] flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-[#0A0A0A]" />
+              <span>Year-End Expense Confirmation &amp; Finalisation</span>
+            </h3>
+            <p className="text-xs text-[#525252]">
+              After year-end, review all Q1–Q4 expenses for a year and confirm them before closing your annual books.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <label htmlFor="review-expense-year" className="text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
+              Financial Year
+            </label>
+            <select
+              id="review-expense-year"
+              value={reviewYear}
+              onChange={(e) => setReviewYear(Number(e.target.value))}
+              className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-bold text-[#0A0A0A]"
+            >
+              {availableYears.map((y) => (
+                <option key={y} value={y}>
+                  {y} {confirmedYearSet.has(y) ? '— Confirmed' : '— Open'}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+          <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl p-3">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Q1 (Jan–Mar)
+            </span>
+            <span className="text-sm font-bold text-[#0A0A0A] tabular-nums">
+              {formatPrice(reviewYearSummary.quarters[0])}
+            </span>
+          </div>
+          <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl p-3">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Q2 (Apr–Jun)
+            </span>
+            <span className="text-sm font-bold text-[#0A0A0A] tabular-nums">
+              {formatPrice(reviewYearSummary.quarters[1])}
+            </span>
+          </div>
+          <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl p-3">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Q3 (Jul–Sep)
+            </span>
+            <span className="text-sm font-bold text-[#0A0A0A] tabular-nums">
+              {formatPrice(reviewYearSummary.quarters[2])}
+            </span>
+          </div>
+          <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl p-3">
+            <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Q4 (Oct–Dec)
+            </span>
+            <span className="text-sm font-bold text-[#0A0A0A] tabular-nums">
+              {formatPrice(reviewYearSummary.quarters[3])}
+            </span>
+          </div>
+          <div
+            className={`col-span-2 sm:col-span-1 rounded-xl p-3 border ${
+              reviewYearSummary.isConfirmed
+                ? 'bg-[#DCFCE7] border-[#BBF7D0]'
+                : 'bg-[#FFFBEB] border-[#FDE68A]'
+            }`}
+          >
+            <span
+              className={`block text-[10px] font-semibold uppercase tracking-wider ${
+                reviewYearSummary.isConfirmed ? 'text-[#166534]' : 'text-[#92400E]'
+              }`}
+            >
+              {reviewYear} Total ({reviewYearSummary.count} items)
+            </span>
+            <span
+              className={`text-sm font-bold tabular-nums ${
+                reviewYearSummary.isConfirmed ? 'text-[#166534]' : 'text-[#92400E]'
+              }`}
+            >
+              {formatPrice(reviewYearSummary.total)}
+            </span>
+          </div>
+        </div>
+
+        {reviewYearSummary.isConfirmed && reviewYearSummary.closure ? (
+          <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 text-xs text-[#166534]">
+              <p className="font-bold flex items-center gap-1.5">
+                <Lock className="w-3.5 h-3.5" />
+                <span>{reviewYear} Expenses Confirmed &amp; Locked</span>
+              </p>
+              <p>
+                Finalised on{' '}
+                {reviewYearSummary.closure.confirmedAtMs
+                  ? new Date(reviewYearSummary.closure.confirmedAtMs).toLocaleDateString()
+                  : 'recorded date'}{' '}
+                by {reviewYearSummary.closure.confirmedByEmail || 'owner'} (
+                {reviewYearSummary.closure.confirmedCount} entries ·{' '}
+                {formatPrice(reviewYearSummary.closure.confirmedTotalAmount)}).
+              </p>
+              {reviewYearSummary.closure.note && (
+                <p className="text-[11px] italic">Note: {reviewYearSummary.closure.note}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={confirmingClosure}
+              onClick={handleReopenYear}
+              className="px-4 py-2 rounded-xl border border-[#166534] bg-white hover:bg-[#DCFCE7] text-[#166534] text-xs font-semibold inline-flex items-center gap-1.5 shrink-0"
+            >
+              <Unlock className="w-3.5 h-3.5" />
+              <span>{confirmingClosure ? 'Updating...' : `Reopen ${reviewYear}`}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <input
+              type="text"
+              maxLength={400}
+              value={closureNote}
+              onChange={(e) => setClosureNote(e.target.value)}
+              placeholder={`Confirmation note for ${reviewYear} (optional, e.g. Reviewed all receipts)`}
+              className="flex-1 px-3.5 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs"
+            />
+            <button
+              type="button"
+              disabled={confirmingClosure}
+              onClick={handleConfirmYear}
+              className="px-4 py-2.5 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-45 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+            >
+              <Lock className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>
+                {confirmingClosure
+                  ? 'Confirming...'
+                  : `Confirm & Finalise ${reviewYear} Expenses`}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Category Breakdown Bars */}
@@ -461,14 +706,29 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
             />
           </div>
 
+          {formYearLocked && (
+            <div className="p-3 bg-[#FFFBEB] border border-[#FDE68A] rounded-xl text-xs text-[#92400E] flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0" />
+              <span>
+                {selectedFormYear} expenses are confirmed and locked. Change the date to an open year or click &ldquo;Reopen {selectedFormYear}&rdquo; above first.
+              </span>
+            </div>
+          )}
+
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || formYearLocked}
             className="w-full py-3 px-4 bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-50 rounded-xl text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2"
           >
             <Plus className="w-4 h-4" />
             <span>
-              {submitting ? 'Saving...' : editingId ? 'Update Expense' : 'Save Expense'}
+              {submitting
+                ? 'Saving...'
+                : formYearLocked
+                  ? `${selectedFormYear} Locked`
+                  : editingId
+                    ? 'Update Expense'
+                    : 'Save Expense'}
             </span>
           </button>
         </form>
@@ -551,83 +811,105 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
             </div>
           ) : (
             <div className="divide-y divide-[#F0F0F0]">
-              {filteredExpenses.map((exp) => (
-                <div
-                  key={exp.id}
-                  className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAFAFB]"
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-[#0A0A0A]">{exp.title}</span>
-                      <span className="text-[11px] font-semibold text-[#525252]">
-                        · {exp.category}
-                      </span>
-                    </div>
-                    <p className="text-xs text-[#525252]">
-                      {exp.branchScope === 'manzini'
-                        ? 'Manzini'
-                        : exp.branchScope === 'mbabane'
-                          ? 'Mbabane'
-                          : 'Shared'}
-                      {' · '}
-                      {exp.paymentMethod.toUpperCase()}
-                      {' · '}
-                      <span className="tabular-nums">{exp.expenseDate}</span>
-                      {exp.vendor ? ` · ${exp.vendor}` : ''}
-                      {exp.reference ? ` · Ref: ${exp.reference}` : ''}
-                    </p>
-                    {exp.notes && <p className="text-[11px] text-[#737373]">{exp.notes}</p>}
-                  </div>
-
-                  <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
-                    <span className="text-sm font-bold text-[#0A0A0A] tabular-nums">
-                      {formatPrice(exp.amount)}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => startEdit(exp)}
-                      aria-label={`Edit ${exp.title}`}
-                      className="p-1.5 rounded-lg text-[#525252] hover:text-[#0A0A0A] hover:bg-[#F4F4F5]"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-
-                    {confirmDeleteId === exp.id ? (
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteBusinessExpense(exp.id);
-                            setConfirmDeleteId(null);
-                            onNotify('Expense Deleted', `${exp.title} removed.`);
-                          }}
-                          className="px-2 py-1 rounded-lg bg-[#DC2626] text-white text-[11px] font-semibold inline-flex items-center gap-1"
-                        >
-                          <Check className="w-3 h-3" />
-                          <span>Confirm</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="px-2 py-1 rounded-lg border border-[#D4D4D4] text-[11px] font-semibold"
-                        >
-                          Cancel
-                        </button>
+              {filteredExpenses.map((exp) => {
+                const expYear = Number((exp.expenseDate || '').slice(0, 4));
+                const expLocked = Number.isFinite(expYear) && confirmedYearSet.has(expYear);
+                return (
+                  <div
+                    key={exp.id}
+                    className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAFAFB]"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#0A0A0A]">{exp.title}</span>
+                        <span className="text-[11px] font-semibold text-[#525252]">
+                          · {exp.category}
+                        </span>
+                        {expLocked && (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[#166534]">
+                            <Lock className="w-3 h-3" />
+                            <span>Finalised</span>
+                          </span>
+                        )}
                       </div>
-                    ) : (
+                      <p className="text-xs text-[#525252]">
+                        {exp.branchScope === 'manzini'
+                          ? 'Manzini'
+                          : exp.branchScope === 'mbabane'
+                            ? 'Mbabane'
+                            : 'Shared'}
+                        {' · '}
+                        {exp.paymentMethod.toUpperCase()}
+                        {' · '}
+                        <span className="tabular-nums">{exp.expenseDate}</span>
+                        {exp.vendor ? ` · ${exp.vendor}` : ''}
+                        {exp.reference ? ` · Ref: ${exp.reference}` : ''}
+                      </p>
+                      {exp.notes && <p className="text-[11px] text-[#737373]">{exp.notes}</p>}
+                    </div>
+
+                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                      <span className="text-sm font-bold text-[#0A0A0A] tabular-nums">
+                        {formatPrice(exp.amount)}
+                      </span>
+
                       <button
                         type="button"
-                        onClick={() => setConfirmDeleteId(exp.id)}
-                        aria-label={`Delete ${exp.title}`}
-                        className="p-1.5 rounded-lg text-[#737373] hover:text-[#DC2626] hover:bg-[#FEE2E2]/40"
+                        disabled={expLocked}
+                        title={expLocked ? `${expYear} expenses are finalised` : 'Edit expense'}
+                        onClick={() => startEdit(exp)}
+                        aria-label={`Edit ${exp.title}`}
+                        className="p-1.5 rounded-lg text-[#525252] hover:text-[#0A0A0A] hover:bg-[#F4F4F5] disabled:opacity-35 disabled:cursor-not-allowed"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Edit3 className="w-4 h-4" />
                       </button>
-                    )}
+
+                      {confirmDeleteId === exp.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await deleteBusinessExpense(exp.id);
+                                setConfirmDeleteId(null);
+                                onNotify('Expense Deleted', `${exp.title} removed.`);
+                              } catch (err) {
+                                onNotify(
+                                  'Delete Blocked',
+                                  err instanceof Error ? err.message : 'Unable to delete expense.'
+                                );
+                                setConfirmDeleteId(null);
+                              }
+                            }}
+                            className="px-2 py-1 rounded-lg bg-[#DC2626] text-white text-[11px] font-semibold inline-flex items-center gap-1"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Confirm</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1 rounded-lg border border-[#D4D4D4] text-[11px] font-semibold"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={expLocked}
+                          title={expLocked ? `${expYear} expenses are finalised` : 'Delete expense'}
+                          onClick={() => setConfirmDeleteId(exp.id)}
+                          aria-label={`Delete ${exp.title}`}
+                          className="p-1.5 rounded-lg text-[#737373] hover:text-[#DC2626] hover:bg-[#FEE2E2]/40 disabled:opacity-35 disabled:cursor-not-allowed"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

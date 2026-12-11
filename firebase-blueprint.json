@@ -105,6 +105,10 @@
           "type": "boolean",
           "description": "True if highlighted in the New Arrivals showcase"
         },
+        "isInukaProduct": {
+          "type": "boolean",
+          "description": "True if this product belongs to Inuka and supports Member Stock Price lookup in POS"
+        },
         "availableBranches": {
           "type": "array",
           "description": "Store branch IDs where this perfume is currently stocked (manzini, mbabane)"
@@ -1354,12 +1358,15 @@
     },
     "StockPurchase": {
       "title": "StockPurchase",
-      "description": "Supplier restock purchase record linking bottle units added to a store branch with total stock purchase cost.",
+      "description": "Supplier restock purchase record linking bottle units or packaging supplies added to a store branch with total stock purchase cost.",
       "type": "object",
       "properties": {
         "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
         "perfumeId": { "type": "string", "maxLength": 128 },
+        "supplyItemId": { "type": "string", "maxLength": 128 },
         "perfumeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "itemKind": { "type": "string", "enum": ["perfume", "supply"] },
+        "sizeLabel": { "type": "string", "maxLength": 32 },
         "branchId": { "type": "string", "enum": ["manzini", "mbabane"] },
         "quantity": { "type": "number" },
         "totalCost": { "type": "number" },
@@ -1374,6 +1381,169 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["supplierName", "perfumeName", "branchId", "quantity", "totalCost", "purchaseDate", "addedToBranchStock", "loggedAsExpense", "actorEmail", "ownerUid", "createdAtMs", "createdAt"]
+    },
+    "SupplyItem": {
+      "title": "SupplyItem",
+      "description": "Empty bottles, atomisers, decant vials (5ml, 10ml, 22ml, 100ml), gift boxes, labels, and oil bases tracked per branch.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "itemType": { "type": "string", "enum": ["bottle", "atomiser", "box", "label", "oil-base", "other"] },
+        "sizeLabel": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "unitCost": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "branchStock": { "type": "object", "description": "Per-branch supply stock quantities (manzini, mbabane)" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "itemType", "sizeLabel", "unitCost", "lowStockThreshold", "branchStock", "ownerUid", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "StockTransfer": {
+      "title": "StockTransfer",
+      "description": "Inter-branch stock dispatch transfer (e.g. dividing delivered Manzini stock to Mbabane).",
+      "type": "object",
+      "properties": {
+        "fromBranch": { "type": "string", "enum": ["manzini", "mbabane"] },
+        "toBranch": { "type": "string", "enum": ["manzini", "mbabane"] },
+        "transferDate": { "type": "string", "maxLength": 20 },
+        "reference": { "type": "string", "maxLength": 100 },
+        "driverOrNote": { "type": "string", "maxLength": 300 },
+        "items": { "type": "array", "description": "Transferred perfumes or supply items" },
+        "totalUnits": { "type": "number" },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromBranch", "toBranch", "transferDate", "items", "totalUnits", "actorEmail", "ownerUid", "createdAtMs", "createdAt"]
+    },
+    "CompanyAsset": {
+      "title": "CompanyAsset",
+      "description": "Business equipment, shelving, POS hardware, delivery vehicles, and store fittings owned by AuraHut Co.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Store Equipment", "Furniture & Displays", "POS & Tech", "Vehicles & Delivery", "Property & Fittings", "Other"] },
+        "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "shared"] },
+        "quantity": { "type": "number" },
+        "purchaseCost": { "type": "number" },
+        "currentValue": { "type": "number" },
+        "purchaseDate": { "type": "string", "maxLength": 20 },
+        "condition": { "type": "string", "enum": ["New", "Good", "Fair", "Needs Repair", "Retired"] },
+        "serialOrTag": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "branchScope", "quantity", "purchaseCost", "currentValue", "purchaseDate", "condition", "ownerUid", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "YearExpenseClosure": {
+      "title": "YearExpenseClosure",
+      "description": "Year-end confirmation record locking or reopening a calendar year of business expenses.",
+      "type": "object",
+      "properties": {
+        "year": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "confirmed"] },
+        "confirmedTotalAmount": { "type": "number" },
+        "confirmedCount": { "type": "number" },
+        "confirmedAtMs": { "type": "number" },
+        "confirmedByEmail": { "type": "string", "maxLength": 160 },
+        "note": { "type": "string", "maxLength": 400 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["year", "status", "confirmedTotalAmount", "confirmedCount", "confirmedAtMs", "confirmedByEmail", "ownerUid", "updatedAtMs", "updatedAt"]
+    },
+    "ShopCustomer": {
+      "title": "ShopCustomer",
+      "description": "In-store customer profile storing customer name, WhatsApp number, preferred branch, and purchase/messaging history for personalized WhatsApp thank-you and special alerts.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "whatsappNumber": { "type": "string", "minLength": 5, "maxLength": 32 },
+        "preferredBranch": { "type": "string", "enum": ["manzini", "mbabane"] },
+        "whatsappOptIn": { "type": "boolean" },
+        "totalPurchases": { "type": "number" },
+        "totalSpent": { "type": "number" },
+        "lastPurchasedPerfume": { "type": "string", "maxLength": 200 },
+        "lastPurchaseAtMs": { "type": "number" },
+        "lastMessagedAtMs": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "whatsappNumber", "preferredBranch", "whatsappOptIn", "totalPurchases", "totalSpent", "ownerUid", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
+    },
+    "WhatsAppCampaignLog": {
+      "title": "WhatsAppCampaignLog",
+      "description": "Record of a customized bulk WhatsApp campaign sent to opted-in customers.",
+      "type": "object",
+      "properties": {
+        "campaignType": { "type": "string", "enum": ["thank-you", "special-promo", "custom"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "messageTemplate": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "recipientCount": { "type": "number" },
+        "sentCount": { "type": "number" },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["campaignType", "title", "messageTemplate", "recipientCount", "sentCount", "actorEmail", "ownerUid", "createdAtMs", "createdAt"]
+    },
+    "TaxFilingSnapshot": {
+      "title": "TaxFilingSnapshot",
+      "description": "Saved ERS tax return calculation snapshot, VAT/PAYE/ENPF summary, and filing reference status for a tax year or quarter.",
+      "type": "object",
+      "properties": {
+        "taxYear": { "type": "number" },
+        "periodKey": { "type": "string", "minLength": 2, "maxLength": 12 },
+        "regime": { "type": "string", "enum": ["sole-trader", "company-pty", "presumptive-turnover"] },
+        "vatRegistered": { "type": "boolean" },
+        "grossTurnover": { "type": "number" },
+        "deductibleExpenses": { "type": "number" },
+        "taxableProfit": { "type": "number" },
+        "estimatedIncomeTax": { "type": "number" },
+        "estimatedVatPayable": { "type": "number" },
+        "payeRemitted": { "type": "number" },
+        "enpfRemitted": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "ready", "filed"] },
+        "referenceNumber": { "type": "string", "maxLength": 100 },
+        "filedDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["taxYear", "periodKey", "regime", "vatRegistered", "grossTurnover", "deductibleExpenses", "taxableProfit", "estimatedIncomeTax", "estimatedVatPayable", "payeRemitted", "enpfRemitted", "status", "actorEmail", "ownerUid", "updatedAtMs", "updatedAt"]
+    },
+    "WatchdogReview": {
+      "title": "WatchdogReview",
+      "description": "Owner review note marking a flagged financial or operational anomaly as checked or dismissed.",
+      "type": "object",
+      "properties": {
+        "alertKey": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["checked", "dismissed"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["alertKey", "title", "status", "actorEmail", "ownerUid", "reviewedAtMs", "updatedAt"]
     }
   },
   "firestore": {
@@ -1460,6 +1630,38 @@
     "/stockPurchases/{purchaseId}": {
       "schema": { "$ref": "#/entities/StockPurchase" },
       "description": "Owner-only supplier restock purchases and inventory cost ledger."
+    },
+    "/supplyItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SupplyItem" },
+      "description": "Owner-only empty bottles, atomisers, decant vials (5ml, 10ml, 22ml, 100ml), and packaging inventory."
+    },
+    "/stockTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/StockTransfer" },
+      "description": "Owner-only inter-branch stock division and dispatch transfers (e.g. Manzini to Mbabane)."
+    },
+    "/companyAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/CompanyAsset" },
+      "description": "Owner-only company assets registry covering equipment, furniture, tech, and vehicles."
+    },
+    "/yearClosures/{closureId}": {
+      "schema": { "$ref": "#/entities/YearExpenseClosure" },
+      "description": "Owner-only year-end expense confirmation and finalisation status records keyed by year."
+    },
+    "/shopCustomers/{customerId}": {
+      "schema": { "$ref": "#/entities/ShopCustomer" },
+      "description": "Owner-only customer CRM records capturing names, WhatsApp numbers, purchase counts, and opt-in status."
+    },
+    "/whatsappCampaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/WhatsAppCampaignLog" },
+      "description": "Owner-only bulk WhatsApp thank-you and promotional message history."
+    },
+    "/taxFilings/{filingId}": {
+      "schema": { "$ref": "#/entities/TaxFilingSnapshot" },
+      "description": "Owner-only ERS tax return calculations, VAT/PAYE/ENPF totals, and filing confirmation records."
+    },
+    "/watchdogReviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/WatchdogReview" },
+      "description": "Owner-only audit watchdog anomaly check notes and resolutions."
     }
   }
 }

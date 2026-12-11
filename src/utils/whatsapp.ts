@@ -10,6 +10,7 @@ import {
   InfluencerReferral,
   PaymentMethod,
   PublicReferral,
+  ShopCustomer,
 } from '../types/fragrance';
 import {
   calculateCouponDiscount,
@@ -317,4 +318,54 @@ export function openExternalUrl(url: string): void {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
+}
+
+/**
+ * Normalizes Eswatini (e.g. 76123456 / 076123456 / +268 7612 3456) and
+ * regional phone numbers into clean WhatsApp digits (without + or spaces).
+ */
+export function normalizeWhatsAppDigits(rawPhone: string): string {
+  const digits = String(rawPhone ?? '').replace(/[^\d]/g, '');
+  if (!digits) return '';
+  if (digits.length === 8 && (digits.startsWith('7') || digits.startsWith('2'))) {
+    return `268${digits}`;
+  }
+  if (digits.startsWith('0') && digits.length === 9) {
+    return `268${digits.slice(1)}`;
+  }
+  if (digits.startsWith('00') && digits.length > 6) {
+    return digits.slice(2);
+  }
+  return digits;
+}
+
+export function formatWhatsAppDisplay(rawPhone: string): string {
+  const digits = normalizeWhatsAppDigits(rawPhone);
+  if (!digits) return rawPhone.trim();
+  if (digits.startsWith('268') && digits.length === 11) {
+    return `+268 ${digits.slice(3, 7)} ${digits.slice(7)}`;
+  }
+  return `+${digits}`;
+}
+
+export function buildPersonalizedCustomerMessage(
+  template: string,
+  customer: Pick<ShopCustomer, 'fullName' | 'preferredBranch' | 'lastPurchasedPerfume'>,
+  options?: { specialTitle?: string; promoCode?: string }
+): string {
+  const fullName = (customer.fullName || 'Valued Customer').trim();
+  const firstName = fullName.split(/\s+/)[0] || fullName;
+  const branchLabel = customer.preferredBranch === 'mbabane' ? 'Mbabane' : 'Manzini';
+  const perfumeLabel = (customer.lastPurchasedPerfume || 'your fragrance').trim();
+  const specialTitle = (options?.specialTitle || 'this week’s fragrance specials').trim();
+  const promoCode = (options?.promoCode || '').trim();
+
+  return String(template ?? '')
+    .replace(/\{name\}/gi, fullName)
+    .replace(/\{first_name\}/gi, firstName)
+    .replace(/\{perfume\}/gi, perfumeLabel)
+    .replace(/\{branch\}/gi, branchLabel)
+    .replace(/\{special\}/gi, specialTitle)
+    .replace(/\{code\}/gi, promoCode)
+    .trim();
 }
