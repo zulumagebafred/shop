@@ -344,7 +344,163 @@ export type AuditSection =
   | 'referral-sale'
   | 'referral-attribution'
   | 'referral-partner'
-  | 'pos';
+  | 'pos'
+  | 'banking'
+  | 'expenses'
+  | 'payroll'
+  | 'stock-purchase';
+
+export type FinanceScope = BranchId | 'shared';
+export type FinancePaymentMethod = 'cash' | 'momo' | 'card' | 'eft';
+
+export type BankAccountType = 'savings' | 'checking' | 'momo-vault' | 'cash-safe';
+export type BankTxType = 'deposit' | 'withdrawal' | 'transfer-in';
+
+export interface BankAccount {
+  id: string;
+  bankName: string;
+  accountLabel: string;
+  accountNumberMasked: string;
+  accountType: BankAccountType;
+  openingBalance: number;
+  active: boolean;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface BankTransaction {
+  id: string;
+  accountId: string;
+  accountLabel: string;
+  type: BankTxType;
+  amount: number;
+  branchScope: FinanceScope;
+  sourceMethod: FinancePaymentMethod;
+  reference: string;
+  note: string;
+  txDate: string;
+  actorEmail: string;
+  createdAtMs: number;
+}
+
+export type ExpenseCategory =
+  | 'Rent & Utilities'
+  | 'Stock Restock'
+  | 'Salaries & Payroll'
+  | 'Marketing & Influencers'
+  | 'Delivery & Fuel'
+  | 'Packaging & Bottles'
+  | 'Bank Fees & Tax'
+  | 'Equipment & Repairs'
+  | 'Other';
+
+export interface BusinessExpense {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  branchScope: FinanceScope;
+  paymentMethod: FinancePaymentMethod;
+  vendor: string;
+  reference: string;
+  expenseDate: string;
+  notes: string;
+  payrollRunId?: string;
+  stockPurchaseId?: string;
+  actorEmail: string;
+  createdAtMs: number;
+}
+
+export type EmployeeRole =
+  | 'Store Manager'
+  | 'Sales Teller'
+  | 'Stocker'
+  | 'Delivery Driver'
+  | 'Social & Admin'
+  | 'Other';
+
+export type EmployeePayoutMethod = 'cash' | 'momo' | 'eft';
+
+export interface PayrollCoverItem {
+  id: string;
+  name: string;
+  employeeShare: number;
+  employerShare: number;
+}
+
+export interface EmployeeRecord {
+  id: string;
+  fullName: string;
+  role: EmployeeRole;
+  branchScope: FinanceScope;
+  phone: string;
+  email: string;
+  idNumber?: string;
+  baseSalary: number;
+  commissionRatePercent: number;
+  payeEnabled: boolean;
+  enpfEnabled: boolean;
+  isSeniorCitizen?: boolean;
+  covers: PayrollCoverItem[];
+  payoutMethod: EmployeePayoutMethod;
+  payoutAccount: string;
+  active: boolean;
+  hiredDate: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type PayrollStatus = 'draft' | 'paid';
+
+export interface PayrollRun {
+  id: string;
+  payPeriod: string;
+  employeeId: string;
+  employeeName: string;
+  employeeRole: EmployeeRole;
+  employeeIdNumber?: string;
+  branchScope: FinanceScope;
+  basePay: number;
+  commissionBonus: number;
+  overtimeAllowance: number;
+  payeAmount: number;
+  enpfEmployee: number;
+  enpfEmployer: number;
+  covers: PayrollCoverItem[];
+  coverEmployeeTotal: number;
+  coverEmployerTotal: number;
+  otherDeductions: number;
+  payeAuto: boolean;
+  enpfAuto: boolean;
+  deductions: number;
+  netPay: number;
+  paymentMethod: EmployeePayoutMethod;
+  payoutAccount?: string;
+  paymentReference?: string;
+  status: PayrollStatus;
+  paidDate: string;
+  notes: string;
+  loggedAsExpense: boolean;
+  actorEmail: string;
+  createdAtMs: number;
+}
+
+export interface StockPurchase {
+  id: string;
+  supplierName: string;
+  perfumeId: string;
+  perfumeName: string;
+  branchId: BranchId;
+  quantity: number;
+  totalCost: number;
+  purchaseDate: string;
+  reference: string;
+  notes: string;
+  addedToBranchStock: boolean;
+  loggedAsExpense: boolean;
+  actorEmail: string;
+  createdAtMs: number;
+}
 
 export type PosSaleSource = 'in-store' | 'online';
 export type PosPaymentMethod = 'cash' | 'momo' | 'card' | 'eft';

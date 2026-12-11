@@ -1223,6 +1223,157 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Business bank, savings, MoMo vault, or cash safe account used to hold saved AuraHut Co. funds.",
+      "type": "object",
+      "properties": {
+        "bankName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "accountLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "accountNumberMasked": { "type": "string", "maxLength": 40 },
+        "accountType": { "type": "string", "enum": ["savings", "checking", "momo-vault", "cash-safe"] },
+        "openingBalance": { "type": "number" },
+        "active": { "type": "boolean" },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bankName", "accountLabel", "accountType", "openingBalance", "active", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "BankTransaction": {
+      "title": "BankTransaction",
+      "description": "Recorded deposit, savings transfer, or withdrawal on a business bank/savings account.",
+      "type": "object",
+      "properties": {
+        "accountId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "accountLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal", "transfer-in"] },
+        "amount": { "type": "number" },
+        "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "shared"] },
+        "sourceMethod": { "type": "string", "enum": ["cash", "momo", "card", "eft"] },
+        "reference": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 300 },
+        "txDate": { "type": "string", "maxLength": 20 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["accountId", "accountLabel", "type", "amount", "branchScope", "sourceMethod", "txDate", "actorEmail", "ownerUid", "createdAtMs", "createdAt"]
+    },
+    "BusinessExpense": {
+      "title": "BusinessExpense",
+      "description": "Operational business expense such as rent, utilities, packaging, marketing, delivery fuel, or payroll payout.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Rent & Utilities", "Stock Restock", "Salaries & Payroll", "Marketing & Influencers", "Delivery & Fuel", "Packaging & Bottles", "Bank Fees & Tax", "Equipment & Repairs", "Other"] },
+        "amount": { "type": "number" },
+        "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "shared"] },
+        "paymentMethod": { "type": "string", "enum": ["cash", "momo", "card", "eft"] },
+        "vendor": { "type": "string", "maxLength": 120 },
+        "reference": { "type": "string", "maxLength": 100 },
+        "expenseDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "payrollRunId": { "type": "string", "maxLength": 128 },
+        "stockPurchaseId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "branchScope", "paymentMethod", "expenseDate", "actorEmail", "ownerUid", "createdAtMs", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Staff member or teller on payroll across Manzini, Mbabane, or shared store operations, including Eswatini PAYE, ENPF, and cover settings.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Store Manager", "Sales Teller", "Stocker", "Delivery Driver", "Social & Admin", "Other"] },
+        "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "shared"] },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "idNumber": { "type": "string", "maxLength": 40 },
+        "baseSalary": { "type": "number" },
+        "commissionRatePercent": { "type": "number" },
+        "payeEnabled": { "type": "boolean" },
+        "enpfEnabled": { "type": "boolean" },
+        "isSeniorCitizen": { "type": "boolean" },
+        "covers": { "type": "array", "description": "Medical, funeral, or life covers offered/deducted for this employee" },
+        "payoutMethod": { "type": "string", "enum": ["cash", "momo", "eft"] },
+        "payoutAccount": { "type": "string", "maxLength": 140 },
+        "active": { "type": "boolean" },
+        "hiredDate": { "type": "string", "maxLength": 20 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "role", "branchScope", "baseSalary", "payoutMethod", "active", "ownerUid", "createdAt", "updatedAt"]
+    },
+    "PayrollRun": {
+      "title": "PayrollRun",
+      "description": "Monthly employee salary and Eswatini statutory PAYE, ENPF, covers, and Proof of Payment sheet entry.",
+      "type": "object",
+      "properties": {
+        "payPeriod": { "type": "string", "minLength": 7, "maxLength": 10 },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "employeeRole": { "type": "string", "enum": ["Store Manager", "Sales Teller", "Stocker", "Delivery Driver", "Social & Admin", "Other"] },
+        "employeeIdNumber": { "type": "string", "maxLength": 40 },
+        "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "shared"] },
+        "basePay": { "type": "number" },
+        "commissionBonus": { "type": "number" },
+        "overtimeAllowance": { "type": "number" },
+        "payeAmount": { "type": "number" },
+        "enpfEmployee": { "type": "number" },
+        "enpfEmployer": { "type": "number" },
+        "covers": { "type": "array" },
+        "coverEmployeeTotal": { "type": "number" },
+        "coverEmployerTotal": { "type": "number" },
+        "otherDeductions": { "type": "number" },
+        "payeAuto": { "type": "boolean" },
+        "enpfAuto": { "type": "boolean" },
+        "deductions": { "type": "number" },
+        "netPay": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["cash", "momo", "eft"] },
+        "payoutAccount": { "type": "string", "maxLength": 140 },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["draft", "paid"] },
+        "paidDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "loggedAsExpense": { "type": "boolean" },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["payPeriod", "employeeId", "employeeName", "employeeRole", "branchScope", "basePay", "netPay", "paymentMethod", "status", "loggedAsExpense", "actorEmail", "ownerUid", "createdAtMs", "createdAt", "updatedAt"]
+    },
+    "StockPurchase": {
+      "title": "StockPurchase",
+      "description": "Supplier restock purchase record linking bottle units added to a store branch with total stock purchase cost.",
+      "type": "object",
+      "properties": {
+        "supplierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "perfumeId": { "type": "string", "maxLength": 128 },
+        "perfumeName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "branchId": { "type": "string", "enum": ["manzini", "mbabane"] },
+        "quantity": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "purchaseDate": { "type": "string", "maxLength": 20 },
+        "reference": { "type": "string", "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 300 },
+        "addedToBranchStock": { "type": "boolean" },
+        "loggedAsExpense": { "type": "boolean" },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["supplierName", "perfumeName", "branchId", "quantity", "totalCost", "purchaseDate", "addedToBranchStock", "loggedAsExpense", "actorEmail", "ownerUid", "createdAtMs", "createdAt"]
     }
   },
   "firestore": {
@@ -1285,6 +1436,30 @@
     "/catalogueSnapshots/{snapshotId}": {
       "schema": { "$ref": "#/entities/CatalogueSnapshot" },
       "description": "Single-document compacted public catalogue cache (`public`) readable by shoppers in one Firestore read and maintained strictly by verified admins."
+    },
+    "/bankAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Owner-only business bank, savings, MoMo vault, and cash safe accounts."
+    },
+    "/bankTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/BankTransaction" },
+      "description": "Owner-only deposit, transfer, and withdrawal history across business accounts."
+    },
+    "/businessExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/BusinessExpense" },
+      "description": "Owner-only business operational expense ledger."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Owner-only staff directory and salary configuration."
+    },
+    "/payrollRuns/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollRun" },
+      "description": "Owner-only monthly payroll records and payout status."
+    },
+    "/stockPurchases/{purchaseId}": {
+      "schema": { "$ref": "#/entities/StockPurchase" },
+      "description": "Owner-only supplier restock purchases and inventory cost ledger."
     }
   }
 }

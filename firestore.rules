@@ -183,5 +183,226 @@ service cloud.firestore {
       allow create, update: if isAdmin() && isValidId(snapshotId) && snapshotId == 'public';
       allow delete: if isAdmin() && isValidId(snapshotId) && snapshotId == 'public';
     }
+
+    // Finance & Business Operations — strict owner-only access with payload validation
+    function isValidFinanceScope(scope) {
+      return scope in ['manzini', 'mbabane', 'shared'];
+    }
+
+    function isValidBankAccount(data) {
+      return data.keys().hasAll([
+          'bankName', 'accountLabel', 'accountNumberMasked', 'accountType',
+          'openingBalance', 'active', 'ownerUid', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bankName', 'accountLabel', 'accountNumberMasked', 'accountType',
+          'openingBalance', 'active', 'ownerUid', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.bankName is string && data.bankName.size() >= 1 && data.bankName.size() <= 100 &&
+        data.accountLabel is string && data.accountLabel.size() >= 1 && data.accountLabel.size() <= 100 &&
+        data.accountNumberMasked is string && data.accountNumberMasked.size() <= 40 &&
+        data.accountType in ['savings', 'checking', 'momo-vault', 'cash-safe'] &&
+        data.openingBalance is number && data.openingBalance >= 0 && data.openingBalance <= 100000000 &&
+        data.active is bool &&
+        data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidBankTransaction(data) {
+      return data.keys().hasAll([
+          'accountId', 'accountLabel', 'type', 'amount', 'branchScope',
+          'sourceMethod', 'reference', 'note', 'txDate', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'accountId', 'accountLabel', 'type', 'amount', 'branchScope',
+          'sourceMethod', 'reference', 'note', 'txDate', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        isValidId(data.accountId) &&
+        data.accountLabel is string && data.accountLabel.size() >= 1 && data.accountLabel.size() <= 100 &&
+        data.type in ['deposit', 'withdrawal', 'transfer-in'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        isValidFinanceScope(data.branchScope) &&
+        data.sourceMethod in ['cash', 'momo', 'card', 'eft'] &&
+        data.reference is string && data.reference.size() <= 100 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.txDate is string && data.txDate.size() >= 4 && data.txDate.size() <= 20 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidBusinessExpense(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'amount', 'branchScope', 'paymentMethod',
+          'vendor', 'reference', 'expenseDate', 'notes', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'category', 'amount', 'branchScope', 'paymentMethod',
+          'vendor', 'reference', 'expenseDate', 'notes', 'payrollRunId', 'stockPurchaseId',
+          'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category in [
+          'Rent & Utilities', 'Stock Restock', 'Salaries & Payroll',
+          'Marketing & Influencers', 'Delivery & Fuel', 'Packaging & Bottles',
+          'Bank Fees & Tax', 'Equipment & Repairs', 'Other'
+        ] &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        isValidFinanceScope(data.branchScope) &&
+        data.paymentMethod in ['cash', 'momo', 'card', 'eft'] &&
+        data.vendor is string && data.vendor.size() <= 120 &&
+        data.reference is string && data.reference.size() <= 100 &&
+        data.expenseDate is string && data.expenseDate.size() >= 4 && data.expenseDate.size() <= 20 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        (!('payrollRunId' in data) || (data.payrollRunId is string && data.payrollRunId.size() <= 128)) &&
+        (!('stockPurchaseId' in data) || (data.stockPurchaseId is string && data.stockPurchaseId.size() <= 128)) &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll([
+          'fullName', 'role', 'branchScope', 'phone', 'email',
+          'baseSalary', 'commissionRatePercent', 'payoutMethod', 'payoutAccount',
+          'active', 'hiredDate', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fullName', 'role', 'branchScope', 'phone', 'email', 'idNumber',
+          'baseSalary', 'commissionRatePercent', 'payeEnabled', 'enpfEnabled', 'isSeniorCitizen', 'covers',
+          'payoutMethod', 'payoutAccount',
+          'active', 'hiredDate', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.role in ['Store Manager', 'Sales Teller', 'Stocker', 'Delivery Driver', 'Social & Admin', 'Other'] &&
+        isValidFinanceScope(data.branchScope) &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.email is string && data.email.size() <= 160 &&
+        (!('idNumber' in data) || (data.idNumber is string && data.idNumber.size() <= 40)) &&
+        data.baseSalary is number && data.baseSalary >= 0 && data.baseSalary <= 10000000 &&
+        data.commissionRatePercent is number && data.commissionRatePercent >= 0 && data.commissionRatePercent <= 100 &&
+        (!('payeEnabled' in data) || data.payeEnabled is bool) &&
+        (!('enpfEnabled' in data) || data.enpfEnabled is bool) &&
+        (!('isSeniorCitizen' in data) || data.isSeniorCitizen is bool) &&
+        (!('covers' in data) || (data.covers is list && data.covers.size() <= 12)) &&
+        data.payoutMethod in ['cash', 'momo', 'eft'] &&
+        data.payoutAccount is string && data.payoutAccount.size() <= 140 &&
+        data.active is bool &&
+        data.hiredDate is string && data.hiredDate.size() <= 20 &&
+        data.createdAtMs is number &&
+        data.updatedAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidPayrollRun(data) {
+      return data.keys().hasAll([
+          'payPeriod', 'employeeId', 'employeeName', 'employeeRole', 'branchScope',
+          'basePay', 'commissionBonus', 'overtimeAllowance', 'deductions', 'netPay',
+          'paymentMethod', 'status', 'paidDate', 'notes', 'loggedAsExpense',
+          'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'payPeriod', 'employeeId', 'employeeName', 'employeeRole', 'employeeIdNumber', 'branchScope',
+          'basePay', 'commissionBonus', 'overtimeAllowance',
+          'payeAmount', 'enpfEmployee', 'enpfEmployer', 'covers',
+          'coverEmployeeTotal', 'coverEmployerTotal', 'otherDeductions', 'payeAuto', 'enpfAuto',
+          'deductions', 'netPay', 'paymentMethod', 'payoutAccount', 'paymentReference',
+          'status', 'paidDate', 'notes', 'loggedAsExpense',
+          'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.payPeriod is string && data.payPeriod.size() >= 4 && data.payPeriod.size() <= 10 &&
+        isValidId(data.employeeId) &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+        data.employeeRole in ['Store Manager', 'Sales Teller', 'Stocker', 'Delivery Driver', 'Social & Admin', 'Other'] &&
+        (!('employeeIdNumber' in data) || (data.employeeIdNumber is string && data.employeeIdNumber.size() <= 40)) &&
+        isValidFinanceScope(data.branchScope) &&
+        data.basePay is number && data.basePay >= 0 &&
+        data.commissionBonus is number && data.commissionBonus >= 0 &&
+        data.overtimeAllowance is number && data.overtimeAllowance >= 0 &&
+        (!('payeAmount' in data) || (data.payeAmount is number && data.payeAmount >= 0)) &&
+        (!('enpfEmployee' in data) || (data.enpfEmployee is number && data.enpfEmployee >= 0)) &&
+        (!('enpfEmployer' in data) || (data.enpfEmployer is number && data.enpfEmployer >= 0)) &&
+        (!('covers' in data) || (data.covers is list && data.covers.size() <= 12)) &&
+        (!('coverEmployeeTotal' in data) || (data.coverEmployeeTotal is number && data.coverEmployeeTotal >= 0)) &&
+        (!('coverEmployerTotal' in data) || (data.coverEmployerTotal is number && data.coverEmployerTotal >= 0)) &&
+        (!('otherDeductions' in data) || (data.otherDeductions is number && data.otherDeductions >= 0)) &&
+        (!('payeAuto' in data) || data.payeAuto is bool) &&
+        (!('enpfAuto' in data) || data.enpfAuto is bool) &&
+        data.deductions is number && data.deductions >= 0 &&
+        data.netPay is number && data.netPay >= 0 &&
+        data.paymentMethod in ['cash', 'momo', 'eft'] &&
+        (!('payoutAccount' in data) || (data.payoutAccount is string && data.payoutAccount.size() <= 140)) &&
+        (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 120)) &&
+        data.status in ['draft', 'paid'] &&
+        data.paidDate is string && data.paidDate.size() <= 20 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.loggedAsExpense is bool &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidStockPurchase(data) {
+      return data.keys().hasAll([
+          'supplierName', 'perfumeId', 'perfumeName', 'branchId',
+          'quantity', 'totalCost', 'purchaseDate', 'reference', 'notes',
+          'addedToBranchStock', 'loggedAsExpense', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'supplierName', 'perfumeId', 'perfumeName', 'branchId',
+          'quantity', 'totalCost', 'purchaseDate', 'reference', 'notes',
+          'addedToBranchStock', 'loggedAsExpense', 'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
+        ]) &&
+        data.supplierName is string && data.supplierName.size() >= 1 && data.supplierName.size() <= 120 &&
+        data.perfumeId is string && data.perfumeId.size() <= 128 &&
+        data.perfumeName is string && data.perfumeName.size() >= 1 && data.perfumeName.size() <= 160 &&
+        data.branchId in ['manzini', 'mbabane'] &&
+        data.quantity is number && data.quantity >= 0 && data.quantity <= 100000 &&
+        data.totalCost is number && data.totalCost >= 0 && data.totalCost <= 100000000 &&
+        data.purchaseDate is string && data.purchaseDate.size() >= 4 && data.purchaseDate.size() <= 20 &&
+        data.reference is string && data.reference.size() <= 100 &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.addedToBranchStock is bool &&
+        data.loggedAsExpense is bool &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    match /bankAccounts/{accountId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(accountId) && isValidBankAccount(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(accountId);
+    }
+
+    match /bankTransactions/{txId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(txId) && isValidBankTransaction(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(txId);
+    }
+
+    match /businessExpenses/{expenseId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(expenseId) && isValidBusinessExpense(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(expenseId);
+    }
+
+    match /employees/{employeeId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(employeeId) && isValidEmployee(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(employeeId);
+    }
+
+    match /payrollRuns/{payrollId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(payrollId) && isValidPayrollRun(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(payrollId);
+    }
+
+    match /stockPurchases/{purchaseId} {
+      allow get, list: if isOwnerEmail();
+      allow create, update: if isOwnerEmail() && isValidId(purchaseId) && isValidStockPurchase(request.resource.data);
+      allow delete: if isOwnerEmail() && isValidId(purchaseId);
+    }
   }
 }

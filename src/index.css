@@ -45,3 +45,25 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #0A0A0A !important;
+  }
+
+  #root {
+    display: none !important;
+  }
+
+  #payroll-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+  }
+}

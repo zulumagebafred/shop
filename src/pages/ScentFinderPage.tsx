@@ -576,7 +576,7 @@ export const ScentFinderPage: React.FC<ScentFinderPageProps> = ({
                   <div className="flex-1">
                     <ProductCard
                       product={product}
-                      onSelect={onSelectProduct}
+                      onViewDetails={onSelectProduct}
                       onQuickWhatsApp={onQuickWhatsApp}
                       onAddToBasket={onAddToBasket}
                     />

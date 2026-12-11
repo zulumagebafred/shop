@@ -61,15 +61,29 @@ import {
   AuditAction,
   AuditLogEntry,
   AuditSection,
+  BankAccount,
+  BankAccountType,
+  BankTransaction,
+  BankTxType,
   BranchId,
   BranchStockMap,
+  BusinessExpense,
   ComboDeal,
   Coupon,
+  EmployeePayoutMethod,
+  EmployeeRecord,
+  EmployeeRole,
   ExclusiveFiveMlItem,
+  ExpenseCategory,
+  FinancePaymentMethod,
+  FinanceScope,
   FragranceProduct,
   GiftHamper,
   InfluencerReferral,
   LayeringIdea,
+  PayrollCoverItem,
+  PayrollRun,
+  PayrollStatus,
   PosPaymentMethod,
   PosSale,
   PosSaleItem,
@@ -84,8 +98,10 @@ import {
   ReferralSaleStatus,
   SpecialCampaign,
   SpecialDiscountType,
+  StockPurchase,
   WeeklyFiveMlSpecial,
 } from '../types/fragrance';
+import { calculateEswatiniPayrollBreakdown } from '../utils/eswatiniPayroll';
 import {
   DEFAULT_WEEKLY_FIVE_ML_SPECIAL,
   getWeekWindowBounds,
@@ -245,6 +261,13 @@ interface StoreContextValue {
   auditLogsLoading: boolean;
   posSales: PosSale[];
   posSalesLoading: boolean;
+  bankAccounts: BankAccount[];
+  bankTransactions: BankTransaction[];
+  businessExpenses: BusinessExpense[];
+  employees: EmployeeRecord[];
+  payrollRuns: PayrollRun[];
+  stockPurchases: StockPurchase[];
+  operationsLoading: boolean;
   snapshotStatus: SnapshotStatusInfo | null;
 
   // Combos & Layering
@@ -351,6 +374,117 @@ interface StoreContextValue {
     customerNote?: string;
   }) => Promise<void>;
   updatePosSaleStatus: (saleId: string, status: PosSaleStatus) => Promise<void>;
+
+  // Banking, Expenses, Employees, Payroll & Stock Purchases
+  saveBankAccount: (
+    input: {
+      bankName: string;
+      accountLabel: string;
+      accountNumberMasked: string;
+      accountType: BankAccountType;
+      openingBalance: number;
+      active: boolean;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  deleteBankAccount: (accountId: string) => Promise<void>;
+  recordBankTransaction: (input: {
+    accountId: string;
+    type: BankTxType;
+    amount: number;
+    branchScope: FinanceScope;
+    sourceMethod: FinancePaymentMethod;
+    reference: string;
+    note: string;
+    txDate: string;
+  }) => Promise<string>;
+  deleteBankTransaction: (txId: string) => Promise<void>;
+  saveBusinessExpense: (
+    input: {
+      title: string;
+      category: ExpenseCategory;
+      amount: number;
+      branchScope: FinanceScope;
+      paymentMethod: FinancePaymentMethod;
+      vendor: string;
+      reference: string;
+      expenseDate: string;
+      notes: string;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  deleteBusinessExpense: (expenseId: string) => Promise<void>;
+  saveEmployee: (
+    input: {
+      fullName: string;
+      role: EmployeeRole;
+      branchScope: FinanceScope;
+      phone: string;
+      email: string;
+      idNumber?: string;
+      baseSalary: number;
+      commissionRatePercent: number;
+      payeEnabled: boolean;
+      enpfEnabled: boolean;
+      isSeniorCitizen?: boolean;
+      covers: PayrollCoverItem[];
+      payoutMethod: EmployeePayoutMethod;
+      payoutAccount: string;
+      active: boolean;
+      hiredDate: string;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  deleteEmployee: (employeeId: string) => Promise<void>;
+  generateMonthlyPayrollDrafts: (payPeriod: string) => Promise<number>;
+  savePayrollRun: (
+    input: {
+      payPeriod: string;
+      employeeId: string;
+      employeeName: string;
+      employeeRole: EmployeeRole;
+      employeeIdNumber?: string;
+      branchScope: FinanceScope;
+      basePay: number;
+      commissionBonus: number;
+      overtimeAllowance: number;
+      payeAmount: number;
+      enpfEmployee: number;
+      enpfEmployer: number;
+      covers: PayrollCoverItem[];
+      otherDeductions: number;
+      payeAuto: boolean;
+      enpfAuto: boolean;
+      deductions: number;
+      paymentMethod: EmployeePayoutMethod;
+      payoutAccount?: string;
+      paymentReference?: string;
+      status: PayrollStatus;
+      paidDate: string;
+      notes: string;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  markPayrollPaid: (
+    payrollId: string,
+    logAsExpense: boolean,
+    paymentReference?: string
+  ) => Promise<void>;
+  deletePayrollRun: (payrollId: string) => Promise<void>;
+  recordStockPurchase: (input: {
+    supplierName: string;
+    perfumeId: string;
+    perfumeName: string;
+    branchId: BranchId;
+    quantity: number;
+    totalCost: number;
+    purchaseDate: string;
+    reference: string;
+    notes: string;
+    addToBranchStock: boolean;
+    logAsExpense: boolean;
+  }) => Promise<string>;
+  deleteStockPurchase: (purchaseId: string) => Promise<void>;
 }
 
 const StoreContext = createContext<StoreContextValue | undefined>(undefined);
@@ -1039,6 +1173,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [referralSalesLoading, setReferralSalesLoading] = useState(false);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [auditLogsLoading, setAuditLogsLoading] = useState(false);
+  const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
+  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>([]);
+  const [businessExpenses, setBusinessExpenses] = useState<BusinessExpense[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
+  const [stockPurchases, setStockPurchases] = useState<StockPurchase[]>([]);
+  const [operationsLoading, setOperationsLoading] = useState(false);
 
   const [liveCombos, setLiveCombos] = useState<ComboDeal[]>(initialCachedCombos);
   const [combosLoading, setCombosLoading] = useState(false);
@@ -2154,7 +2295,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
               d.section === 'referral' ||
               d.section === 'referral-sale' ||
               d.section === 'referral-attribution' ||
-              d.section === 'referral-partner'
+              d.section === 'referral-partner' ||
+              d.section === 'pos' ||
+              d.section === 'banking' ||
+              d.section === 'expenses' ||
+              d.section === 'payroll' ||
+              d.section === 'stock-purchase'
               ? d.section
               : 'perfume';
 
@@ -2186,6 +2332,338 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
+  }, [authReady, isOwner, adminConsoleActive]);
+
+  // 4b. Admin-Only Business Operations Listeners (Banking, Expenses, Employees, Payroll, Stock Purchases)
+  useEffect(() => {
+    if (!authReady || !isOwner || !adminConsoleActive) {
+      setBankAccounts([]);
+      setBankTransactions([]);
+      setBusinessExpenses([]);
+      setEmployees([]);
+      setPayrollRuns([]);
+      setStockPurchases([]);
+      setOperationsLoading(false);
+      return;
+    }
+
+    setOperationsLoading(true);
+    let pendingInitial = 6;
+    const markSettled = () => {
+      pendingInitial = Math.max(0, pendingInitial - 1);
+      if (pendingInitial === 0) {
+        setOperationsLoading(false);
+      }
+    };
+
+    const unsubAccounts = onSnapshot(
+      query(collection(db, 'bankAccounts'), limit(100)),
+      (snapshot) => {
+        const items: BankAccount[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const t = d.accountType;
+          const accountType: BankAccountType =
+            t === 'checking' || t === 'momo-vault' || t === 'cash-safe' ? t : 'savings';
+          return {
+            id: docSnap.id,
+            bankName: String(d.bankName ?? ''),
+            accountLabel: String(d.accountLabel ?? ''),
+            accountNumberMasked: String(d.accountNumberMasked ?? ''),
+            accountType,
+            openingBalance: Number(d.openingBalance ?? 0),
+            active: d.active !== false,
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            updatedAtMs: Date.now(),
+          };
+        });
+        items.sort((a, b) => a.accountLabel.localeCompare(b.accountLabel));
+        setBankAccounts(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'bankAccounts');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubBankTx = onSnapshot(
+      query(collection(db, 'bankTransactions'), limit(500)),
+      (snapshot) => {
+        const items: BankTransaction[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const txType: BankTxType =
+            d.type === 'withdrawal' || d.type === 'transfer-in' ? d.type : 'deposit';
+          const branchScope: FinanceScope =
+            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+              ? d.branchScope
+              : 'shared';
+          const pm = d.sourceMethod;
+          const sourceMethod: FinancePaymentMethod =
+            pm === 'momo' || pm === 'card' || pm === 'eft' ? pm : 'cash';
+          return {
+            id: docSnap.id,
+            accountId: String(d.accountId ?? ''),
+            accountLabel: String(d.accountLabel ?? ''),
+            type: txType,
+            amount: Number(d.amount ?? 0),
+            branchScope,
+            sourceMethod,
+            reference: String(d.reference ?? ''),
+            note: String(d.note ?? ''),
+            txDate: String(d.txDate ?? ''),
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => (b.txDate || '').localeCompare(a.txDate || '') || b.createdAtMs - a.createdAtMs);
+        setBankTransactions(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'bankTransactions');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubExpenses = onSnapshot(
+      query(collection(db, 'businessExpenses'), limit(500)),
+      (snapshot) => {
+        const items: BusinessExpense[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const branchScope: FinanceScope =
+            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+              ? d.branchScope
+              : 'shared';
+          const pm = d.paymentMethod;
+          const paymentMethod: FinancePaymentMethod =
+            pm === 'momo' || pm === 'card' || pm === 'eft' ? pm : 'cash';
+          return {
+            id: docSnap.id,
+            title: String(d.title ?? ''),
+            category: (d.category as ExpenseCategory) || 'Other',
+            amount: Number(d.amount ?? 0),
+            branchScope,
+            paymentMethod,
+            vendor: String(d.vendor ?? ''),
+            reference: String(d.reference ?? ''),
+            expenseDate: String(d.expenseDate ?? ''),
+            notes: String(d.notes ?? ''),
+            payrollRunId: typeof d.payrollRunId === 'string' ? d.payrollRunId : undefined,
+            stockPurchaseId: typeof d.stockPurchaseId === 'string' ? d.stockPurchaseId : undefined,
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => (b.expenseDate || '').localeCompare(a.expenseDate || '') || b.createdAtMs - a.createdAtMs);
+        setBusinessExpenses(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'businessExpenses');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubEmployees = onSnapshot(
+      query(collection(db, 'employees'), limit(200)),
+      (snapshot) => {
+        const items: EmployeeRecord[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const branchScope: FinanceScope =
+            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+              ? d.branchScope
+              : 'shared';
+          const pm = d.payoutMethod;
+          const payoutMethod: EmployeePayoutMethod =
+            pm === 'momo' || pm === 'eft' ? pm : 'cash';
+          const rawCovers = Array.isArray(d.covers) ? d.covers : [];
+          const covers: PayrollCoverItem[] = rawCovers
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item, idx) => ({
+              id: String(item.id ?? `cov-${idx}`),
+              name: String(item.name ?? 'Staff Cover'),
+              employeeShare: Math.max(0, Number(item.employeeShare ?? 0)),
+              employerShare: Math.max(0, Number(item.employerShare ?? 0)),
+            }));
+          return {
+            id: docSnap.id,
+            fullName: String(d.fullName ?? ''),
+            role: (d.role as EmployeeRole) || 'Sales Teller',
+            branchScope,
+            phone: String(d.phone ?? ''),
+            email: String(d.email ?? ''),
+            idNumber: String(d.idNumber ?? ''),
+            baseSalary: Number(d.baseSalary ?? 0),
+            commissionRatePercent: Number(d.commissionRatePercent ?? 0),
+            payeEnabled: d.payeEnabled !== false,
+            enpfEnabled: d.enpfEnabled !== false,
+            isSeniorCitizen: Boolean(d.isSeniorCitizen),
+            covers,
+            payoutMethod,
+            payoutAccount: String(d.payoutAccount ?? ''),
+            active: d.active !== false,
+            hiredDate: String(d.hiredDate ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => a.fullName.localeCompare(b.fullName));
+        setEmployees(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'employees');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubPayroll = onSnapshot(
+      query(collection(db, 'payrollRuns'), limit(500)),
+      (snapshot) => {
+        const items: PayrollRun[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const branchScope: FinanceScope =
+            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+              ? d.branchScope
+              : 'shared';
+          const pm = d.paymentMethod;
+          const paymentMethod: EmployeePayoutMethod =
+            pm === 'momo' || pm === 'eft' ? pm : 'cash';
+          const rawCovers = Array.isArray(d.covers) ? d.covers : [];
+          const covers: PayrollCoverItem[] = rawCovers
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item, idx) => ({
+              id: String(item.id ?? `cov-${idx}`),
+              name: String(item.name ?? 'Staff Cover'),
+              employeeShare: Math.max(0, Number(item.employeeShare ?? 0)),
+              employerShare: Math.max(0, Number(item.employerShare ?? 0)),
+            }));
+          const basePay = Number(d.basePay ?? 0);
+          const commissionBonus = Number(d.commissionBonus ?? 0);
+          const overtimeAllowance = Number(d.overtimeAllowance ?? 0);
+          const payeAmount = Number(d.payeAmount ?? 0);
+          const enpfEmployee = Number(d.enpfEmployee ?? 0);
+          const enpfEmployer = Number(d.enpfEmployer ?? 0);
+          const coverEmployeeTotal =
+            typeof d.coverEmployeeTotal === 'number'
+              ? d.coverEmployeeTotal
+              : covers.reduce((acc, c) => acc + c.employeeShare, 0);
+          const coverEmployerTotal =
+            typeof d.coverEmployerTotal === 'number'
+              ? d.coverEmployerTotal
+              : covers.reduce((acc, c) => acc + c.employerShare, 0);
+          const deductions = Number(d.deductions ?? 0);
+          const otherDeductions =
+            typeof d.otherDeductions === 'number'
+              ? d.otherDeductions
+              : Math.max(0, deductions - (payeAmount + enpfEmployee + coverEmployeeTotal));
+          return {
+            id: docSnap.id,
+            payPeriod: String(d.payPeriod ?? ''),
+            employeeId: String(d.employeeId ?? ''),
+            employeeName: String(d.employeeName ?? ''),
+            employeeRole: (d.employeeRole as EmployeeRole) || 'Sales Teller',
+            employeeIdNumber: String(d.employeeIdNumber ?? ''),
+            branchScope,
+            basePay,
+            commissionBonus,
+            overtimeAllowance,
+            payeAmount,
+            enpfEmployee,
+            enpfEmployer,
+            covers,
+            coverEmployeeTotal,
+            coverEmployerTotal,
+            otherDeductions,
+            payeAuto: d.payeAuto !== false,
+            enpfAuto: d.enpfAuto !== false,
+            deductions,
+            netPay: Number(d.netPay ?? 0),
+            paymentMethod,
+            payoutAccount: String(d.payoutAccount ?? ''),
+            paymentReference: String(d.paymentReference ?? ''),
+            status: d.status === 'paid' ? 'paid' : 'draft',
+            paidDate: String(d.paidDate ?? ''),
+            notes: String(d.notes ?? ''),
+            loggedAsExpense: Boolean(d.loggedAsExpense),
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => (b.payPeriod || '').localeCompare(a.payPeriod || '') || a.employeeName.localeCompare(b.employeeName));
+        setPayrollRuns(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'payrollRuns');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    const unsubStockPurchases = onSnapshot(
+      query(collection(db, 'stockPurchases'), limit(500)),
+      (snapshot) => {
+        const items: StockPurchase[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          return {
+            id: docSnap.id,
+            supplierName: String(d.supplierName ?? ''),
+            perfumeId: String(d.perfumeId ?? ''),
+            perfumeName: String(d.perfumeName ?? ''),
+            branchId: d.branchId === 'mbabane' ? 'mbabane' : 'manzini',
+            quantity: Number(d.quantity ?? 0),
+            totalCost: Number(d.totalCost ?? 0),
+            purchaseDate: String(d.purchaseDate ?? ''),
+            reference: String(d.reference ?? ''),
+            notes: String(d.notes ?? ''),
+            addedToBranchStock: Boolean(d.addedToBranchStock),
+            loggedAsExpense: Boolean(d.loggedAsExpense),
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          };
+        });
+        items.sort((a, b) => (b.purchaseDate || '').localeCompare(a.purchaseDate || '') || b.createdAtMs - a.createdAtMs);
+        setStockPurchases(items);
+        markSettled();
+      },
+      (error) => {
+        markSettled();
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'stockPurchases');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    return () => {
+      unsubAccounts();
+      unsubBankTx();
+      unsubExpenses();
+      unsubEmployees();
+      unsubPayroll();
+      unsubStockPurchases();
+    };
   }, [authReady, isOwner, adminConsoleActive]);
 
   // 5. Lazy On-Demand Loader for Secondary Collections (Combos, Layering Ideas, Hampers)
@@ -4964,6 +5442,735 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     [applyStockDeltaLocallyAndRemote, posSales, requireOwnerUid, scheduleDebouncedSnapshotPublish]
   );
 
+  const saveBankAccount = useCallback(
+    async (
+      input: {
+        bankName: string;
+        accountLabel: string;
+        accountNumberMasked: string;
+        accountType: BankAccountType;
+        openingBalance: number;
+        active: boolean;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const bankName = sanitizeText(input.bankName, 100);
+      const accountLabel = sanitizeText(input.accountLabel, 100);
+      if (!bankName || !accountLabel) {
+        throw new Error('Bank name and account label are required.');
+      }
+      const id =
+        existingId ??
+        `acct-${slugifyId(accountLabel).slice(0, 40)}-${Math.random().toString(36).slice(2, 6)}`;
+      const existing = existingId ? bankAccounts.find((a) => a.id === existingId) : undefined;
+      const openingBalance = Math.max(0, Math.round(Number(input.openingBalance || 0) * 100) / 100);
+
+      try {
+        await setDoc(doc(db, 'bankAccounts', id), {
+          bankName,
+          accountLabel,
+          accountNumberMasked: sanitizeText(input.accountNumberMasked, 40),
+          accountType: input.accountType,
+          openingBalance,
+          active: Boolean(input.active),
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: existingId ? 'update' : 'create',
+          section: 'banking',
+          targetId: id,
+          targetLabel: `${bankName} · ${accountLabel}`,
+          summary: `${existingId ? 'Updated' : 'Added'} bank/savings account "${accountLabel}" (${bankName})`,
+          changes: [`Opening balance: R${openingBalance.toFixed(2)}`],
+        }).catch(() => {});
+        return id;
+      } catch (error) {
+        handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `bankAccounts/${id}`);
+      }
+    },
+    [bankAccounts, requireOwnerUid, writeAuditLog]
+  );
+
+  const deleteBankAccount = useCallback(
+    async (accountId: string): Promise<void> => {
+      requireOwnerUid();
+      const existing = bankAccounts.find((a) => a.id === accountId);
+      try {
+        await deleteDoc(doc(db, 'bankAccounts', accountId));
+        void writeAuditLog({
+          action: 'delete',
+          section: 'banking',
+          targetId: accountId,
+          targetLabel: existing?.accountLabel ?? accountId,
+          summary: `Removed bank account "${existing?.accountLabel ?? accountId}"`,
+          changes: [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `bankAccounts/${accountId}`);
+      }
+    },
+    [bankAccounts, requireOwnerUid, writeAuditLog]
+  );
+
+  const recordBankTransaction = useCallback(
+    async (input: {
+      accountId: string;
+      type: BankTxType;
+      amount: number;
+      branchScope: FinanceScope;
+      sourceMethod: FinancePaymentMethod;
+      reference: string;
+      note: string;
+      txDate: string;
+    }): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const account = bankAccounts.find((a) => a.id === input.accountId);
+      if (!account) {
+        throw new Error('Select a valid bank or savings account first.');
+      }
+      const amount = Math.round(Number(input.amount) * 100) / 100;
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Enter an amount greater than 0.');
+      }
+      const txId = `btx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const txDate = sanitizeText(input.txDate, 20) || new Date().toISOString().slice(0, 10);
+
+      try {
+        await setDoc(doc(db, 'bankTransactions', txId), {
+          accountId: account.id,
+          accountLabel: account.accountLabel,
+          type: input.type,
+          amount,
+          branchScope: input.branchScope,
+          sourceMethod: input.sourceMethod,
+          reference: sanitizeText(input.reference, 100),
+          note: sanitizeText(input.note, 300),
+          txDate,
+          actorEmail,
+          ownerUid,
+          createdAtMs: Date.now(),
+          createdAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: 'create',
+          section: 'banking',
+          targetId: txId,
+          targetLabel: `${account.accountLabel} · R${amount.toFixed(2)}`,
+          summary: `Logged ${input.type} of R${amount.toFixed(2)} to "${account.accountLabel}"`,
+          changes: [`Branch: ${input.branchScope}`, `Method: ${input.sourceMethod}`, `Date: ${txDate}`],
+        }).catch(() => {});
+        return txId;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `bankTransactions/${txId}`);
+      }
+    },
+    [bankAccounts, requireOwnerUid, writeAuditLog]
+  );
+
+  const deleteBankTransaction = useCallback(
+    async (txId: string): Promise<void> => {
+      requireOwnerUid();
+      try {
+        await deleteDoc(doc(db, 'bankTransactions', txId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `bankTransactions/${txId}`);
+      }
+    },
+    [requireOwnerUid]
+  );
+
+  const saveBusinessExpense = useCallback(
+    async (
+      input: {
+        title: string;
+        category: ExpenseCategory;
+        amount: number;
+        branchScope: FinanceScope;
+        paymentMethod: FinancePaymentMethod;
+        vendor: string;
+        reference: string;
+        expenseDate: string;
+        notes: string;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const title = sanitizeText(input.title, 140);
+      if (!title) throw new Error('Expense description is required.');
+      const amount = Math.round(Number(input.amount) * 100) / 100;
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Expense amount must be greater than 0.');
+      }
+      const id = existingId ?? `exp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const existing = existingId ? businessExpenses.find((e) => e.id === existingId) : undefined;
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const expenseDate = sanitizeText(input.expenseDate, 20) || new Date().toISOString().slice(0, 10);
+
+      try {
+        await setDoc(doc(db, 'businessExpenses', id), {
+          title,
+          category: input.category,
+          amount,
+          branchScope: input.branchScope,
+          paymentMethod: input.paymentMethod,
+          vendor: sanitizeText(input.vendor, 120),
+          reference: sanitizeText(input.reference, 100),
+          expenseDate,
+          notes: sanitizeText(input.notes, 400),
+          ...(existing?.payrollRunId ? { payrollRunId: existing.payrollRunId } : {}),
+          ...(existing?.stockPurchaseId ? { stockPurchaseId: existing.stockPurchaseId } : {}),
+          actorEmail,
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? Date.now(),
+          createdAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: existingId ? 'update' : 'create',
+          section: 'expenses',
+          targetId: id,
+          targetLabel: `${title} · R${amount.toFixed(2)}`,
+          summary: `${existingId ? 'Updated' : 'Recorded'} expense "${title}" (${input.category}) for R${amount.toFixed(2)}`,
+          changes: [`Branch: ${input.branchScope}`, `Date: ${expenseDate}`],
+        }).catch(() => {});
+        return id;
+      } catch (error) {
+        handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `businessExpenses/${id}`);
+      }
+    },
+    [businessExpenses, requireOwnerUid, writeAuditLog]
+  );
+
+  const deleteBusinessExpense = useCallback(
+    async (expenseId: string): Promise<void> => {
+      requireOwnerUid();
+      const existing = businessExpenses.find((e) => e.id === expenseId);
+      try {
+        await deleteDoc(doc(db, 'businessExpenses', expenseId));
+        void writeAuditLog({
+          action: 'delete',
+          section: 'expenses',
+          targetId: expenseId,
+          targetLabel: existing?.title ?? expenseId,
+          summary: `Deleted expense "${existing?.title ?? expenseId}"`,
+          changes: [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `businessExpenses/${expenseId}`);
+      }
+    },
+    [businessExpenses, requireOwnerUid, writeAuditLog]
+  );
+
+  const saveEmployee = useCallback(
+    async (
+      input: {
+        fullName: string;
+        role: EmployeeRole;
+        branchScope: FinanceScope;
+        phone: string;
+        email: string;
+        idNumber?: string;
+        baseSalary: number;
+        commissionRatePercent: number;
+        payeEnabled: boolean;
+        enpfEnabled: boolean;
+        isSeniorCitizen?: boolean;
+        covers: PayrollCoverItem[];
+        payoutMethod: EmployeePayoutMethod;
+        payoutAccount: string;
+        active: boolean;
+        hiredDate: string;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const fullName = sanitizeText(input.fullName, 120);
+      if (!fullName) throw new Error('Employee full name is required.');
+      const id =
+        existingId ??
+        `emp-${slugifyId(fullName).slice(0, 40)}-${Math.random().toString(36).slice(2, 6)}`;
+      const existing = existingId ? employees.find((e) => e.id === existingId) : undefined;
+      const baseSalary = Math.max(0, Math.round(Number(input.baseSalary || 0) * 100) / 100);
+      const commissionRatePercent = Math.min(
+        100,
+        Math.max(0, Math.round(Number(input.commissionRatePercent || 0) * 100) / 100)
+      );
+      const cleanCovers: PayrollCoverItem[] = (input.covers ?? [])
+        .slice(0, 12)
+        .filter((c) => c.name.trim().length > 0)
+        .map((c, idx) => ({
+          id: sanitizeText(c.id || `cov-${idx}`, 60),
+          name: sanitizeText(c.name, 80),
+          employeeShare: Math.max(0, Math.round(Number(c.employeeShare || 0) * 100) / 100),
+          employerShare: Math.max(0, Math.round(Number(c.employerShare || 0) * 100) / 100),
+        }));
+      const nowMs = Date.now();
+
+      try {
+        await setDoc(doc(db, 'employees', id), {
+          fullName,
+          role: input.role,
+          branchScope: input.branchScope,
+          phone: sanitizeText(input.phone, 40),
+          email: sanitizeText(input.email, 160),
+          idNumber: sanitizeText(input.idNumber ?? '', 40),
+          baseSalary,
+          commissionRatePercent,
+          payeEnabled: Boolean(input.payeEnabled),
+          enpfEnabled: Boolean(input.enpfEnabled),
+          isSeniorCitizen: Boolean(input.isSeniorCitizen),
+          covers: cleanCovers,
+          payoutMethod: input.payoutMethod,
+          payoutAccount: sanitizeText(input.payoutAccount, 140),
+          active: Boolean(input.active),
+          hiredDate: sanitizeText(input.hiredDate, 20) || new Date().toISOString().slice(0, 10),
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? nowMs,
+          updatedAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: existingId ? 'update' : 'create',
+          section: 'payroll',
+          targetId: id,
+          targetLabel: fullName,
+          summary: `${existingId ? 'Updated' : 'Added'} staff member "${fullName}" (${input.role})`,
+          changes: [`Base salary: R${baseSalary.toFixed(2)}`],
+        }).catch(() => {});
+        return id;
+      } catch (error) {
+        handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `employees/${id}`);
+      }
+    },
+    [employees, requireOwnerUid, writeAuditLog]
+  );
+
+  const deleteEmployee = useCallback(
+    async (employeeId: string): Promise<void> => {
+      requireOwnerUid();
+      const existing = employees.find((e) => e.id === employeeId);
+      try {
+        await deleteDoc(doc(db, 'employees', employeeId));
+        void writeAuditLog({
+          action: 'delete',
+          section: 'payroll',
+          targetId: employeeId,
+          targetLabel: existing?.fullName ?? employeeId,
+          summary: `Removed staff profile "${existing?.fullName ?? employeeId}"`,
+          changes: [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `employees/${employeeId}`);
+      }
+    },
+    [employees, requireOwnerUid, writeAuditLog]
+  );
+
+  const generateMonthlyPayrollDrafts = useCallback(
+    async (payPeriod: string): Promise<number> => {
+      const ownerUid = requireOwnerUid();
+      const cleanPeriod = sanitizeText(payPeriod, 10) || new Date().toISOString().slice(0, 7);
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const activeEmployees = employees.filter((e) => e.active);
+      const existingEmpIds = new Set(
+        payrollRuns.filter((r) => r.payPeriod === cleanPeriod).map((r) => r.employeeId)
+      );
+      const toCreate = activeEmployees.filter((e) => !existingEmpIds.has(e.id));
+      if (toCreate.length === 0) return 0;
+
+      const batch = writeBatch(db);
+      const nowMs = Date.now();
+      for (const emp of toCreate) {
+        const id = `pay-${cleanPeriod.replace(/[^0-9]/g, '')}-${emp.id}`.slice(0, 120);
+        const basePay = Math.max(0, emp.baseSalary);
+        const calc = calculateEswatiniPayrollBreakdown({
+          payPeriod: cleanPeriod,
+          grossPay: basePay,
+          payeEnabled: emp.payeEnabled !== false,
+          enpfEnabled: emp.enpfEnabled !== false,
+          isSeniorCitizen: Boolean(emp.isSeniorCitizen),
+          covers: emp.covers ?? [],
+          otherDeductions: 0,
+        });
+        batch.set(doc(db, 'payrollRuns', id), {
+          payPeriod: cleanPeriod,
+          employeeId: emp.id,
+          employeeName: emp.fullName,
+          employeeRole: emp.role,
+          employeeIdNumber: sanitizeText(emp.idNumber ?? '', 40),
+          branchScope: emp.branchScope,
+          basePay,
+          commissionBonus: 0,
+          overtimeAllowance: 0,
+          payeAmount: calc.payeAmount,
+          enpfEmployee: calc.enpfEmployee,
+          enpfEmployer: calc.enpfEmployer,
+          covers: emp.covers ?? [],
+          coverEmployeeTotal: calc.coverEmployeeTotal,
+          coverEmployerTotal: calc.coverEmployerTotal,
+          otherDeductions: 0,
+          payeAuto: emp.payeEnabled !== false,
+          enpfAuto: emp.enpfEnabled !== false,
+          deductions: calc.totalDeductions,
+          netPay: calc.netPay,
+          paymentMethod: emp.payoutMethod,
+          payoutAccount: sanitizeText(emp.payoutAccount ?? '', 140),
+          paymentReference: '',
+          status: 'draft',
+          paidDate: '',
+          notes: '',
+          loggedAsExpense: false,
+          actorEmail,
+          ownerUid,
+          createdAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      try {
+        await batch.commit();
+        void writeAuditLog({
+          action: 'create',
+          section: 'payroll',
+          targetId: cleanPeriod,
+          targetLabel: `Payroll ${cleanPeriod}`,
+          summary: `Generated ${toCreate.length} payroll draft(s) for ${cleanPeriod} (PAYE & ENPF calculated)`,
+          changes: toCreate.map((e) => `${e.fullName}: Base R${e.baseSalary.toFixed(2)}`),
+        }).catch(() => {});
+        return toCreate.length;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'payrollRuns');
+      }
+    },
+    [employees, payrollRuns, requireOwnerUid, writeAuditLog]
+  );
+
+  const savePayrollRun = useCallback(
+    async (
+      input: {
+        payPeriod: string;
+        employeeId: string;
+        employeeName: string;
+        employeeRole: EmployeeRole;
+        employeeIdNumber?: string;
+        branchScope: FinanceScope;
+        basePay: number;
+        commissionBonus: number;
+        overtimeAllowance: number;
+        payeAmount: number;
+        enpfEmployee: number;
+        enpfEmployer: number;
+        covers: PayrollCoverItem[];
+        otherDeductions: number;
+        payeAuto: boolean;
+        enpfAuto: boolean;
+        deductions: number;
+        paymentMethod: EmployeePayoutMethod;
+        payoutAccount?: string;
+        paymentReference?: string;
+        status: PayrollStatus;
+        paidDate: string;
+        notes: string;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const basePay = Math.max(0, Math.round(Number(input.basePay || 0) * 100) / 100);
+      const commissionBonus = Math.max(0, Math.round(Number(input.commissionBonus || 0) * 100) / 100);
+      const overtimeAllowance = Math.max(0, Math.round(Number(input.overtimeAllowance || 0) * 100) / 100);
+      const cleanCovers: PayrollCoverItem[] = (input.covers ?? [])
+        .slice(0, 12)
+        .filter((c) => c.name.trim().length > 0)
+        .map((c, idx) => ({
+          id: sanitizeText(c.id || `cov-${idx}`, 60),
+          name: sanitizeText(c.name, 80),
+          employeeShare: Math.max(0, Math.round(Number(c.employeeShare || 0) * 100) / 100),
+          employerShare: Math.max(0, Math.round(Number(c.employerShare || 0) * 100) / 100),
+        }));
+      const payeAmount = Math.max(0, Math.round(Number(input.payeAmount || 0) * 100) / 100);
+      const enpfEmployee = Math.max(0, Math.round(Number(input.enpfEmployee || 0) * 100) / 100);
+      const enpfEmployer = Math.max(0, Math.round(Number(input.enpfEmployer || 0) * 100) / 100);
+      const coverEmployeeTotal = Math.round(
+        cleanCovers.reduce((acc, c) => acc + c.employeeShare, 0) * 100
+      ) / 100;
+      const coverEmployerTotal = Math.round(
+        cleanCovers.reduce((acc, c) => acc + c.employerShare, 0) * 100
+      ) / 100;
+      const otherDeductions = Math.max(0, Math.round(Number(input.otherDeductions || 0) * 100) / 100);
+      const deductions = Math.max(
+        0,
+        Math.round((payeAmount + enpfEmployee + coverEmployeeTotal + otherDeductions) * 100) / 100
+      );
+      const netPay = Math.max(
+        0,
+        Math.round((basePay + commissionBonus + overtimeAllowance - deductions) * 100) / 100
+      );
+      const id =
+        existingId ?? `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const existing = existingId ? payrollRuns.find((r) => r.id === existingId) : undefined;
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+
+      try {
+        await setDoc(doc(db, 'payrollRuns', id), {
+          payPeriod: sanitizeText(input.payPeriod, 10) || new Date().toISOString().slice(0, 7),
+          employeeId: sanitizeText(input.employeeId, 128),
+          employeeName: sanitizeText(input.employeeName, 120),
+          employeeRole: input.employeeRole,
+          employeeIdNumber: sanitizeText(input.employeeIdNumber ?? existing?.employeeIdNumber ?? '', 40),
+          branchScope: input.branchScope,
+          basePay,
+          commissionBonus,
+          overtimeAllowance,
+          payeAmount,
+          enpfEmployee,
+          enpfEmployer,
+          covers: cleanCovers,
+          coverEmployeeTotal,
+          coverEmployerTotal,
+          otherDeductions,
+          payeAuto: Boolean(input.payeAuto),
+          enpfAuto: Boolean(input.enpfAuto),
+          deductions,
+          netPay,
+          paymentMethod: input.paymentMethod,
+          payoutAccount: sanitizeText(input.payoutAccount ?? existing?.payoutAccount ?? '', 140),
+          paymentReference: sanitizeText(input.paymentReference ?? existing?.paymentReference ?? '', 120),
+          status: input.status,
+          paidDate: sanitizeText(input.paidDate, 20),
+          notes: sanitizeText(input.notes, 300),
+          loggedAsExpense: existing?.loggedAsExpense ?? false,
+          actorEmail,
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? Date.now(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        return id;
+      } catch (error) {
+        handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `payrollRuns/${id}`);
+      }
+    },
+    [payrollRuns, requireOwnerUid]
+  );
+
+  const markPayrollPaid = useCallback(
+    async (
+      payrollId: string,
+      logAsExpense: boolean,
+      paymentReference?: string
+    ): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const entry = payrollRuns.find((r) => r.id === payrollId);
+      if (!entry) throw new Error('Payroll entry not found.');
+      const todayIso = new Date().toISOString().slice(0, 10);
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const shouldLogExpense = logAsExpense && !entry.loggedAsExpense && entry.netPay > 0;
+      const finalPaymentRef = sanitizeText(
+        paymentReference ??
+          entry.paymentReference ??
+          `POP-${entry.payPeriod.replace(/[^0-9]/g, '')}-${payrollId.slice(-5).toUpperCase()}`,
+        120
+      );
+
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'payrollRuns', payrollId), {
+          payPeriod: entry.payPeriod,
+          employeeId: entry.employeeId,
+          employeeName: entry.employeeName,
+          employeeRole: entry.employeeRole,
+          employeeIdNumber: entry.employeeIdNumber ?? '',
+          branchScope: entry.branchScope,
+          basePay: entry.basePay,
+          commissionBonus: entry.commissionBonus,
+          overtimeAllowance: entry.overtimeAllowance,
+          payeAmount: entry.payeAmount ?? 0,
+          enpfEmployee: entry.enpfEmployee ?? 0,
+          enpfEmployer: entry.enpfEmployer ?? 0,
+          covers: entry.covers ?? [],
+          coverEmployeeTotal: entry.coverEmployeeTotal ?? 0,
+          coverEmployerTotal: entry.coverEmployerTotal ?? 0,
+          otherDeductions: entry.otherDeductions ?? 0,
+          payeAuto: entry.payeAuto ?? true,
+          enpfAuto: entry.enpfAuto ?? true,
+          deductions: entry.deductions,
+          netPay: entry.netPay,
+          paymentMethod: entry.paymentMethod,
+          payoutAccount: entry.payoutAccount ?? '',
+          paymentReference: finalPaymentRef,
+          status: 'paid',
+          paidDate: entry.paidDate || todayIso,
+          notes: entry.notes,
+          loggedAsExpense: entry.loggedAsExpense || shouldLogExpense,
+          actorEmail,
+          ownerUid,
+          createdAtMs: entry.createdAtMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        if (shouldLogExpense) {
+          const expId = `exp-pay-${payrollId}`.slice(0, 128);
+          batch.set(doc(db, 'businessExpenses', expId), {
+            title: `Payroll (${entry.payPeriod}) — ${entry.employeeName}`,
+            category: 'Salaries & Payroll',
+            amount: entry.netPay,
+            branchScope: entry.branchScope,
+            paymentMethod: entry.paymentMethod,
+            vendor: entry.employeeName,
+            reference: finalPaymentRef,
+            expenseDate: entry.paidDate || todayIso,
+            notes: `Role: ${entry.employeeRole}${entry.notes ? ` · ${entry.notes}` : ''}`.slice(0, 400),
+            payrollRunId: payrollId,
+            actorEmail,
+            ownerUid,
+            createdAtMs: Date.now(),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        await batch.commit();
+        void writeAuditLog({
+          action: 'update',
+          section: 'payroll',
+          targetId: payrollId,
+          targetLabel: `${entry.employeeName} (${entry.payPeriod})`,
+          summary: `Marked payroll paid for ${entry.employeeName} (R${entry.netPay.toFixed(2)})${shouldLogExpense ? ' and logged as Salaries & Payroll expense' : ''}`,
+          changes: [
+            `Net pay: R${entry.netPay.toFixed(2)}`,
+            `Method: ${entry.paymentMethod.toUpperCase()}`,
+            `Ref: ${finalPaymentRef}`,
+          ],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, `payrollRuns/${payrollId}`);
+      }
+    },
+    [payrollRuns, requireOwnerUid, writeAuditLog]
+  );
+
+  const deletePayrollRun = useCallback(
+    async (payrollId: string): Promise<void> => {
+      requireOwnerUid();
+      try {
+        await deleteDoc(doc(db, 'payrollRuns', payrollId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `payrollRuns/${payrollId}`);
+      }
+    },
+    [requireOwnerUid]
+  );
+
+  const recordStockPurchase = useCallback(
+    async (input: {
+      supplierName: string;
+      perfumeId: string;
+      perfumeName: string;
+      branchId: BranchId;
+      quantity: number;
+      totalCost: number;
+      purchaseDate: string;
+      reference: string;
+      notes: string;
+      addToBranchStock: boolean;
+      logAsExpense: boolean;
+    }): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const supplierName = sanitizeText(input.supplierName, 120);
+      const perfumeName = sanitizeText(input.perfumeName, 160);
+      if (!supplierName || !perfumeName) {
+        throw new Error('Supplier name and perfume/stock item name are required.');
+      }
+      const quantity = Math.max(0, Math.round(Number(input.quantity || 0)));
+      const totalCost = Math.max(0, Math.round(Number(input.totalCost || 0) * 100) / 100);
+      const purchaseDate = sanitizeText(input.purchaseDate, 20) || new Date().toISOString().slice(0, 10);
+      const purchaseId = `stk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+
+      try {
+        await setDoc(doc(db, 'stockPurchases', purchaseId), {
+          supplierName,
+          perfumeId: sanitizeText(input.perfumeId, 128),
+          perfumeName,
+          branchId: input.branchId,
+          quantity,
+          totalCost,
+          purchaseDate,
+          reference: sanitizeText(input.reference, 100),
+          notes: sanitizeText(input.notes, 300),
+          addedToBranchStock: Boolean(input.addToBranchStock && input.perfumeId && quantity > 0),
+          loggedAsExpense: Boolean(input.logAsExpense && totalCost > 0),
+          actorEmail,
+          ownerUid,
+          createdAtMs: Date.now(),
+          createdAt: serverTimestamp(),
+        });
+
+        if (input.addToBranchStock && input.perfumeId && quantity > 0) {
+          await applyStockDeltaLocallyAndRemote(
+            input.branchId,
+            [{ productId: input.perfumeId, productName: perfumeName, size: '100ml', quantity, unitPrice: 0, lineTotal: 0 }],
+            1
+          );
+          scheduleDebouncedSnapshotPublish(1500);
+        }
+
+        if (input.logAsExpense && totalCost > 0) {
+          const expId = `exp-stk-${purchaseId}`.slice(0, 128);
+          await setDoc(doc(db, 'businessExpenses', expId), {
+            title: `Stock Purchase — ${perfumeName} (${quantity} units)`,
+            category: 'Stock Restock',
+            amount: totalCost,
+            branchScope: input.branchId,
+            paymentMethod: 'eft',
+            vendor: supplierName,
+            reference: sanitizeText(input.reference, 100) || purchaseId,
+            expenseDate: purchaseDate,
+            notes: sanitizeText(input.notes, 400),
+            stockPurchaseId: purchaseId,
+            actorEmail,
+            ownerUid,
+            createdAtMs: Date.now(),
+            createdAt: serverTimestamp(),
+          });
+        }
+
+        void writeAuditLog({
+          action: 'create',
+          section: 'stock-purchase',
+          targetId: purchaseId,
+          targetLabel: `${perfumeName} (+${quantity})`,
+          summary: `Recorded stock purchase from ${supplierName}: ${quantity} units of "${perfumeName}" for R${totalCost.toFixed(2)} (${input.branchId})`,
+          changes: [`Supplier: ${supplierName}`, `Branch: ${input.branchId}`, `Total cost: R${totalCost.toFixed(2)}`],
+        }).catch(() => {});
+
+        return purchaseId;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.CREATE, `stockPurchases/${purchaseId}`);
+      }
+    },
+    [applyStockDeltaLocallyAndRemote, requireOwnerUid, scheduleDebouncedSnapshotPublish, writeAuditLog]
+  );
+
+  const deleteStockPurchase = useCallback(
+    async (purchaseId: string): Promise<void> => {
+      requireOwnerUid();
+      try {
+        await deleteDoc(doc(db, 'stockPurchases', purchaseId));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `stockPurchases/${purchaseId}`);
+      }
+    },
+    [requireOwnerUid]
+  );
+
   const value = useMemo<StoreContextValue>(
     () => ({
       user,
@@ -5013,6 +6220,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       auditLogsLoading,
       posSales,
       posSalesLoading,
+      bankAccounts,
+      bankTransactions,
+      businessExpenses,
+      employees,
+      payrollRuns,
+      stockPurchases,
+      operationsLoading,
       snapshotStatus,
       combos,
       liveCombos,
@@ -5067,6 +6281,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       recordPosSale,
       recordOnlineOrderSale,
       updatePosSaleStatus,
+      saveBankAccount,
+      deleteBankAccount,
+      recordBankTransaction,
+      deleteBankTransaction,
+      saveBusinessExpense,
+      deleteBusinessExpense,
+      saveEmployee,
+      deleteEmployee,
+      generateMonthlyPayrollDrafts,
+      savePayrollRun,
+      markPayrollPaid,
+      deletePayrollRun,
+      recordStockPurchase,
+      deleteStockPurchase,
     }),
     [
       user,
@@ -5115,6 +6343,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       auditLogsLoading,
       posSales,
       posSalesLoading,
+      bankAccounts,
+      bankTransactions,
+      businessExpenses,
+      employees,
+      payrollRuns,
+      stockPurchases,
+      operationsLoading,
       snapshotStatus,
       combos,
       liveCombos,
@@ -5168,6 +6403,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       recordPosSale,
       recordOnlineOrderSale,
       updatePosSaleStatus,
+      saveBankAccount,
+      deleteBankAccount,
+      recordBankTransaction,
+      deleteBankTransaction,
+      saveBusinessExpense,
+      deleteBusinessExpense,
+      saveEmployee,
+      deleteEmployee,
+      generateMonthlyPayrollDrafts,
+      savePayrollRun,
+      markPayrollPaid,
+      deletePayrollRun,
+      recordStockPurchase,
+      deleteStockPurchase,
     ]
   );
 

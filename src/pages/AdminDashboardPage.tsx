@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowLeft,
+  BarChart3,
   Check,
   Clock,
   Copy,
@@ -14,6 +15,7 @@ import {
   Gift,
   History,
   KeyRound,
+  Landmark,
   Layers,
   Link2,
   Lock,
@@ -32,12 +34,19 @@ import {
   Sparkles,
   Tag,
   Trash2,
+  Truck,
   Upload,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
+import { AdminBankingPanel } from '../components/AdminBankingPanel';
+import { AdminExpensesPanel } from '../components/AdminExpensesPanel';
 import { AdminOfflineIndicator, AdminPWAInstallButton } from '../components/AdminPWAControls';
+import { AdminPayrollPanel } from '../components/AdminPayrollPanel';
 import { AdminPosPanel } from '../components/AdminPosPanel';
+import { AdminReportsPanel } from '../components/AdminReportsPanel';
+import { AdminStockPurchasesPanel } from '../components/AdminStockPurchasesPanel';
 import { ResilientImage } from '../components/ResilientImage';
 import { SearchablePerfumeSelect } from '../components/SearchablePerfumeSelect';
 import { formatPrice, getConfiguredPortalSlug, siteConfig } from '../config/siteConfig';
@@ -115,8 +124,13 @@ interface AdminDashboardPageProps {
 }
 
 type AdminTab =
+  | 'reports'
   | 'pos'
   | 'perfumes'
+  | 'stock-purchases'
+  | 'banking'
+  | 'expenses'
+  | 'payroll'
   | 'specials'
   | 'combos'
   | 'hampers'
@@ -406,7 +420,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('perfumes');
+  const [activeTab, setActiveTab] = useState<AdminTab>('reports');
   const [auditSearch, setAuditSearch] = useState('');
   const [auditActorFilter, setAuditActorFilter] = useState('ALL');
   const [auditSectionFilter, setAuditSectionFilter] = useState<'all' | AuditSection>('all');
@@ -2513,7 +2527,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         )}
       </header>
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-10">
+      <main
+        className={`flex-1 w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-10 ${
+          user && isOwner ? 'max-w-[1440px]' : 'max-w-7xl'
+        }`}
+      >
         {!authReady ? (
           <div className="max-w-md mx-auto bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-6 sm:p-10 text-center space-y-3">
             <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
@@ -2746,227 +2764,316 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           )
         ) : (
           /* Authenticated Owner Workspace */
-          <div className="space-y-5 sm:space-y-8">
-            {/* Overview Header & Interactive KPIs */}
-            <div className="space-y-4 sm:space-y-6 border-b border-[#E5E5E5] pb-5 sm:pb-8">
-              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="inline-flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] sm:tracking-[0.18em] text-[#525252]">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                      <span>Real-Time Storefront Sync</span>
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#F4F4F5] border border-[#E5E5E5] text-[11px] font-medium text-[#404040]">
-                      Signed in as <strong className="text-[#0A0A0A]">@{currentAdminUsername}</strong>
-                    </span>
-                  </div>
-                  <h1 className="text-2xl sm:text-4xl font-bold text-[#0A0A0A] tracking-tight">
-                    Store Control Center
-                  </h1>
-                  <p className="text-xs sm:text-sm text-[#525252]">
-                    Manage bottle inventory, seasonal countdown specials, referral partners, and audit history.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 sm:gap-2.5">
-                  <button
-                    type="button"
-                    onClick={handlePublishSnapshotClick}
-                    disabled={publishingSnapshot || !catalogueComplete}
-                    title={
-                      snapshotStatus
-                        ? `Public 1-read cache: ${snapshotStatus.count} perfumes (${(snapshotStatus.bytes / 1024).toFixed(0)} KB)`
-                        : 'Publish 1-read storefront catalogue cache'
-                    }
-                    className="px-3 sm:px-4 py-2.5 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${publishingSnapshot ? 'animate-spin' : ''}`} />
-                    <span className="truncate">
-                      {publishingSnapshot
-                        ? 'Syncing...'
-                        : snapshotStatus
-                          ? `Sync Cache (${snapshotStatus.count})`
-                          : 'Sync 1-Read Cache'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('specials');
-                    }}
-                    className="px-3 sm:px-4 py-2.5 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                  >
-                    <Clock className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Specials Timer</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openCreatePerfume}
-                    className="col-span-2 sm:col-span-1 px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                  >
-                    <Plus className="w-4 h-4 shrink-0" />
-                    <span>Add Perfume</span>
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('perfumes');
-                    setInventoryFilter('all');
-                  }}
-                  className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0"
-                >
-                  <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
-                    Live Perfumes
-                  </span>
-                  <span className="mt-1 block text-xl sm:text-3xl font-bold text-[#0A0A0A] tabular-nums">
-                    {livePerfumes.length}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-[#525252] truncate">
-                    Published SKUs
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('specials')}
-                  className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0"
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
-                      On Special
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-bold uppercase shrink-0 ${campaign.enabled
-                        ? 'bg-[#FACC15] text-[#0A0A0A]'
-                        : 'bg-[#F4F4F5] text-[#525252]'
-                        }`}
-                    >
-                      {campaign.enabled ? 'Live' : 'Paused'}
-                    </span>
-                  </div>
-                  <span className="mt-1 block text-xl sm:text-3xl font-bold text-[#0A0A0A] tabular-nums">
-                    {specialPerfumes.length}
-                  </span>
-                  <AdminCountdownBadge endsAt={campaignDraft.endsAt} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('perfumes');
-                    setInventoryFilter('low-stock');
-                  }}
-                  className={`text-left bg-white border rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0 ${stockAlertPerfumes.length > 0
-                    ? 'border-[#FCA5A5] hover:border-[#DC2626]'
-                    : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
-                    }`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
-                      Stock Alerts
-                    </span>
-                    {stockAlertPerfumes.length > 0 && (
-                      <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
-                    )}
-                  </div>
-                  <span
-                    className={`mt-1 block text-xl sm:text-3xl font-bold tabular-nums ${stockAlertPerfumes.length > 0 ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
-                      }`}
-                  >
-                    {stockAlertPerfumes.length}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-[#525252] truncate">
-                    Low or out of stock
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('coupons')}
-                  className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0"
-                >
-                  <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
-                    Active Coupons
-                  </span>
-                  <span className="mt-1 block text-xl sm:text-3xl font-bold text-[#0A0A0A] tabular-nums">
-                    {coupons.filter((c) => c.active).length}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-[#525252] truncate">
-                    {coupons.length} total codes
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('referrals')}
-                  className="col-span-2 lg:col-span-1 text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 sm:p-4 transition-colors min-w-0"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
-                      Influencers
-                    </span>
-                    {referralSummaryStats.pendingCount > 0 && (
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-[#FEF3C7] text-[#92400E] shrink-0">
-                        {referralSummaryStats.pendingCount} new
-                      </span>
-                    )}
-                  </div>
-                  <span className="mt-1 block text-xl sm:text-3xl font-bold text-[#0A0A0A] tabular-nums">
-                    {referrals.filter((r) => r.active).length}
-                  </span>
-                  <span className="mt-0.5 block text-[11px] text-[#525252] truncate">
-                    Owed {formatPrice(referralSummaryStats.totalOwed)}
-                  </span>
-                </button>
-              </div>
-            </div>
-
-            {/* Navigation Tabs (single-row horizontal swipe on phones, wrapping bar on md+) */}
-            <div className="flex md:flex-wrap items-center gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 sm:mx-0 sm:px-0 pb-1">
+          <div className="flex flex-col lg:flex-row gap-5 lg:gap-6 items-start">
+            {/* Desktop Grouped Sidebar Navigation */}
+            <aside className="hidden lg:block w-64 shrink-0 sticky top-20 bg-white border border-[#E5E5E5] rounded-2xl p-3 space-y-5">
               {(
                 [
-                  { id: 'pos', label: 'POS & Store Stock', icon: Receipt },
-                  { id: 'perfumes', label: 'Perfumes & Pricing', icon: Package },
-                  { id: 'specials', label: 'Specials & Countdown', icon: Flame },
-                  { id: 'combos', label: 'Combos & Layering', icon: Layers },
-                  { id: 'hampers', label: `Hampers & Gifts (${liveHampers.length})`, icon: Gift },
-                  { id: 'coupons', label: 'Social Coupon Codes', icon: Tag },
-                  { id: 'referrals', label: `Referrals & Commissions (${referrals.length})`, icon: Users },
-                  { id: 'audit', label: `Audit Trail (${auditLogs.length})`, icon: History },
-                ] as const
-              ).map((tab) => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`relative px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full text-[11px] sm:text-xs font-semibold uppercase tracking-wider border transition-colors inline-flex items-center gap-1.5 sm:gap-2 whitespace-nowrap shrink-0 ${active
-                      ? 'text-white border-[#0A0A0A]'
-                      : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A] hover:text-[#0A0A0A]'
-                      }`}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="admin-active-tab"
-                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className="absolute inset-0 bg-[#0A0A0A] rounded-full"
-                      />
-                    )}
-                    <Icon className="w-3.5 h-3.5 relative z-10 shrink-0" />
-                    <span className="relative z-10">{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+                  {
+                    group: 'Overview',
+                    items: [{ id: 'reports', label: 'Dashboard Reports', icon: BarChart3 }],
+                  },
+                  {
+                    group: 'Sales & Stock',
+                    items: [
+                      { id: 'pos', label: 'POS & Store Stock', icon: Receipt },
+                      { id: 'perfumes', label: 'Perfumes & Pricing', icon: Package },
+                      { id: 'stock-purchases', label: 'Stock Purchases', icon: Truck },
+                    ],
+                  },
+                  {
+                    group: 'Finance & Team',
+                    items: [
+                      { id: 'banking', label: 'Banking & Savings', icon: Landmark },
+                      { id: 'expenses', label: 'Business Expenses', icon: Wallet },
+                      { id: 'payroll', label: 'Payroll & Staff', icon: Users },
+                    ],
+                  },
+                  {
+                    group: 'Storefront & Marketing',
+                    items: [
+                      { id: 'specials', label: 'Specials & Timer', icon: Flame },
+                      { id: 'combos', label: 'Combos & Layering', icon: Layers },
+                      { id: 'hampers', label: `Hampers (${liveHampers.length})`, icon: Gift },
+                      { id: 'coupons', label: 'Coupon Codes', icon: Tag },
+                      { id: 'referrals', label: `Referrals (${referrals.length})`, icon: Share2 },
+                    ],
+                  },
+                  {
+                    group: 'System',
+                    items: [
+                      { id: 'audit', label: `Audit Trail (${auditLogs.length})`, icon: History },
+                    ],
+                  },
+                ] as {
+                  group: string;
+                  items: { id: AdminTab; label: string; icon: typeof BarChart3 }[];
+                }[]
+              ).map((section) => (
+                <div key={section.group} className="space-y-1">
+                  <p className="px-3 text-[10px] font-bold uppercase tracking-[0.14em] text-[#737373]">
+                    {section.group}
+                  </p>
+                  <div className="space-y-0.5">
+                    {section.items.map((item) => {
+                      const Icon = item.icon;
+                      const active = activeTab === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setActiveTab(item.id)}
+                          className={`w-full px-3 py-2.5 rounded-xl text-left text-xs font-semibold inline-flex items-center gap-2.5 transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#0A0A0A] text-white'
+                              : 'text-[#525252] hover:bg-[#F4F4F5] hover:text-[#0A0A0A]'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span className="truncate">{item.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </aside>
 
-            {/* TAB 0: POINT OF SALE & STORE STOCK */}
-            {activeTab === 'pos' && <AdminPosPanel onNotify={onNotify} />}
+            {/* Active Workspace Content */}
+            <div className="flex-1 min-w-0 w-full space-y-5 sm:space-y-6">
+              {/* Mobile Horizontal Navigation */}
+              <div className="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 pb-1">
+                {(
+                  [
+                    { id: 'reports', label: 'Reports', icon: BarChart3 },
+                    { id: 'pos', label: 'POS & Stock', icon: Receipt },
+                    { id: 'banking', label: 'Banking', icon: Landmark },
+                    { id: 'expenses', label: 'Expenses', icon: Wallet },
+                    { id: 'payroll', label: 'Payroll', icon: Users },
+                    { id: 'stock-purchases', label: 'Restocks', icon: Truck },
+                    { id: 'perfumes', label: 'Perfumes', icon: Package },
+                    { id: 'specials', label: 'Specials', icon: Flame },
+                    { id: 'combos', label: 'Combos', icon: Layers },
+                    { id: 'hampers', label: `Hampers (${liveHampers.length})`, icon: Gift },
+                    { id: 'coupons', label: 'Coupons', icon: Tag },
+                    { id: 'referrals', label: `Referrals (${referrals.length})`, icon: Share2 },
+                    { id: 'audit', label: `Audit (${auditLogs.length})`, icon: History },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`px-3.5 py-2 rounded-full text-[11px] font-semibold uppercase tracking-wider border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                          : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Overview Header & Quick Actions */}
+              <div className="space-y-4 border-b border-[#E5E5E5] pb-5">
+                <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[#525252]">
+                      <span className="font-semibold uppercase tracking-[0.14em]">
+                        Business & Storefront Suite
+                      </span>
+                      <span>·</span>
+                      <span>
+                        Signed in as <strong className="text-[#0A0A0A]">@{currentAdminUsername}</strong>
+                      </span>
+                    </div>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
+                      Store Control Center
+                    </h1>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePublishSnapshotClick}
+                      disabled={publishingSnapshot || !catalogueComplete}
+                      title={
+                        snapshotStatus
+                          ? `Public 1-read cache: ${snapshotStatus.count} perfumes (${(snapshotStatus.bytes / 1024).toFixed(0)} KB)`
+                          : 'Publish 1-read storefront catalogue cache'
+                      }
+                      className="px-3 sm:px-4 py-2.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 shrink-0 ${publishingSnapshot ? 'animate-spin' : ''}`}
+                      />
+                      <span className="truncate">
+                        {publishingSnapshot
+                          ? 'Syncing...'
+                          : snapshotStatus
+                            ? `Sync Cache (${snapshotStatus.count})`
+                            : 'Sync 1-Read Cache'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('specials')}
+                      className="px-3 sm:px-4 py-2.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">Specials Timer</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openCreatePerfume}
+                      className="col-span-2 sm:col-span-1 px-4 py-2.5 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-4 h-4 shrink-0" />
+                      <span>Add Perfume</span>
+                    </button>
+                  </div>
+                </div>
+
+                {activeTab !== 'reports' && (
+                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('perfumes');
+                        setInventoryFilter('all');
+                      }}
+                      className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 transition-colors min-w-0"
+                    >
+                      <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
+                        Live Perfumes
+                      </span>
+                      <span className="mt-1 block text-xl sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
+                        {livePerfumes.length}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[#525252] truncate">
+                        Published SKUs
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('specials')}
+                      className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 transition-colors min-w-0"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
+                          On Special
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold uppercase shrink-0 ${
+                            campaign.enabled ? 'text-[#A16207]' : 'text-[#737373]'
+                          }`}
+                        >
+                          {campaign.enabled ? 'Live' : 'Paused'}
+                        </span>
+                      </div>
+                      <span className="mt-1 block text-xl sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
+                        {specialPerfumes.length}
+                      </span>
+                      <AdminCountdownBadge endsAt={campaignDraft.endsAt} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('perfumes');
+                        setInventoryFilter('low-stock');
+                      }}
+                      className={`text-left bg-white border rounded-2xl p-3.5 transition-colors min-w-0 ${
+                        stockAlertPerfumes.length > 0
+                          ? 'border-[#FCA5A5] hover:border-[#DC2626]'
+                          : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
+                          Stock Alerts
+                        </span>
+                        {stockAlertPerfumes.length > 0 && (
+                          <AlertTriangle className="w-3.5 h-3.5 text-[#DC2626] shrink-0" />
+                        )}
+                      </div>
+                      <span
+                        className={`mt-1 block text-xl sm:text-2xl font-bold tabular-nums ${
+                          stockAlertPerfumes.length > 0 ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
+                        }`}
+                      >
+                        {stockAlertPerfumes.length}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[#525252] truncate">
+                        Low or out of stock
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('coupons')}
+                      className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 transition-colors min-w-0"
+                    >
+                      <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
+                        Active Coupons
+                      </span>
+                      <span className="mt-1 block text-xl sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
+                        {coupons.filter((c) => c.active).length}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[#525252] truncate">
+                        {coupons.length} total codes
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('referrals')}
+                      className="col-span-2 lg:col-span-1 text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3.5 transition-colors min-w-0"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="block text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] font-medium truncate">
+                          Influencers
+                        </span>
+                        {referralSummaryStats.pendingCount > 0 && (
+                          <span className="text-[10px] font-bold uppercase text-[#92400E] shrink-0">
+                            {referralSummaryStats.pendingCount} new
+                          </span>
+                        )}
+                      </div>
+                      <span className="mt-1 block text-xl sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
+                        {referrals.filter((r) => r.active).length}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] text-[#525252] truncate tabular-nums">
+                        Owed {formatPrice(referralSummaryStats.totalOwed)}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* NEW BUSINESS OPERATIONS & FINANCE PANELS */}
+              {activeTab === 'reports' && (
+                <AdminReportsPanel
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                  onNotify={onNotify}
+                />
+              )}
+              {activeTab === 'stock-purchases' && (
+                <AdminStockPurchasesPanel onNotify={onNotify} />
+              )}
+              {activeTab === 'banking' && <AdminBankingPanel onNotify={onNotify} />}
+              {activeTab === 'expenses' && <AdminExpensesPanel onNotify={onNotify} />}
+              {activeTab === 'payroll' && <AdminPayrollPanel onNotify={onNotify} />}
+
+              {/* TAB 0: POINT OF SALE & STORE STOCK */}
+              {activeTab === 'pos' && <AdminPosPanel onNotify={onNotify} />}
 
             {/* TAB 1: PERFUMES CRUD */}
             {activeTab === 'perfumes' && (
@@ -8636,6 +8743,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <option value="referral-attribution">Referral Attributions</option>
                       <option value="referral-sale">Referral Sales Ledger</option>
                       <option value="referral-partner">Partner Portal</option>
+                      <option value="pos">POS & Store Stock</option>
+                      <option value="stock-purchase">Stock Purchases</option>
+                      <option value="banking">Banking & Savings</option>
+                      <option value="expenses">Business Expenses</option>
+                      <option value="payroll">Employees & Payroll</option>
                     </select>
 
                     <select
@@ -8704,6 +8816,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           'referral-attribution': 'Referral Attrib.',
                           'referral-sale': 'Referral Sale',
                           'referral-partner': 'Partner Portal',
+                          pos: 'POS Sale',
+                          banking: 'Banking',
+                          expenses: 'Expenses',
+                          payroll: 'Payroll',
+                          'stock-purchase': 'Stock Restock',
                         };
 
                         return (
@@ -8764,6 +8881,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
             )}
+            </div>
           </div>
         )}
       </main>
