@@ -354,6 +354,14 @@ interface StoreContextValue {
     isNewArrival: boolean
   ) => Promise<void>;
   importStarterCatalogue: () => Promise<number>;
+  overwritePerfumesCatalogue: (
+    products: FragranceProduct[],
+    sourceLabel?: string
+  ) => Promise<{
+    deletedCount: number;
+    importedCount: number;
+    snapshotPublished: boolean;
+  }>;
   saveCoupon: (input: CouponInput, isEdit?: boolean) => Promise<void>;
   toggleCouponActive: (coupon: Coupon) => Promise<void>;
   deleteCoupon: (code: string) => Promise<void>;
@@ -719,7 +727,7 @@ type CompactPerfumeTuple = {
   d: string;
   im: string;
   nt: [string[], string[], string[]];
-  sz: [string, number | null, 0 | 1][];
+  sz: ([string, number | null, 0 | 1] | [string, number | null, 0 | 1, number])[];
   av: FragranceProduct['availability'];
   ab?: ('mz' | 'mb')[];
   bst?: { mz?: number; mb?: number };
@@ -727,6 +735,7 @@ type CompactPerfumeTuple = {
   bs?: 1;
   ub?: 1;
   na?: 1;
+  in?: 1;
   cm?: number;
   sp?: 1;
   spl?: string;
@@ -783,7 +792,11 @@ function encodeCompactPerfumes(items: FragranceProduct[]): string {
       d: p.description,
       im: p.image,
       nt: [p.notes.top, p.notes.heart, p.notes.base],
-      sz: p.sizes.map((s) => [s.size, s.price, s.available ? 1 : 0]),
+      sz: p.sizes.map((s) =>
+        typeof s.stockPrice === 'number' && Number.isFinite(s.stockPrice)
+          ? [s.size, s.price, s.available ? 1 : 0, s.stockPrice]
+          : [s.size, s.price, s.available ? 1 : 0]
+      ),
       av: p.availability,
     };
     if (p.isSampleListing) obj.sm = 1;
@@ -800,6 +813,7 @@ function encodeCompactPerfumes(items: FragranceProduct[]): string {
     if (p.bestseller) obj.bs = 1;
     if (p.isUnboxed) obj.ub = 1;
     if (p.isNewArrival) obj.na = 1;
+    if (p.isInukaProduct) obj.in = 1;
     if (p.createdAtMs) obj.cm = p.createdAtMs;
     if (p.onSpecial) obj.sp = 1;
     if (p.specialLabel) obj.spl = p.specialLabel;
@@ -845,6 +859,9 @@ function decodeCompactPerfumes(jsonStr: string): FragranceProduct[] {
           size: tuple[0],
           price: tuple[1],
           available: Boolean(tuple[2]),
+          ...(tuple.length > 3 && typeof tuple[3] === 'number'
+            ? { stockPrice: tuple[3] }
+            : {}),
         }))
         : []
     ),
@@ -862,6 +879,7 @@ function decodeCompactPerfumes(jsonStr: string): FragranceProduct[] {
     bestseller: Boolean(row.bs),
     isUnboxed: Boolean(row.ub),
     isNewArrival: Boolean(row.na),
+    isInukaProduct: Boolean(row.in),
     createdAtMs: typeof row.cm === 'number' ? row.cm : undefined,
     onSpecial: Boolean(row.sp),
     specialLabel: row.spl ? String(row.spl) : '',
@@ -1386,6 +1404,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const publicReferralsSyncedRef = useRef(false);
   const snapshotPublishTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const adminSnapshotCheckedRef = useRef(false);
+  const bulkOverwriteInProgressRef = useRef(false);
   const livePerfumesRef = useRef<FragranceProduct[]>(livePerfumes);
   livePerfumesRef.current = livePerfumes;
 
@@ -1626,28 +1645,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
+        if (bulkOverwriteInProgressRef.current) return;
         const items = snapshot.docs.map((docSnap) =>
           mapPerfumeDoc(docSnap.id, docSnap.data())
         );
         items.sort((a, b) => a.name.localeCompare(b.name));
         recordFirestoreRead('admin:perfumes-snapshot', items.length, 0);
 
-        // Merge with existing catalogue to preserve all house listings
-        const baseList =
-          livePerfumesRef.current.length >= fragranceCatalogue.length
-            ? livePerfumesRef.current
-            : fragranceCatalogue;
-        const merged =
-          items.length >= fragranceCatalogue.length
-            ? items
-            : mergePerfumeLists(baseList, items);
-
-        setLivePerfumes(merged);
+        livePerfumesRef.current = items;
+        setLivePerfumes(items);
         setCatalogueComplete(true);
         setCatalogueHasMore(false);
         setCatalogueError(null);
         setCatalogueLoading(false);
-        writePerfumesCache(merged, true);
+        writePerfumesCache(items, true);
       },
       (error) => {
         setCatalogueLoading(false);
@@ -4406,6 +4417,176 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       handleFirestoreError(error, OperationType.WRITE, 'perfumes');
     }
   }, [requireOwnerUid, scheduleDebouncedSnapshotPublish, writeAuditLog]);
+
+  const overwritePerfumesCatalogue = useCallback(
+    async (
+      products: FragranceProduct[],
+      sourceLabel = 'arabian-perfume-hut (Stock)'
+    ): Promise<{
+      deletedCount: number;
+      importedCount: number;
+      snapshotPublished: boolean;
+    }> => {
+      const ownerUid = requireOwnerUid();
+      if (!Array.isArray(products) || products.length === 0) {
+        throw new Error('No perfumes found to overwrite with.');
+      }
+
+      if (snapshotPublishTimeoutRef.current) {
+        clearTimeout(snapshotPublishTimeoutRef.current);
+        snapshotPublishTimeoutRef.current = null;
+      }
+
+      bulkOverwriteInProgressRef.current = true;
+      try {
+        const existingSnap = await getDocs(collection(db, 'perfumes'));
+        const incomingIds = new Set(products.map((p) => p.id));
+        const docsToDelete = existingSnap.docs.filter((d) => !incomingIds.has(d.id));
+
+        const DELETE_CHUNK = 350;
+        for (let i = 0; i < docsToDelete.length; i += DELETE_CHUNK) {
+          const chunk = docsToDelete.slice(i, i + DELETE_CHUNK);
+          const delBatch = writeBatch(db);
+          for (const d of chunk) {
+            delBatch.delete(doc(db, 'perfumes', d.id));
+          }
+          await delBatch.commit();
+        }
+
+        const sanitizedProducts: FragranceProduct[] = products.map((item) => {
+          const cleanName = sanitizeText(item.name, 140) || 'Imported Perfume';
+          const cleanBrand = sanitizeText(item.brand, 100) || 'AuraHut Collection';
+          const cleanBranchStock = normalizeBranchStock(item.branchStock) ?? {
+            manzini: 0,
+            mbabane: 0,
+          };
+          const totalQty =
+            (cleanBranchStock.manzini ?? 0) + (cleanBranchStock.mbabane ?? 0);
+          const cleanAvailability =
+            item.availability === 'Out of Stock' || totalQty <= 0
+              ? 'Out of Stock'
+              : item.availability;
+          const cleanBranches =
+            cleanAvailability === 'Out of Stock'
+              ? []
+              : normalizeBranches(
+                  item.availableBranches && item.availableBranches.length > 0
+                    ? item.availableBranches
+                    : [
+                        ...(cleanBranchStock.manzini ? (['manzini'] as const) : []),
+                        ...(cleanBranchStock.mbabane ? (['mbabane'] as const) : []),
+                      ]
+                );
+          const cleanSizes = normalizeAndDedupeSizes(item.sizes.slice(0, 12));
+          const finalSizes =
+            cleanSizes.length > 0
+              ? cleanSizes
+              : [{ size: '100ml', price: null, available: true }];
+
+          return {
+            ...item,
+            slug: (item.slug || slugifyId(`${cleanBrand}-${cleanName}`) || item.id).slice(0, 160),
+            isSampleListing: false,
+            name: cleanName,
+            brand: cleanBrand,
+            concentration: sanitizeText(item.concentration, 100) || 'Eau de Parfum',
+            description: (
+              sanitizeText(item.description, 2000) ||
+              `${cleanName} by ${cleanBrand} — stocked at AuraHut Co.`
+            ).slice(0, 2000),
+            image: (item.image.trim() || '/images/perfume-placeholder.png').slice(0, 500),
+            notes: {
+              top: (item.notes?.top ?? []).map((n) => sanitizeText(n, 60)).filter(Boolean).slice(0, 10),
+              heart: (item.notes?.heart ?? []).map((n) => sanitizeText(n, 60)).filter(Boolean).slice(0, 10),
+              base: (item.notes?.base ?? []).map((n) => sanitizeText(n, 60)).filter(Boolean).slice(0, 10),
+            },
+            sizes: finalSizes,
+            availability: cleanAvailability,
+            availableBranches: cleanBranches,
+            branchStock: cleanBranchStock,
+            isInukaProduct: Boolean(item.isInukaProduct),
+            onSpecial: Boolean(item.onSpecial),
+            specialLabel: sanitizeText(item.specialLabel ?? '', 60),
+            specialDiscountType: item.specialDiscountType === 'fixed' ? 'fixed' : 'percentage',
+            specialDiscountPercent: Math.min(90, Math.max(0, Number(item.specialDiscountPercent ?? 0) || 0)),
+            specialDiscountAmount: Math.min(50000, Math.max(0, Number(item.specialDiscountAmount ?? 0) || 0)),
+            createdAtMs: item.createdAtMs ?? Date.now(),
+          };
+        });
+
+        const WRITE_CHUNK = 300;
+        for (let i = 0; i < sanitizedProducts.length; i += WRITE_CHUNK) {
+          const chunk = sanitizedProducts.slice(i, i + WRITE_CHUNK);
+          const batch = writeBatch(db);
+          for (const item of chunk) {
+            const ref = doc(db, 'perfumes', item.id);
+            batch.set(ref, {
+              slug: item.slug,
+              isSampleListing: false,
+              name: item.name,
+              brand: item.brand,
+              category: item.category,
+              concentration: item.concentration,
+              description: item.description,
+              image: item.image,
+              notes: item.notes,
+              sizes: item.sizes,
+              availability: item.availability,
+              availableBranches: item.availableBranches ?? [],
+              branchStock: item.branchStock ?? { manzini: 0, mbabane: 0 },
+              featured: Boolean(item.featured),
+              bestseller: Boolean(item.bestseller),
+              isUnboxed: Boolean(item.isUnboxed),
+              isNewArrival: Boolean(item.isNewArrival),
+              isInukaProduct: Boolean(item.isInukaProduct),
+              onSpecial: Boolean(item.onSpecial),
+              specialLabel: item.specialLabel ?? '',
+              specialDiscountType: item.specialDiscountType ?? 'percentage',
+              specialDiscountPercent: item.specialDiscountPercent ?? 0,
+              specialDiscountAmount: item.specialDiscountAmount ?? 0,
+              ownerUid,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await batch.commit();
+        }
+
+        const sorted = [...sanitizedProducts].sort((a, b) => a.name.localeCompare(b.name));
+        livePerfumesRef.current = sorted;
+        setLivePerfumes(sorted);
+        setCatalogueComplete(true);
+        setCatalogueHasMore(false);
+        setCatalogueError(null);
+        setCatalogueLoading(false);
+        writePerfumesCache(sorted, true);
+
+        void writeAuditLog({
+          action: 'import',
+          section: 'perfume',
+          targetId: 'stock-overwrite-import',
+          targetLabel: `${sourceLabel} (${sorted.length} SKUs)`,
+          summary: `Overwrote perfume stock from ${sourceLabel}: removed ${docsToDelete.length} old listings and imported ${sorted.length} perfumes.`,
+          changes: [
+            `Removed ${docsToDelete.length} previous perfume documents`,
+            `Imported ${sorted.length} perfumes with live Manzini & Mbabane counts`,
+          ],
+        }).catch(() => { });
+
+        const snapRes = await publishCatalogueSnapshot(sorted);
+        return {
+          deletedCount: docsToDelete.length,
+          importedCount: sorted.length,
+          snapshotPublished: snapRes.ok,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'perfumes');
+      } finally {
+        bulkOverwriteInProgressRef.current = false;
+      }
+    },
+    [publishCatalogueSnapshot, requireOwnerUid, writeAuditLog]
+  );
 
   const saveCoupon = useCallback(
     async (input: CouponInput, isEdit = false): Promise<void> => {
@@ -8053,6 +8234,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       togglePerfumeSpecial,
       togglePerfumeNewArrival,
       importStarterCatalogue,
+      overwritePerfumesCatalogue,
       saveCoupon,
       toggleCouponActive,
       deleteCoupon,
@@ -8201,6 +8383,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       togglePerfumeSpecial,
       togglePerfumeNewArrival,
       importStarterCatalogue,
+      overwritePerfumesCatalogue,
       saveCoupon,
       toggleCouponActive,
       deleteCoupon,

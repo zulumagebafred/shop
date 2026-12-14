@@ -715,6 +715,10 @@ export type AppPage =
   | 'gifts'
   | 'stores'
   | 'about'
+  | 'privacy-policy'
+  | 'return-policy'
+  | 'shipping-policy'
+  | 'terms-of-service'
   | 'referral-auth'
   | 'referral-dashboard'
   | 'admin';

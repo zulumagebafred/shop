@@ -37,6 +37,30 @@
   }
 }
 
+@utility admin-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(10, 10, 10, 0.16) transparent;
+  &::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba(10, 10, 10, 0.15);
+    border-radius: 9999px;
+  }
+  &:hover::-webkit-scrollbar-thumb {
+    background-color: rgba(10, 10, 10, 0.32);
+  }
+}
+
+@utility perf-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 420px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

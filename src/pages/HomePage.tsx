@@ -23,7 +23,7 @@ import {
 import { DecantLineupViewer, DecantViewerSelection } from '../components/DecantLineupViewer';
 import { HouseLogo } from '../components/HouseLogo';
 import { ProductCard } from '../components/ProductCard';
-import { ResilientImage } from '../components/ResilientImage';
+import { prewarmImage, ResilientImage } from '../components/ResilientImage';
 import { RevealSection } from '../components/RevealSection';
 import { WeeklyFiveMlSection } from '../components/WeeklyFiveMlSection';
 import { formatPrice, siteConfig } from '../config/siteConfig';
@@ -325,12 +325,11 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
   useEffect(() => {
     if (slideshowPerfumes.length <= 1) return;
     const nextIdx = (safeSlideIndex + 1) % slideshowPerfumes.length;
+    const prevIdx = (safeSlideIndex - 1 + slideshowPerfumes.length) % slideshowPerfumes.length;
     const nextImg = slideshowPerfumes[nextIdx]?.image?.trim();
-    if (!nextImg) return;
-    const preloader = new Image();
-    preloader.decoding = 'async';
-    preloader.referrerPolicy = 'no-referrer';
-    preloader.src = nextImg;
+    const prevImg = slideshowPerfumes[prevIdx]?.image?.trim();
+    if (nextImg) prewarmImage(nextImg, 'card');
+    if (prevImg && prevImg !== nextImg) prewarmImage(prevImg, 'card');
   }, [slideshowPerfumes, safeSlideIndex]);
 
   if (heroBooting) {
@@ -341,23 +340,23 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
       >
         <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-6 items-center">
           <div className="lg:col-span-6 space-y-5 flex flex-col items-center lg:items-start">
-            <div className="h-3.5 w-32 rounded bg-white/15 animate-pulse" />
+            <div className="h-3.5 w-32 rounded bg-white/15" />
             <div className="space-y-3 w-full max-w-md flex flex-col items-center lg:items-start">
-              <div className="h-12 sm:h-14 w-3/4 rounded-xl bg-white/15 animate-pulse" />
-              <div className="h-12 sm:h-14 w-2/3 rounded-xl bg-[#FACC15]/25 animate-pulse" />
+              <div className="h-12 sm:h-14 w-3/4 rounded-xl bg-white/15" />
+              <div className="h-12 sm:h-14 w-2/3 rounded-xl bg-[#FACC15]/25" />
             </div>
             <div className="flex gap-2 w-full max-w-md justify-center lg:justify-start pt-1">
               {[0, 1, 2, 3].map((slot) => (
                 <div
                   key={slot}
-                  className="flex-1 min-w-[58px] max-w-[84px] h-[64px] rounded-xl border border-white/10 bg-white/[0.05] animate-pulse"
+                  className="flex-1 min-w-[58px] max-w-[84px] h-[64px] rounded-xl border border-white/10 bg-white/[0.05]"
                 />
               ))}
             </div>
-            <div className="h-11 w-44 rounded-full bg-[#FACC15]/30 animate-pulse mt-2" />
+            <div className="h-11 w-44 rounded-full bg-[#FACC15]/30 mt-2" />
           </div>
           <div className="lg:col-span-6 h-[300px] sm:h-[360px] lg:h-[400px] flex items-center justify-center">
-            <div className="w-[170px] sm:w-[205px] h-[270px] sm:h-[325px] rounded-2xl bg-white/10 border border-white/15 animate-pulse" />
+            <div className="w-[170px] sm:w-[205px] h-[270px] sm:h-[325px] rounded-2xl bg-white/10 border border-white/15" />
           </div>
         </div>
       </div>
@@ -747,8 +746,8 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
                           src={product.image}
                           alt={`${product.name} by ${product.brand}`}
                           fallbackTitle={product.name}
-                          loading={isCenter ? 'eager' : 'lazy'}
-                          fetchPriority={isCenter ? 'high' : 'low'}
+                          loading="eager"
+                          fetchPriority={isCenter ? 'high' : 'auto'}
                           variant="card"
                           className="w-full h-full object-cover object-center saturate-[1.12] contrast-[1.03] transition-transform duration-500 ease-out group-hover:scale-105"
                         />
@@ -1216,6 +1215,30 @@ export const HomePage: React.FC<HomePageProps> = ({
   const slideshowPerfumes = showingNewArrivals
     ? newArrivalsPerfumes
     : specialPerfumes;
+
+  useEffect(() => {
+    const priorityItems = (slideshowPerfumes.length > 0 ? slideshowPerfumes : availablePerfumes).slice(0, 6);
+    if (priorityItems.length === 0) return;
+
+    const warmAll = () => {
+      for (const item of priorityItems) {
+        if (item?.image) prewarmImage(item.image, 'card');
+      }
+    };
+
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    if (typeof idleWindow.requestIdleCallback === 'function') {
+      const id = idleWindow.requestIdleCallback(warmAll, { timeout: 1200 });
+      return () => idleWindow.cancelIdleCallback?.(id);
+    }
+
+    const timer = window.setTimeout(warmAll, 150);
+    return () => window.clearTimeout(timer);
+  }, [slideshowPerfumes, availablePerfumes]);
 
   const activeDecant = siteContent.decantsSection.tiers[activeDecantIndex];
 

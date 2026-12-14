@@ -449,7 +449,7 @@ export const WeeklyFiveMlSection: React.FC<WeeklyFiveMlSectionProps> = React.mem
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  {activeLineup.under500Picks.map((item) => {
+                  {activeLineup.under500Picks.map((item, idx) => {
                     const p = item.product;
                     const isChosen = effectiveSelectedUnder500Ids.includes(p.id);
                     const choiceOrder = effectiveSelectedUnder500Ids.indexOf(p.id) + 1;
@@ -476,6 +476,8 @@ export const WeeklyFiveMlSection: React.FC<WeeklyFiveMlSectionProps> = React.mem
                             src={p.image}
                             alt={`${p.name} by ${p.brand}`}
                             fallbackTitle={p.name}
+                            loading="eager"
+                            fetchPriority={idx < 4 ? 'high' : 'auto'}
                             className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${isChosen ? '' : 'opacity-75'
                               }`}
                           />
@@ -619,6 +621,7 @@ export const WeeklyFiveMlSection: React.FC<WeeklyFiveMlSectionProps> = React.mem
                             src={p.image}
                             alt={`${p.name} by ${p.brand}`}
                             fallbackTitle={p.name}
+                            loading="eager"
                             className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-105 ${lockedOut
                               ? 'opacity-45 grayscale-[35%]'
                               : isChosen
@@ -856,6 +859,7 @@ export const WeeklyFiveMlSection: React.FC<WeeklyFiveMlSectionProps> = React.mem
                         src={p.image}
                         alt={`${p.name} by ${p.brand}`}
                         fallbackTitle={p.name}
+                        loading="eager"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <span className="absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded bg-[#0A0A0A] text-[#FACC15] text-[10px] font-bold uppercase tracking-wider max-w-[70%] truncate">

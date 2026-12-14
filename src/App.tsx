@@ -41,6 +41,9 @@ const StoresPage = lazy(() =>
 const AboutPage = lazy(() =>
   import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
+const PolicyPage = lazy(() =>
+  import('./pages/PolicyPage').then((m) => ({ default: m.PolicyPage }))
+);
 const AdminDashboardPage = lazy(() =>
   import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
 );
@@ -385,7 +388,7 @@ function AppContent() {
       : window.setTimeout(() => {
           void import('./pages/ShopPage');
           void import('./pages/ProductDetailPage');
-        }, 800);
+        }, 650);
 
     return () => {
       window.removeEventListener('pageshow', onPageShow);
@@ -1189,6 +1192,16 @@ function AppContent() {
 
               {currentPage === 'about' && (
                 <AboutPage onNavigate={(p) => handleNavigate(p)} />
+              )}
+
+              {(currentPage === 'privacy-policy' ||
+                currentPage === 'return-policy' ||
+                currentPage === 'shipping-policy' ||
+                currentPage === 'terms-of-service') && (
+                <PolicyPage
+                  policy={currentPage}
+                  onNavigate={(p) => handleNavigate(p)}
+                />
               )}
 
               {currentPage === 'referral-auth' && (

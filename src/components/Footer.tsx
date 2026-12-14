@@ -256,7 +256,50 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenBasket }) => {
           </div>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col items-center justify-center text-center gap-1.5 text-xs text-white/60">
+        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col items-center justify-center text-center gap-4 text-xs text-white/60">
+          <nav
+            aria-label="Store policies and legal information"
+            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-white/80"
+          >
+            <button
+              type="button"
+              onClick={() => onNavigate('privacy-policy')}
+              className="hover:text-[#FACC15] transition-colors"
+            >
+              Privacy Policy
+            </button>
+            <span className="text-white/25 select-none" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('return-policy')}
+              className="hover:text-[#FACC15] transition-colors"
+            >
+              Return Policy
+            </button>
+            <span className="text-white/25 select-none" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('shipping-policy')}
+              className="hover:text-[#FACC15] transition-colors"
+            >
+              Shipping Policy
+            </button>
+            <span className="text-white/25 select-none" aria-hidden="true">
+              ·
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate('terms-of-service')}
+              className="hover:text-[#FACC15] transition-colors"
+            >
+              Terms of Service
+            </button>
+          </nav>
+
           <p>
             © {new Date().getFullYear()} {siteConfig.brandName} — Eswatini. All rights reserved.{' '}
             <span className="hidden sm:inline text-white/35 mx-1.5" aria-hidden="true">

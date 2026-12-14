@@ -11,6 +11,7 @@ interface ResilientImageProps {
   loading?: 'eager' | 'lazy';
   fetchPriority?: 'high' | 'low' | 'auto';
   variant?: ImageVariant;
+  sizes?: string;
 }
 
 const KNOWN_LOCAL_BASE_PATHS = new Set<string>([
@@ -49,6 +50,30 @@ const KNOWN_LOCAL_BASE_PATHS = new Set<string>([
   '/assets/aistudio/WhatsApp_Image_2026-11-18_at_11.26.24_AM_f359d9b2',
 ]);
 
+const MAX_CACHE_SIZE = 600;
+const decodedImageCache = new Set<string>();
+const failedImageCache = new Set<string>();
+const inflightPrewarms = new Set<string>();
+
+function rememberDecoded(key: string) {
+  if (!key) return;
+  if (decodedImageCache.size >= MAX_CACHE_SIZE) {
+    const oldest = decodedImageCache.values().next().value;
+    if (oldest) decodedImageCache.delete(oldest);
+  }
+  decodedImageCache.add(key);
+  failedImageCache.delete(key);
+}
+
+function rememberFailed(key: string) {
+  if (!key) return;
+  if (failedImageCache.size >= 200) {
+    const oldest = failedImageCache.values().next().value;
+    if (oldest) failedImageCache.delete(oldest);
+  }
+  failedImageCache.add(key);
+}
+
 function isSafeImageUrl(url: string): boolean {
   if (!url) return false;
   if (url.startsWith('/')) return true;
@@ -57,7 +82,7 @@ function isSafeImageUrl(url: string): boolean {
   return false;
 }
 
-function resolveOptimizedPaths(
+export function resolveOptimizedPaths(
   rawSrc: string,
   variant: ImageVariant
 ): {
@@ -99,6 +124,44 @@ function resolveOptimizedPaths(
   return { webpSrc: null, fallbackSrc: normalized };
 }
 
+function isConnectionConstrained(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const conn = (
+    navigator as Navigator & {
+      connection?: { saveData?: boolean; effectiveType?: string };
+    }
+  ).connection;
+  return Boolean(
+    conn?.saveData || conn?.effectiveType === 'slow-2g' || conn?.effectiveType === '2g'
+  );
+}
+
+export function prewarmImage(rawSrc: string, variant: ImageVariant = 'card'): void {
+  if (typeof window === 'undefined' || !rawSrc || isConnectionConstrained()) return;
+  const { webpSrc, fallbackSrc } = resolveOptimizedPaths(rawSrc, variant);
+  const targetUrl = webpSrc || fallbackSrc;
+  if (!targetUrl || decodedImageCache.has(targetUrl) || inflightPrewarms.has(targetUrl)) {
+    return;
+  }
+
+  inflightPrewarms.add(targetUrl);
+  const img = new Image();
+  img.decoding = 'async';
+  img.referrerPolicy = 'no-referrer';
+  img.onload = () => {
+    inflightPrewarms.delete(targetUrl);
+    rememberDecoded(targetUrl);
+    if (fallbackSrc) rememberDecoded(fallbackSrc);
+  };
+  img.onerror = () => {
+    inflightPrewarms.delete(targetUrl);
+  };
+  img.src = targetUrl;
+  if (typeof img.decode === 'function') {
+    img.decode().catch(() => {});
+  }
+}
+
 export const ResilientImage: React.FC<ResilientImageProps> = React.memo(({
   src,
   alt,
@@ -107,28 +170,43 @@ export const ResilientImage: React.FC<ResilientImageProps> = React.memo(({
   loading = 'lazy',
   fetchPriority = 'auto',
   variant = 'card',
+  sizes,
 }) => {
-  const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
-  const hasError = failedSrc === src;
-  const isLoaded = loadedSrc === src;
+  const { webpSrc, fallbackSrc } = resolveOptimizedPaths(src, variant);
+  const cacheKey = webpSrc || fallbackSrc || src;
+
+  const [failedSrc, setFailedSrc] = useState<string | null>(() =>
+    cacheKey && failedImageCache.has(cacheKey) ? cacheKey : null
+  );
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(() =>
+    cacheKey && decodedImageCache.has(cacheKey) ? cacheKey : null
+  );
+
+  const hasError = failedSrc === cacheKey;
+  const isLoaded =
+    loadedSrc === cacheKey || (Boolean(cacheKey) && decodedImageCache.has(cacheKey));
 
   useEffect(() => {
-    if (failedSrc && failedSrc !== src) {
+    if (cacheKey && decodedImageCache.has(cacheKey)) {
+      setLoadedSrc(cacheKey);
+      setFailedSrc(null);
+      return;
+    }
+    if (failedSrc && failedSrc !== cacheKey) {
       setFailedSrc(null);
     }
-  }, [src, failedSrc]);
+  }, [cacheKey, failedSrc]);
 
   const handleImgRef = useCallback(
     (node: HTMLImageElement | null) => {
-      if (node && node.complete && node.naturalWidth > 0) {
-        setLoadedSrc(src);
+      if (node && node.complete && node.naturalWidth > 0 && cacheKey) {
+        rememberDecoded(cacheKey);
+        if (fallbackSrc) rememberDecoded(fallbackSrc);
+        setLoadedSrc(cacheKey);
       }
     },
-    [src]
+    [cacheKey, fallbackSrc]
   );
-
-  const { webpSrc, fallbackSrc } = resolveOptimizedPaths(src, variant);
 
   if (hasError || !fallbackSrc) {
     return (
@@ -153,13 +231,21 @@ export const ResilientImage: React.FC<ResilientImageProps> = React.memo(({
       ref={handleImgRef}
       src={fallbackSrc}
       alt={alt}
+      sizes={sizes}
       loading={loading}
       decoding="async"
       fetchPriority={fetchPriority}
       referrerPolicy="no-referrer"
-      onLoad={() => setLoadedSrc(src)}
-      onError={() => setFailedSrc(src)}
-      className={`${className} transition-opacity duration-200 ${
+      onLoad={() => {
+        if (cacheKey) rememberDecoded(cacheKey);
+        if (fallbackSrc) rememberDecoded(fallbackSrc);
+        setLoadedSrc(cacheKey);
+      }}
+      onError={() => {
+        if (cacheKey) rememberFailed(cacheKey);
+        setFailedSrc(cacheKey);
+      }}
+      className={`${className} transition-opacity duration-150 ${
         isLoaded ? 'opacity-100' : 'opacity-0'
       }`}
     />
@@ -170,7 +256,7 @@ export const ResilientImage: React.FC<ResilientImageProps> = React.memo(({
       {!isLoaded && (
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-[#EFEFF1] animate-pulse"
+          className="absolute inset-0 bg-[#F3F3F5]"
         />
       )}
       {webpSrc ? (

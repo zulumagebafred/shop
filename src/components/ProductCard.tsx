@@ -15,7 +15,7 @@ import {
   getProductPriceSummary,
   parseVolumeMl,
 } from '../utils/pricing';
-import { ResilientImage } from './ResilientImage';
+import { prewarmImage, ResilientImage } from './ResilientImage';
 
 interface ProductCardProps {
   product: FragranceProduct;
@@ -147,15 +147,19 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
       viewport={disableEntranceAnimation ? undefined : { once: true, amount: 0.04 }}
       whileHover={{ y: -2 }}
       transition={{
-        duration: 0.2,
-        delay: disableEntranceAnimation ? 0 : Math.min(index * 0.025, 0.1),
+        duration: 0.18,
+        delay: disableEntranceAnimation ? 0 : Math.min(index * 0.02, 0.08),
         ease: [0.16, 1, 0.3, 1],
       }}
-      className="group bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3 flex flex-col h-full transition-colors duration-200 hover:shadow-[0_14px_32px_-14px_rgba(0,0,0,0.1)]"
+      onMouseEnter={() => prewarmImage(product.image, 'detail')}
+      className={`group bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3 flex flex-col h-full transition-colors duration-200 hover:shadow-[0_14px_32px_-14px_rgba(0,0,0,0.1)] ${
+        index >= 6 ? 'perf-card' : ''
+      }`}
     >
       <button
         type="button"
         onClick={() => onViewDetails(product)}
+        onFocus={() => prewarmImage(product.image, 'detail')}
         className="relative aspect-[4/3] w-full overflow-hidden rounded-xl bg-white border border-[#F0F0F0] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
       >
         <ResilientImage
@@ -165,7 +169,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           loading={imageLoading}
           fetchPriority={fetchPriority}
           variant="card"
-          className="w-full h-full object-cover saturate-[1.12] contrast-[1.03] transition-transform duration-400 ease-out group-hover:scale-[1.03]"
+          className="w-full h-full object-cover saturate-[1.12] contrast-[1.03] transition-transform duration-300 ease-out group-hover:scale-[1.03]"
         />
         {(product.availability !== 'In Stock' ||
           hasDiscount ||
