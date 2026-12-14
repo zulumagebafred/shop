@@ -256,51 +256,51 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenBasket }) => {
           </div>
         </div>
 
-        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col items-center justify-center text-center gap-4 text-xs text-white/60">
+        <div className="mt-12 pt-8 border-t border-white/10 flex flex-col items-center justify-center text-center gap-6 sm:gap-4 text-xs text-white/60">
           <nav
             aria-label="Store policies and legal information"
-            className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs text-white/80"
+            className="grid grid-cols-2 gap-2.5 w-full max-w-sm sm:w-auto sm:max-w-none sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-x-5 sm:gap-y-2 text-xs text-white/85"
           >
             <button
               type="button"
               onClick={() => onNavigate('privacy-policy')}
-              className="hover:text-[#FACC15] transition-colors"
+              className="w-full sm:w-auto py-2.5 px-3 sm:p-0 rounded-xl sm:rounded-none bg-white/[0.04] sm:bg-transparent border border-white/10 sm:border-0 hover:border-white/30 hover:text-[#FACC15] transition-colors text-center"
             >
               Privacy Policy
             </button>
-            <span className="text-white/25 select-none" aria-hidden="true">
+            <span className="hidden sm:inline text-white/25 select-none" aria-hidden="true">
               ·
             </span>
             <button
               type="button"
               onClick={() => onNavigate('return-policy')}
-              className="hover:text-[#FACC15] transition-colors"
+              className="w-full sm:w-auto py-2.5 px-3 sm:p-0 rounded-xl sm:rounded-none bg-white/[0.04] sm:bg-transparent border border-white/10 sm:border-0 hover:border-white/30 hover:text-[#FACC15] transition-colors text-center"
             >
               Return Policy
             </button>
-            <span className="text-white/25 select-none" aria-hidden="true">
+            <span className="hidden sm:inline text-white/25 select-none" aria-hidden="true">
               ·
             </span>
             <button
               type="button"
               onClick={() => onNavigate('shipping-policy')}
-              className="hover:text-[#FACC15] transition-colors"
+              className="w-full sm:w-auto py-2.5 px-3 sm:p-0 rounded-xl sm:rounded-none bg-white/[0.04] sm:bg-transparent border border-white/10 sm:border-0 hover:border-white/30 hover:text-[#FACC15] transition-colors text-center"
             >
               Shipping Policy
             </button>
-            <span className="text-white/25 select-none" aria-hidden="true">
+            <span className="hidden sm:inline text-white/25 select-none" aria-hidden="true">
               ·
             </span>
             <button
               type="button"
               onClick={() => onNavigate('terms-of-service')}
-              className="hover:text-[#FACC15] transition-colors"
+              className="w-full sm:w-auto py-2.5 px-3 sm:p-0 rounded-xl sm:rounded-none bg-white/[0.04] sm:bg-transparent border border-white/10 sm:border-0 hover:border-white/30 hover:text-[#FACC15] transition-colors text-center"
             >
               Terms of Service
             </button>
           </nav>
 
-          <p>
+          <p className="leading-relaxed">
             © {new Date().getFullYear()} {siteConfig.brandName} — Eswatini. All rights reserved.{' '}
             <span className="hidden sm:inline text-white/35 mx-1.5" aria-hidden="true">
               ·
