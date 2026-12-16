@@ -36,6 +36,7 @@ import {
   Search,
   Share2,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Tag,
   Trash2,
@@ -49,6 +50,11 @@ import { AdminOfflineIndicator, AdminPWAInstallButton } from '../components/Admi
 import { ResilientImage } from '../components/ResilientImage';
 import { SearchablePerfumeSelect } from '../components/SearchablePerfumeSelect';
 
+import type { RolePreviewConfig } from '../components/AdminAccessPanel';
+
+const AdminAccessPanel = lazy(() =>
+  import('../components/AdminAccessPanel').then((m) => ({ default: m.AdminAccessPanel }))
+);
 const AdminAssetsPanel = lazy(() =>
   import('../components/AdminAssetsPanel').then((m) => ({ default: m.AdminAssetsPanel }))
 );
@@ -88,9 +94,9 @@ import {
   HER_HAMPER_IMAGE,
   HIM_HAMPER_IMAGE,
 } from '../data/hampers';
-import { isAuthorizedAdminEmail } from '../lib/firebase';
 import { lockPWAInstall, unlockPWAInstallForAdmin } from '../hooks/usePWAInstall';
 import {
+  AdminTab,
   AuditAction,
   AuditLogEntry,
   AuditSection,
@@ -136,11 +142,17 @@ import {
   normalizeBranches,
 } from '../utils/branches';
 import {
+  AUTO_DECANT_PRICE_TIERS,
+  DECANT_MAX_ML,
+  applyAutoDecantsByHighestSize,
   calculateReferralCommission,
   formatSpecialDiscountTag,
+  getDecantPricesByBottlePrice,
   getEffectiveUnitPrice,
+  getHighestBottleSizeWithPrice,
   getProductPriceSummary,
   getSpecialTargetSizeOption,
+  parseVolumeMl,
 } from '../utils/pricing';
 import {
   getWeekWindowBounds,
@@ -148,29 +160,12 @@ import {
   resolveWeeklyFiveMlSelection,
 } from '../utils/weeklySpecial';
 import { isInukaFragrance } from '../utils/inuka';
+import { getDefaultLandingTab, getRoleLabel } from '../utils/adminPermissions';
 
 interface AdminDashboardPageProps {
   onBackToStorefront: () => void;
   onNotify: (title: string, subtitle: string) => void;
 }
-
-type AdminTab =
-  | 'reports'
-  | 'pos'
-  | 'customers'
-  | 'perfumes'
-  | 'stock-purchases'
-  | 'banking'
-  | 'expenses'
-  | 'assets'
-  | 'payroll'
-  | 'tax-compliance'
-  | 'specials'
-  | 'combos'
-  | 'hampers'
-  | 'coupons'
-  | 'referrals'
-  | 'audit';
 
 const ADMIN_TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   reports: {
@@ -236,6 +231,10 @@ const ADMIN_TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   audit: {
     title: 'Audit Trail',
     subtitle: 'Full timestamped history of admin updates across products, sales, and finance.',
+  },
+  access: {
+    title: 'Roles & Access',
+    subtitle: 'Assign Owner, Manager, or Teller roles and control which admin features each staff member can see.',
   },
 };
 type InventoryFilter =
@@ -410,8 +409,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     user,
     authReady,
     isOwner,
+    isFullOwner,
+    isStaffSuspended,
+    currentAdminRole,
+    currentStaffAccess,
+    staffAccessLoading,
+    allowedAdminTabs,
+    staffAccessList,
     signInOwnerWithGoogle,
     signInOwnerWithPassword,
+    signUpStaffWithPassword,
     sendOwnerPasswordReset,
     resendOwnerVerificationEmail,
     refreshAuthUser,
@@ -455,6 +462,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     togglePerfumeNewArrival,
     importStarterCatalogue,
     overwritePerfumesCatalogue,
+    bulkApplyAutoDecants,
     saveCoupon,
     toggleCouponActive,
     deleteCoupon,
@@ -484,6 +492,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [arabianImportOpen, setArabianImportOpen] = useState(false);
+  const [autoDecantModalOpen, setAutoDecantModalOpen] = useState(false);
+  const [bulkAutoDecantMode, setBulkAutoDecantMode] = useState<'all' | 'missing-only'>('all');
+  const [applyingAutoDecants, setApplyingAutoDecants] = useState(false);
 
   useEffect(() => {
     if (!accountMenuOpen && !mobileNavOpen) return;
@@ -540,6 +551,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   const [activeTab, setActiveTab] = useState<AdminTab>('reports');
+  const [rolePreview, setRolePreview] = useState<RolePreviewConfig | null>(null);
   const [sidebarSearch, setSidebarSearch] = useState('');
   const sidebarScrollRef = useRef<HTMLDivElement | null>(null);
   const sidebarActiveBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -551,6 +563,49 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [auditActorFilter, setAuditActorFilter] = useState('ALL');
   const [auditSectionFilter, setAuditSectionFilter] = useState<'all' | AuditSection>('all');
   const [auditActionFilter, setAuditActionFilter] = useState<'all' | AuditAction>('all');
+
+  const activePreview = isFullOwner ? rolePreview : null;
+  const effectiveRole = activePreview ? activePreview.role : currentAdminRole;
+  const effectiveAllowedTabs = useMemo<AdminTab[]>(
+    () => (activePreview ? activePreview.allowedTabs : allowedAdminTabs),
+    [activePreview, allowedAdminTabs]
+  );
+  const effectiveCanAccessTab = useMemo(() => {
+    const allowedSet = new Set<AdminTab>(effectiveAllowedTabs);
+    return (tab: AdminTab): boolean => {
+      if (activePreview) return allowedSet.has(tab);
+      if (isFullOwner) return true;
+      return allowedSet.has(tab);
+    };
+  }, [activePreview, effectiveAllowedTabs, isFullOwner]);
+
+  useEffect(() => {
+    if (!isFullOwner && rolePreview) {
+      setRolePreview(null);
+    }
+  }, [isFullOwner, rolePreview]);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    if (!effectiveCanAccessTab(activeTab)) {
+      setActiveTab(getDefaultLandingTab(effectiveAllowedTabs));
+    }
+  }, [isOwner, activeTab, effectiveAllowedTabs, effectiveCanAccessTab]);
+
+  const handleStartRolePreview = (preview: RolePreviewConfig) => {
+    setRolePreview(preview);
+    const landing = getDefaultLandingTab(preview.allowedTabs);
+    setActiveTab(landing);
+    onNotify(
+      `Previewing ${preview.label}`,
+      `Showing ${preview.allowedTabs.length} allowed admin section${preview.allowedTabs.length === 1 ? '' : 's'}.`
+    );
+  };
+
+  const handleStopRolePreview = () => {
+    setRolePreview(null);
+    setActiveTab('access');
+  };
 
   const updateSidebarScrollIndicators = () => {
     const el = sidebarScrollRef.current;
@@ -575,9 +630,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', onResize);
     };
-  }, [activeTab, sidebarSearch, livePerfumes.length, isOwner]);
+  }, [activeTab, sidebarSearch, livePerfumes.length, isOwner, effectiveAllowedTabs.length]);
 
   const handleSelectAdminTab = (tab: AdminTab) => {
+    if (!effectiveCanAccessTab(tab)) {
+      onNotify(
+        'Section Restricted',
+        'Your current role does not have permission to view this section.'
+      );
+      return;
+    }
     setActiveTab(tab);
     setMobileNavOpen(false);
     if (typeof window !== 'undefined' && window.scrollY > 96) {
@@ -643,6 +705,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       return haystack.includes(q);
     });
   }, [auditLogs, auditSearch, auditActorFilter, auditSectionFilter, auditActionFilter]);
+  const [authMode, setAuthMode] = useState<'signin' | 'activate'>('signin');
+  const [staffActivateName, setStaffActivateName] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -713,6 +777,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [pHeartNotes, setPHeartNotes] = useState('');
   const [pBaseNotes, setPBaseNotes] = useState('');
   const [pSizes, setPSizes] = useState<SizeOption[]>(buildInitialSizes());
+  const [pAutoDecants, setPAutoDecants] = useState(true);
   const [customSizeInput, setCustomSizeInput] = useState('');
   const [pFeatured, setPFeatured] = useState(true);
   const [pBestseller, setPBestseller] = useState(false);
@@ -1100,6 +1165,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         group: 'System',
         items: [
           {
+            id: 'access',
+            label: 'Roles & Access',
+            shortLabel: 'Roles',
+            icon: ShieldCheck,
+            count: staffAccessList.length > 0 ? staffAccessList.length : undefined,
+          },
+          {
             id: 'audit',
             label: 'Audit Trail',
             shortLabel: 'Audit',
@@ -1111,27 +1183,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     ];
 
     const q = sidebarSearch.trim().toLowerCase();
-    if (!q) return groups;
     return groups
       .map((sec) => ({
         ...sec,
-        items: sec.items.filter(
-          (item) =>
+        items: sec.items.filter((item) => {
+          if (!effectiveCanAccessTab(item.id)) return false;
+          if (!q) return true;
+          return (
             item.label.toLowerCase().includes(q) ||
             sec.group.toLowerCase().includes(q)
-        ),
+          );
+        }),
       }))
       .filter((sec) => sec.items.length > 0);
   }, [
     auditLogs.length,
     companyAssets.length,
     coupons,
+    effectiveCanAccessTab,
     liveHampers.length,
     livePerfumes.length,
     referrals.length,
     shopCustomers.length,
     sidebarSearch,
     specialPerfumes.length,
+    staffAccessList.length,
     stockAlertPerfumes.length,
   ]);
 
@@ -1272,7 +1348,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setAuthError(null);
     setAuthNotice(null);
     if (!loginId.trim()) {
-      setAuthError('Enter your authorized admin email.');
+      setAuthError('Enter your authorized staff or owner email.');
       return;
     }
     if (!loginPassword) {
@@ -1281,10 +1357,37 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
     setSigningInPassword(true);
     try {
-      await signInOwnerWithPassword(loginId, loginPassword);
-      setLoginPassword('');
+      if (authMode === 'activate') {
+        if (loginPassword.length < 6) {
+          setAuthError('Choose a password of at least 6 characters.');
+          return;
+        }
+        await signUpStaffWithPassword(staffActivateName, loginId, loginPassword);
+        setLoginPassword('');
+        setAuthNotice(
+          'Staff account created! Open the verification link sent to your email inbox, then tap "I\'ve Verified — Refresh Access".'
+        );
+      } else {
+        await signInOwnerWithPassword(loginId, loginPassword);
+        setLoginPassword('');
+      }
     } catch (err) {
-      setAuthError(mapFirebaseAuthError(err, 'Unable to sign in with password.'));
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes('auth/email-already-in-use')) {
+        setAuthMode('signin');
+        setAuthError(
+          'This email already has an account. Sign in with your password or click "Reset / Set Password".'
+        );
+      } else {
+        setAuthError(
+          mapFirebaseAuthError(
+            err,
+            authMode === 'activate'
+              ? 'Unable to activate staff account.'
+              : 'Unable to sign in with password.'
+          )
+        );
+      }
     } finally {
       setSigningInPassword(false);
     }
@@ -1391,6 +1494,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setPHeartNotes('');
     setPBaseNotes('');
     setPSizes(buildInitialSizes());
+    setPAutoDecants(true);
     setCustomSizeInput('');
     setPFeatured(false);
     setPBestseller(false);
@@ -1429,6 +1533,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setPHeartNotes(p.notes.heart.join(', '));
     setPBaseNotes(p.notes.base.join(', '));
     setPSizes(buildInitialSizes(p.sizes));
+    setPAutoDecants(true);
     setCustomSizeInput('');
     setPFeatured(p.featured);
     setPBestseller(p.bestseller);
@@ -1469,6 +1574,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setPHeartNotes(p.notes.heart.join(', '));
     setPBaseNotes(p.notes.base.join(', '));
     setPSizes(buildInitialSizes(p.sizes));
+    setPAutoDecants(true);
     setCustomSizeInput('');
     setPFeatured(p.featured);
     setPBestseller(false);
@@ -1483,6 +1589,65 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       String(p.specialDiscountAmount && p.specialDiscountAmount > 0 ? p.specialDiscountAmount : 100)
     );
     setEditorOpen(true);
+  };
+
+  const editorAutoDecantPreview = useMemo(() => {
+    const highestSize = getHighestBottleSizeWithPrice(pSizes);
+    const tier =
+      highestSize?.price !== null && highestSize?.price !== undefined
+        ? getDecantPricesByBottlePrice(highestSize.price)
+        : null;
+    return { highestSize, tier };
+  }, [pSizes]);
+
+  const bulkAutoDecantPreview = useMemo(() => {
+    const overwriteExisting = bulkAutoDecantMode === 'all';
+    let eligibleCount = 0;
+    let willUpdateCount = 0;
+    for (const product of livePerfumes) {
+      const highest = getHighestBottleSizeWithPrice(product.sizes);
+      if (highest && highest.price !== null && highest.price >= 200) {
+        eligibleCount += 1;
+      }
+      const res = applyAutoDecantsByHighestSize(product.sizes, {
+        overwriteExisting,
+      });
+      if (res.changed) {
+        willUpdateCount += 1;
+      }
+    }
+    return {
+      totalCount: livePerfumes.length,
+      eligibleCount,
+      willUpdateCount,
+      skippedCount: Math.max(0, livePerfumes.length - willUpdateCount),
+    };
+  }, [livePerfumes, bulkAutoDecantMode]);
+
+  const handleBulkAutoDecantsSubmit = async () => {
+    setApplyingAutoDecants(true);
+    try {
+      const res = await bulkApplyAutoDecants(bulkAutoDecantMode);
+      setAutoDecantModalOpen(false);
+      if (res.updatedCount === 0) {
+        onNotify(
+          'Decants Already Up to Date',
+          'All eligible perfumes already match the auto-decant price tiers.'
+        );
+      } else {
+        onNotify(
+          'Decant Prices Updated',
+          `Auto-priced 5ml, 10ml & 22ml decants across ${res.updatedCount} perfume${res.updatedCount === 1 ? '' : 's'}.`
+        );
+      }
+    } catch (err) {
+      onNotify(
+        'Auto-Price Failed',
+        extractReadableError(err, 'Could not update perfume decant prices.')
+      );
+    } finally {
+      setApplyingAutoDecants(false);
+    }
   };
 
   const handleQuickAvailabilityChange = (
@@ -1545,17 +1710,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       (s) => s.size.trim().toLowerCase() === cleaned.toLowerCase()
     );
     if (exists) {
-      setPSizes((prev) =>
-        prev.map((s) =>
+      setPSizes((prev) => {
+        const updated = prev.map((s) =>
           s.size.trim().toLowerCase() === cleaned.toLowerCase()
             ? { ...s, available: true }
             : s
-        )
-      );
+        );
+        return pAutoDecants
+          ? applyAutoDecantsByHighestSize(updated, { overwriteExisting: true }).sizes
+          : updated;
+      });
       setCustomSizeInput('');
       return;
     }
-    setPSizes((prev) => [...prev, { size: cleaned, price: null, available: true }]);
+    setPSizes((prev) => {
+      const updated = [...prev, { size: cleaned, price: null, available: true }];
+      return pAutoDecants
+        ? applyAutoDecantsByHighestSize(updated, { overwriteExisting: true }).sizes
+        : updated;
+    });
     setCustomSizeInput('');
     setFormError(null);
   };
@@ -2773,30 +2946,57 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </p>
                         <p className="text-[11px] text-[#737373] truncate">{user.email}</p>
                         <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#A16207]">
-                          {isOwner ? 'Verified Store Owner' : 'Signed-In Account'}
+                          {isOwner
+                            ? activePreview
+                              ? `Preview: ${activePreview.label}`
+                              : effectiveRole
+                                ? getRoleLabel(effectiveRole)
+                                : 'Verified Staff'
+                            : 'Signed-In Account'}
+                          {!activePreview &&
+                            (currentStaffAccess?.branchScope === 'manzini' ||
+                              currentStaffAccess?.branchScope === 'mbabane') &&
+                            ` · ${currentStaffAccess.branchScope === 'manzini' ? 'Manzini' : 'Mbabane'}`}
                         </p>
                       </div>
 
                       {isOwner && (
                         <>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            onClick={() => {
-                              handleCopyPrivatePortalLink();
-                              setAccountMenuOpen(false);
-                            }}
-                            className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors"
-                          >
-                            {copiedPortalLink ? (
-                              <Check className="w-3.5 h-3.5 text-[#15803D]" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5 text-[#525252]" />
-                            )}
-                            <span>
-                              {copiedPortalLink ? 'Portal Link Copied' : 'Copy Private Portal Link'}
-                            </span>
-                          </button>
+                          {isFullOwner && !activePreview && (
+                            <>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  handleSelectAdminTab('access');
+                                  setAccountMenuOpen(false);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors"
+                              >
+                                <ShieldCheck className="w-3.5 h-3.5 text-[#525252]" />
+                                <span>Roles &amp; Access</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  handleCopyPrivatePortalLink();
+                                  setAccountMenuOpen(false);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors"
+                              >
+                                {copiedPortalLink ? (
+                                  <Check className="w-3.5 h-3.5 text-[#15803D]" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5 text-[#525252]" />
+                                )}
+                                <span>
+                                  {copiedPortalLink ? 'Portal Link Copied' : 'Copy Private Portal Link'}
+                                </span>
+                              </button>
+                            </>
+                          )}
 
                           <button
                             type="button"
@@ -2844,10 +3044,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           user && isOwner ? 'max-w-[1440px]' : 'max-w-7xl'
         }`}
       >
-        {!authReady ? (
+        {!authReady || (user && user.emailVerified && staffAccessLoading) ? (
           <div className="max-w-md mx-auto bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-6 sm:p-10 text-center space-y-3">
             <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
-              Verifying Owner Session
+              Verifying Session &amp; Permissions
             </p>
             <p className="text-xl sm:text-2xl font-bold text-[#0A0A0A]">
               Loading AuraHut Co. Console...
@@ -2870,17 +3070,52 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FACC15] text-[#0A0A0A] text-[10px] font-bold uppercase tracking-wider">
                 <Lock className="w-3 h-3" />
-                <span>Owner Access Only</span>
+                <span>Staff &amp; Owner Portal</span>
               </div>
             </div>
 
             <div className="space-y-2">
               <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
-                Store Admin Login
+                {authMode === 'activate' ? 'Activate Staff Account' : 'Store Admin Login'}
               </h1>
               <p className="text-sm text-[#525252] leading-relaxed">
-                Enter your authorized admin email and password to sign in.
+                {authMode === 'activate'
+                  ? 'First time signing in as an invited teller or manager? Create your login password using the email the Store Owner authorized.'
+                  : 'Sign in with your authorized Owner, Manager, or Sales Teller email.'}
               </p>
+            </div>
+
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F4F4F5] border border-[#E5E5E5]">
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('signin');
+                  setAuthError(null);
+                  setAuthNotice(null);
+                }}
+                className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  authMode === 'signin'
+                    ? 'bg-white text-[#0A0A0A] shadow-xs'
+                    : 'text-[#525252] hover:text-[#0A0A0A]'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('activate');
+                  setAuthError(null);
+                  setAuthNotice(null);
+                }}
+                className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  authMode === 'activate'
+                    ? 'bg-white text-[#0A0A0A] shadow-xs'
+                    : 'text-[#525252] hover:text-[#0A0A0A]'
+                }`}
+              >
+                First-Time Staff
+              </button>
             </div>
 
             {authError && (
@@ -2896,12 +3131,33 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             <form onSubmit={handlePasswordSignIn} className="space-y-4">
+              {authMode === 'activate' && (
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="admin-activate-name"
+                    className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]"
+                  >
+                    Full Name
+                  </label>
+                  <input
+                    id="admin-activate-name"
+                    type="text"
+                    autoComplete="name"
+                    value={staffActivateName}
+                    onChange={(e) => setStaffActivateName(e.target.value)}
+                    placeholder="e.g. Sipho Dlamini"
+                    required
+                    className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
+                  />
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label
                   htmlFor="admin-login-id"
                   className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]"
                 >
-                  Admin Email
+                  Staff / Owner Email
                 </label>
                 <input
                   id="admin-login-id"
@@ -2909,7 +3165,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   autoComplete="email"
                   value={loginId}
                   onChange={(e) => setLoginId(e.target.value)}
-                  placeholder="Enter authorized admin email"
+                  placeholder="Enter authorized email"
                   required
                   className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
                 />
@@ -2921,25 +3177,29 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     htmlFor="admin-login-password"
                     className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]"
                   >
-                    Password
+                    {authMode === 'activate' ? 'Choose Password (6+ chars)' : 'Password'}
                   </label>
-                  <button
-                    type="button"
-                    disabled={sendingReset}
-                    onClick={handleSendPasswordReset}
-                    className="text-[11px] font-medium text-[#525252] hover:text-[#0A0A0A] underline underline-offset-4 disabled:opacity-50"
-                  >
-                    {sendingReset ? 'Sending...' : 'Reset / Set Password'}
-                  </button>
+                  {authMode === 'signin' && (
+                    <button
+                      type="button"
+                      disabled={sendingReset}
+                      onClick={handleSendPasswordReset}
+                      className="text-[11px] font-medium text-[#525252] hover:text-[#0A0A0A] underline underline-offset-4 disabled:opacity-50"
+                    >
+                      {sendingReset ? 'Sending...' : 'Reset / Set Password'}
+                    </button>
+                  )}
                 </div>
                 <div className="relative">
                   <input
                     id="admin-login-password"
                     type={showLoginPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
+                    autoComplete={authMode === 'activate' ? 'new-password' : 'current-password'}
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Enter admin password"
+                    placeholder={
+                      authMode === 'activate' ? 'Create a password' : 'Enter your password'
+                    }
                     required
                     className="w-full pl-3.5 pr-11 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
                   />
@@ -2963,21 +3223,38 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 disabled={signingInPassword}
                 className="w-full py-3.5 px-5 bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-50 transition-colors rounded-full text-xs font-semibold uppercase tracking-[0.14em]"
               >
-                {signingInPassword ? 'Signing In...' : 'Sign In'}
+                {signingInPassword
+                  ? authMode === 'activate'
+                    ? 'Creating Account...'
+                    : 'Signing In...'
+                  : authMode === 'activate'
+                    ? 'Create Staff Login'
+                    : 'Sign In'}
               </button>
             </form>
 
-            <button
-              type="button"
-              onClick={onBackToStorefront}
-              className="w-full py-3 px-5 border border-[#D4D4D4] text-[#525252] hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
-            >
-              Return to Customer Storefront
-            </button>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={handleGoogleSignIn}
+                className="w-full py-3 px-5 border border-[#0A0A0A] text-[#0A0A0A] hover:bg-[#F5F5F5] disabled:opacity-50 transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
+              >
+                {signingIn ? 'Opening Google...' : 'Continue with Google'}
+              </button>
+
+              <button
+                type="button"
+                onClick={onBackToStorefront}
+                className="w-full py-3 px-5 border border-[#D4D4D4] text-[#525252] hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
+              >
+                Return to Customer Storefront
+              </button>
+            </div>
           </motion.div>
         ) : !isOwner ? (
-          /* Gate 2: Email Verification Needed or Non-Admin Denied */
-          isAuthorizedAdminEmail(user.email) && !user.emailVerified ? (
+          /* Gate 2: Email Verification Needed, Suspended, or Non-Staff Denied */
+          !user.emailVerified ? (
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -2991,10 +3268,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   Verification Required
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
-                  Verify Owner Email
+                  Verify Your Email
                 </h1>
                 <p className="text-sm text-[#525252] leading-relaxed">
-                  Signed in as <strong className="text-[#0A0A0A]">{user.email}</strong>. Firestore security requires email verification before editing products or specials.
+                  Signed in as <strong className="text-[#0A0A0A]">{user.email}</strong>. Security rules require a verified email before opening your staff dashboard.
                 </p>
               </div>
               {authError && (
@@ -3036,6 +3313,43 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
             </motion.div>
+          ) : isStaffSuspended ? (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="max-w-lg mx-auto bg-white border border-[#DC2626] rounded-2xl sm:rounded-3xl p-5 sm:p-8 lg:p-10 space-y-5 sm:space-y-6"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-[#FEF2F2] text-[#DC2626] flex items-center justify-center">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs uppercase tracking-[0.2em] text-[#DC2626] font-semibold">
+                  Access Paused
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
+                  Staff Access Suspended
+                </h1>
+                <p className="text-sm text-[#525252] leading-relaxed">
+                  Admin access for <strong className="text-[#0A0A0A]">{user.email}</strong> is currently paused by the Store Owner. Ask the Store Owner to restore your permissions under Roles &amp; Access.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={signOutOwner}
+                  className="flex-1 py-3 px-4 bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
+                >
+                  Switch Account
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackToStorefront}
+                  className="flex-1 py-3 px-4 border border-[#D4D4D4] text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
+                >
+                  Back to Storefront
+                </button>
+              </div>
+            </motion.div>
           ) : (
             <motion.div
               initial={{ opacity: 0, y: 12 }}
@@ -3050,10 +3364,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   Access Denied
                 </p>
                 <h1 className="text-3xl font-bold text-[#0A0A0A] tracking-tight">
-                  Owner Authorization Required
+                  Staff Authorization Required
                 </h1>
                 <p className="text-sm text-[#525252] leading-relaxed">
-                  Signed in as <strong className="text-[#0A0A0A]">{user.email}</strong>. Only verified AuraHut Co. administrator accounts have permission to edit catalogue pricing, coupon codes, or special promotions.
+                  Signed in as <strong className="text-[#0A0A0A]">{user.email}</strong>. Ask the AuraHut Co. Store Owner to add your email and assign a role under <strong>Roles &amp; Access</strong> before using the admin dashboard.
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row gap-3">
@@ -3075,8 +3389,35 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </motion.div>
           )
         ) : (
-          /* Authenticated Owner Workspace */
-          <div className="flex flex-col lg:flex-row gap-5 lg:gap-7 items-start">
+          /* Authenticated Staff / Owner Workspace */
+          <div className="space-y-4">
+            {activePreview && (
+              <div className="bg-[#0A0A0A] text-white border border-[#FACC15]/40 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-xl bg-[#FACC15] text-[#0A0A0A] flex items-center justify-center shrink-0">
+                    <Eye className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold text-[#FACC15] uppercase tracking-wider">
+                      Role Preview Active · {activePreview.label}
+                    </p>
+                    <p className="text-xs text-white/80 truncate">
+                      Showing {activePreview.allowedTabs.length} allowed section
+                      {activePreview.allowedTabs.length === 1 ? '' : 's'} — restricted finance, payroll, and settings tabs are hidden.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleStopRolePreview}
+                  className="px-4 py-2 rounded-xl bg-[#FACC15] text-[#0A0A0A] hover:bg-[#EAB308] text-xs font-bold whitespace-nowrap shrink-0 transition-colors"
+                >
+                  Exit Preview
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col lg:flex-row gap-5 lg:gap-7 items-start">
             {/* Desktop Scrollable Grouped Sidebar Navigation */}
             <aside
               aria-label="Admin workspace sections"
@@ -3202,18 +3543,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* Sidebar Pinned Footer Summary */}
-              <div className="p-3 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleSelectAdminTab('pos')}
-                  className="w-full text-left flex items-center justify-between gap-2 text-[11px] text-[#525252] hover:text-[#0A0A0A] transition-colors"
-                >
-                  <span className="font-medium truncate">Store Stock</span>
-                  <span className="font-semibold text-[#0A0A0A] tabular-nums shrink-0">
-                    Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits}
-                  </span>
-                </button>
-              </div>
+              {(effectiveCanAccessTab('pos') || effectiveCanAccessTab('perfumes')) && (
+                <div className="p-3 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleSelectAdminTab(effectiveCanAccessTab('pos') ? 'pos' : 'perfumes')
+                    }
+                    className="w-full text-left flex items-center justify-between gap-2 text-[11px] text-[#525252] hover:text-[#0A0A0A] transition-colors"
+                  >
+                    <span className="font-medium truncate">Store Stock</span>
+                    <span className="font-semibold text-[#0A0A0A] tabular-nums shrink-0">
+                      Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits}
+                    </span>
+                  </button>
+                </div>
+              )}
             </aside>
 
             {/* Active Workspace Content */}
@@ -3272,159 +3617,178 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handlePublishSnapshotClick}
-                      disabled={publishingSnapshot || !catalogueComplete}
-                      title={
-                        snapshotStatus
-                          ? `Public 1-read cache: ${snapshotStatus.count} perfumes (${(snapshotStatus.bytes / 1024).toFixed(0)} KB)`
-                          : 'Publish 1-read storefront catalogue cache'
-                      }
-                      className="min-h-[40px] px-4 py-2 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 shrink-0 ${publishingSnapshot ? 'animate-spin' : ''}`}
-                      />
-                      <span className="tabular-nums">
-                        {publishingSnapshot
-                          ? 'Syncing...'
-                          : snapshotStatus
-                            ? `Sync Cache (${snapshotStatus.count})`
-                            : 'Sync Store Cache'}
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openCreatePerfume}
-                      className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="w-4 h-4 shrink-0" />
-                      <span>Add Perfume</span>
-                    </button>
-                  </div>
+                  {(effectiveCanAccessTab('perfumes') || effectiveCanAccessTab('specials')) && (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={handlePublishSnapshotClick}
+                        disabled={publishingSnapshot || !catalogueComplete}
+                        title={
+                          snapshotStatus
+                            ? `Public 1-read cache: ${snapshotStatus.count} perfumes (${(snapshotStatus.bytes / 1024).toFixed(0)} KB)`
+                            : 'Publish 1-read storefront catalogue cache'
+                        }
+                        className="min-h-[40px] px-4 py-2 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 shrink-0 ${publishingSnapshot ? 'animate-spin' : ''}`}
+                        />
+                        <span className="tabular-nums">
+                          {publishingSnapshot
+                            ? 'Syncing...'
+                            : snapshotStatus
+                              ? `Sync Cache (${snapshotStatus.count})`
+                              : 'Sync Store Cache'}
+                        </span>
+                      </button>
+                      {effectiveCanAccessTab('perfumes') && (
+                        <button
+                          type="button"
+                          onClick={openCreatePerfume}
+                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                        >
+                          <Plus className="w-4 h-4 shrink-0" />
+                          <span>Add Perfume</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
-                {activeTab !== 'reports' && (
-                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSelectAdminTab('perfumes');
-                        setInventoryFilter('all');
-                      }}
-                      className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                    >
-                      <span className="block text-[11px] text-[#737373] font-medium truncate">
-                        Live Perfumes
-                      </span>
-                      <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                        {livePerfumes.length}
-                      </span>
-                      <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
-                        Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits} units
-                      </span>
-                    </button>
+                {activeTab !== 'reports' &&
+                  activeTab !== 'access' &&
+                  (effectiveCanAccessTab('perfumes') ||
+                    effectiveCanAccessTab('specials') ||
+                    effectiveCanAccessTab('coupons') ||
+                    effectiveCanAccessTab('referrals')) && (
+                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
+                      {effectiveCanAccessTab('perfumes') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectAdminTab('perfumes');
+                            setInventoryFilter('all');
+                          }}
+                          className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
+                        >
+                          <span className="block text-[11px] text-[#737373] font-medium truncate">
+                            Live Perfumes
+                          </span>
+                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
+                            {livePerfumes.length}
+                          </span>
+                          <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
+                            Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits} units
+                          </span>
+                        </button>
+                      )}
 
-                    <button
-                      type="button"
-                      onClick={() => handleSelectAdminTab('specials')}
-                      className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="block text-[11px] text-[#737373] font-medium truncate">
-                          On Special
-                        </span>
-                        <span
-                          className={`text-[11px] font-semibold shrink-0 ${
-                            campaign.enabled ? 'text-[#16A34A]' : 'text-[#737373]'
+                      {effectiveCanAccessTab('specials') && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAdminTab('specials')}
+                          className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="block text-[11px] text-[#737373] font-medium truncate">
+                              On Special
+                            </span>
+                            <span
+                              className={`text-[11px] font-semibold shrink-0 ${
+                                campaign.enabled ? 'text-[#16A34A]' : 'text-[#737373]'
+                              }`}
+                            >
+                              {campaign.enabled ? 'Live' : 'Paused'}
+                            </span>
+                          </div>
+                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
+                            {specialPerfumes.length}
+                          </span>
+                          <AdminCountdownBadge endsAt={campaignDraft.endsAt} />
+                        </button>
+                      )}
+
+                      {effectiveCanAccessTab('perfumes') && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectAdminTab('perfumes');
+                            setInventoryFilter('low-stock');
+                          }}
+                          className={`text-left bg-white border rounded-xl p-3.5 transition-colors min-w-0 ${
+                            stockAlertPerfumes.length > 0
+                              ? 'border-[#FCA5A5] hover:border-[#DC2626]'
+                              : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
                           }`}
                         >
-                          {campaign.enabled ? 'Live' : 'Paused'}
-                        </span>
-                      </div>
-                      <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                        {specialPerfumes.length}
-                      </span>
-                      <AdminCountdownBadge endsAt={campaignDraft.endsAt} />
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleSelectAdminTab('perfumes');
-                        setInventoryFilter('low-stock');
-                      }}
-                      className={`text-left bg-white border rounded-xl p-3.5 transition-colors min-w-0 ${
-                        stockAlertPerfumes.length > 0
-                          ? 'border-[#FCA5A5] hover:border-[#DC2626]'
-                          : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1.5">
-                        <span className="block text-[11px] text-[#737373] font-medium truncate">
-                          Stock Alerts
-                        </span>
-                        {stockAlertPerfumes.length > 0 && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#DC2626] shrink-0">
-                            <AlertTriangle className="w-3 h-3" />
-                            <span>Check</span>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="block text-[11px] text-[#737373] font-medium truncate">
+                              Stock Alerts
+                            </span>
+                            {stockAlertPerfumes.length > 0 && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#DC2626] shrink-0">
+                                <AlertTriangle className="w-3 h-3" />
+                                <span>Check</span>
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`mt-1 block text-xl sm:text-2xl font-semibold tabular-nums ${
+                              stockAlertPerfumes.length > 0 ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
+                            }`}
+                          >
+                            {stockAlertPerfumes.length}
                           </span>
-                        )}
-                      </div>
-                      <span
-                        className={`mt-1 block text-xl sm:text-2xl font-semibold tabular-nums ${
-                          stockAlertPerfumes.length > 0 ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
-                        }`}
-                      >
-                        {stockAlertPerfumes.length}
-                      </span>
-                      <span className="mt-1 block text-[11px] text-[#525252] truncate">
-                        Low or out of stock
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSelectAdminTab('coupons')}
-                      className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                    >
-                      <span className="block text-[11px] text-[#737373] font-medium truncate">
-                        Active Coupons
-                      </span>
-                      <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                        {coupons.filter((c) => c.active).length}
-                      </span>
-                      <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
-                        {coupons.length} total codes
-                      </span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleSelectAdminTab('referrals')}
-                      className="col-span-2 lg:col-span-1 text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="block text-[11px] text-[#737373] font-medium truncate">
-                          Influencers
-                        </span>
-                        {referralSummaryStats.pendingCount > 0 && (
-                          <span className="text-[11px] font-semibold text-[#D97706] shrink-0 tabular-nums">
-                            {referralSummaryStats.pendingCount} pending
+                          <span className="mt-1 block text-[11px] text-[#525252] truncate">
+                            Low or out of stock
                           </span>
-                        )}
-                      </div>
-                      <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                        {referrals.filter((r) => r.active).length}
-                      </span>
-                      <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
-                        Owed {formatPrice(referralSummaryStats.totalOwed)}
-                      </span>
-                    </button>
-                  </div>
-                )}
+                        </button>
+                      )}
+
+                      {effectiveCanAccessTab('coupons') && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAdminTab('coupons')}
+                          className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
+                        >
+                          <span className="block text-[11px] text-[#737373] font-medium truncate">
+                            Active Coupons
+                          </span>
+                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
+                            {coupons.filter((c) => c.active).length}
+                          </span>
+                          <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
+                            {coupons.length} total codes
+                          </span>
+                        </button>
+                      )}
+
+                      {effectiveCanAccessTab('referrals') && (
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAdminTab('referrals')}
+                          className="col-span-2 lg:col-span-1 text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="block text-[11px] text-[#737373] font-medium truncate">
+                              Influencers
+                            </span>
+                            {referralSummaryStats.pendingCount > 0 && (
+                              <span className="text-[11px] font-semibold text-[#D97706] shrink-0 tabular-nums">
+                                {referralSummaryStats.pendingCount} pending
+                              </span>
+                            )}
+                          </div>
+                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
+                            {referrals.filter((r) => r.active).length}
+                          </span>
+                          <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
+                            Owed {formatPrice(referralSummaryStats.totalOwed)}
+                          </span>
+                        </button>
+                      )}
+                    </div>
+                  )}
               </div>
 
               {/* NEW BUSINESS OPERATIONS & FINANCE PANELS */}
@@ -3435,20 +3799,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
                 }
               >
-                {activeTab === 'reports' && (
+                {activeTab === 'reports' && effectiveCanAccessTab('reports') && (
                   <AdminReportsPanel
                     onNavigateTab={(tab) => handleSelectAdminTab(tab)}
                     onNotify={onNotify}
                   />
                 )}
-                {activeTab === 'stock-purchases' && (
+                {activeTab === 'stock-purchases' && effectiveCanAccessTab('stock-purchases') && (
                   <AdminStockPurchasesPanel onNotify={onNotify} />
                 )}
-                {activeTab === 'banking' && <AdminBankingPanel onNotify={onNotify} />}
-                {activeTab === 'expenses' && <AdminExpensesPanel onNotify={onNotify} />}
-                {activeTab === 'assets' && <AdminAssetsPanel onNotify={onNotify} />}
-                {activeTab === 'payroll' && <AdminPayrollPanel onNotify={onNotify} />}
-                {activeTab === 'tax-compliance' && (
+                {activeTab === 'banking' && effectiveCanAccessTab('banking') && (
+                  <AdminBankingPanel onNotify={onNotify} />
+                )}
+                {activeTab === 'expenses' && effectiveCanAccessTab('expenses') && (
+                  <AdminExpensesPanel onNotify={onNotify} />
+                )}
+                {activeTab === 'assets' && effectiveCanAccessTab('assets') && (
+                  <AdminAssetsPanel onNotify={onNotify} />
+                )}
+                {activeTab === 'payroll' && effectiveCanAccessTab('payroll') && (
+                  <AdminPayrollPanel onNotify={onNotify} />
+                )}
+                {activeTab === 'tax-compliance' && effectiveCanAccessTab('tax-compliance') && (
                   <AdminTaxCompliancePanel
                     onNavigateTab={(tab) => handleSelectAdminTab(tab)}
                     onNotify={onNotify}
@@ -3456,12 +3828,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 )}
 
                 {/* TAB 0: POINT OF SALE & STORE STOCK */}
-                {activeTab === 'pos' && <AdminPosPanel onNotify={onNotify} />}
-                {activeTab === 'customers' && <AdminCustomersPanel onNotify={onNotify} />}
+                {activeTab === 'pos' && effectiveCanAccessTab('pos') && (
+                  <AdminPosPanel onNotify={onNotify} />
+                )}
+                {activeTab === 'customers' && effectiveCanAccessTab('customers') && (
+                  <AdminCustomersPanel onNotify={onNotify} />
+                )}
+
+                {/* OWNER-ONLY: ROLES & ACCESS PERMISSIONS */}
+                {activeTab === 'access' && isFullOwner && !activePreview && (
+                  <AdminAccessPanel
+                    onNotify={onNotify}
+                    activePreview={activePreview}
+                    onStartPreview={handleStartRolePreview}
+                    onStopPreview={handleStopRolePreview}
+                  />
+                )}
               </Suspense>
 
             {/* TAB 1: PERFUMES CRUD */}
-            {activeTab === 'perfumes' && (
+            {activeTab === 'perfumes' && effectiveCanAccessTab('perfumes') && (
               <div className="space-y-4 sm:space-y-5">
                 {/* Action & Filter Toolbar */}
                 <div className="bg-white border border-[#E5E5E5] rounded-2xl p-3.5 sm:p-4 space-y-3">
@@ -3513,6 +3899,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </span>
                         </button>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={() => setAutoDecantModalOpen(true)}
+                        disabled={livePerfumes.length === 0}
+                        className="w-full sm:w-auto px-4 py-2.5 border border-[#0A0A0A] bg-[#FEFCE8] text-[#0A0A0A] hover:bg-[#FEF08A] disabled:opacity-40 rounded-full text-xs font-semibold uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-[#CA8A04]" />
+                        <span>Auto-Price Decants</span>
+                      </button>
 
                       <button
                         type="button"
@@ -3922,7 +4318,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             {/* TAB 2: SPECIALS & COUNTDOWN */}
-            {activeTab === 'specials' && (
+            {activeTab === 'specials' && effectiveCanAccessTab('specials') && (
               <div className="space-y-5 sm:space-y-8">
                 {/* Weekly 5ml Special Manager (4 for R100 / 2 for R50) */}
                 <form
@@ -5945,7 +6341,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             {/* TAB 3: COUPON CODES */}
-            {activeTab === 'coupons' && (
+            {activeTab === 'coupons' && effectiveCanAccessTab('coupons') && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-start">
                 {/* Create / Edit Coupon Form */}
                 <form
@@ -6299,7 +6695,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             {/* TAB 4: COMBOS & LAYERING IDEAS */}
-            {activeTab === 'combos' && (
+            {activeTab === 'combos' && effectiveCanAccessTab('combos') && (
               <div className="space-y-5 sm:space-y-8">
                 <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -7038,7 +7434,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             {/* TAB 5: GIFT HAMPERS & SETS */}
-            {activeTab === 'hampers' && (
+            {activeTab === 'hampers' && effectiveCanAccessTab('hampers') && (
               <div className="space-y-5 sm:space-y-8">
                 <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -7436,7 +7832,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             {/* TAB 6: INFLUENCER REFERRALS & COMMISSIONS */}
-            {activeTab === 'referrals' && (
+            {activeTab === 'referrals' && effectiveCanAccessTab('referrals') && (
               <div className="space-y-5 sm:space-y-6">
                 {/* Summary Stats Bar */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
@@ -9054,7 +9450,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             {/* TAB 7: ADMIN AUDIT TRAIL */}
-            {activeTab === 'audit' && (
+            {activeTab === 'audit' && effectiveCanAccessTab('audit') && (
               <div className="space-y-5 sm:space-y-6">
                 <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 lg:p-8 space-y-5 sm:space-y-6">
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E5E5] pb-4 sm:pb-5">
@@ -9160,6 +9556,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <option value="assets">Company Assets</option>
                       <option value="payroll">Employees & Payroll</option>
                       <option value="tax-compliance">Tax Return & Watchdog</option>
+                      <option value="access">Roles &amp; Access</option>
                     </select>
 
                     <select
@@ -9236,6 +9633,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           payroll: 'Payroll',
                           'tax-compliance': 'Tax & Audit Check',
                           'stock-purchase': 'Stock Restock',
+                          access: 'Roles & Access',
                         };
 
                         return (
@@ -9297,6 +9695,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             )}
             </div>
+          </div>
           </div>
         )}
       </main>
@@ -9514,17 +9913,85 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                   {/* Flexible Size & Price Matrix */}
                   <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-2xl p-4 sm:p-5 space-y-4">
-                    <div>
-                      <span className="block text-xs font-semibold uppercase tracking-wider">
-                        Bottle Sizes &amp; ZAR Pricing
-                      </span>
-                      <span className="block text-[11px] text-[#666666]">
-                        Edit any size label directly (e.g. 50ml, 70ml, 80ml), toggle availability, or add custom volumes.
-                      </span>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div>
+                        <span className="block text-xs font-semibold uppercase tracking-wider">
+                          Bottle Sizes &amp; ZAR Pricing
+                        </span>
+                        <span className="block text-[11px] text-[#666666]">
+                          Edit any size label directly (e.g. 50ml, 70ml, 80ml), toggle availability, or add custom volumes.
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E5E5E5] text-[11px] font-medium text-[#0A0A0A] cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={pAutoDecants}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setPAutoDecants(checked);
+                              if (checked) {
+                                setPSizes((prev) =>
+                                  applyAutoDecantsByHighestSize(prev, {
+                                    overwriteExisting: true,
+                                  }).sizes
+                                );
+                              }
+                            }}
+                            className="accent-[#0A0A0A] w-3.5 h-3.5 cursor-pointer"
+                          />
+                          <span>Auto-price 5ml / 10ml / 22ml</span>
+                        </label>
+
+                        <button
+                          type="button"
+                          disabled={!editorAutoDecantPreview.tier}
+                          onClick={() =>
+                            setPSizes((prev) =>
+                              applyAutoDecantsByHighestSize(prev, {
+                                overwriteExisting: true,
+                              }).sizes
+                            )
+                          }
+                          className="px-3 py-1.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-40 text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <Sparkles className="w-3 h-3 text-[#FACC15]" />
+                          <span>Auto-Fill Decants</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="px-3.5 py-2.5 rounded-xl bg-white border border-[#E5E5E5] text-[11px] flex flex-wrap items-center justify-between gap-2">
+                      {editorAutoDecantPreview.tier && editorAutoDecantPreview.highestSize ? (
+                        <>
+                          <span className="text-[#404040]">
+                            Highest bottle:{' '}
+                            <strong className="text-[#0A0A0A] tabular-nums">
+                              {editorAutoDecantPreview.highestSize.size} (E
+                              {editorAutoDecantPreview.highestSize.price})
+                            </strong>{' '}
+                            · Tier{' '}
+                            <strong className="text-[#0A0A0A]">
+                              {editorAutoDecantPreview.tier.tierLabel}
+                            </strong>
+                          </span>
+                          <span className="font-semibold text-[#0A0A0A] tabular-nums">
+                            5ml E{editorAutoDecantPreview.tier.price5ml} · 10ml E
+                            {editorAutoDecantPreview.tier.price10ml} · 22ml E
+                            {editorAutoDecantPreview.tier.price22ml}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-[#666666]">
+                          Set a full bottle price (≥ E200, e.g. 50ml or 100ml) to auto-price 5ml, 10ml, and 22ml decants.
+                        </span>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                       {pSizes.map((slot, idx) => {
+                        const isFullBottleSlot = parseVolumeMl(slot.size) > DECANT_MAX_ML;
                         const showInukaMemberField = isInukaFragrance({
                           brand: pBrandSelect === 'Custom' ? pCustomBrand : pBrandSelect,
                           name: pName,
@@ -9555,7 +10022,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 onChange={(e) => {
                                   const next = [...pSizes];
                                   next[idx] = { ...next[idx], available: e.target.checked };
-                                  setPSizes(next);
+                                  setPSizes(
+                                    isFullBottleSlot && pAutoDecants
+                                      ? applyAutoDecantsByHighestSize(next, {
+                                          overwriteExisting: true,
+                                        }).sizes
+                                      : next
+                                  );
                                 }}
                                 aria-label={`Enable ${slot.size}`}
                                 className="accent-[#0A0A0A] w-3.5 h-3.5 shrink-0 cursor-pointer"
@@ -9564,7 +10037,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() =>
-                                    setPSizes((prev) => prev.filter((_, i) => i !== idx))
+                                    setPSizes((prev) => {
+                                      const filtered = prev.filter((_, i) => i !== idx);
+                                      return isFullBottleSlot && pAutoDecants
+                                        ? applyAutoDecantsByHighestSize(filtered, {
+                                            overwriteExisting: true,
+                                          }).sizes
+                                        : filtered;
+                                    })
                                   }
                                   aria-label={`Remove ${slot.size}`}
                                   className="p-1 text-[#737373] hover:text-[#DC2626] shrink-0"
@@ -9591,7 +10071,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     ...next[idx],
                                     price: val === '' ? null : Number(val),
                                   };
-                                  setPSizes(next);
+                                  if (isFullBottleSlot && pAutoDecants) {
+                                    setPSizes(
+                                      applyAutoDecantsByHighestSize(next, {
+                                        overwriteExisting: true,
+                                      }).sizes
+                                    );
+                                  } else {
+                                    if (!isFullBottleSlot && pAutoDecants) {
+                                      setPAutoDecants(false);
+                                    }
+                                    setPSizes(next);
+                                  }
                                 }}
                                 placeholder="Retail price"
                                 className="w-full pl-6 pr-2 py-1.5 border border-[#D4D4D4] rounded-lg text-xs tabular-nums disabled:bg-[#F5F5F5] focus:outline-none focus:border-[#0A0A0A]"
@@ -10141,6 +10632,196 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         </Suspense>
       )}
 
+      {/* Bulk Auto-Price Decants Modal */}
+      <AnimatePresence>
+        {autoDecantModalOpen && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !applyingAutoDecants && setAutoDecantModalOpen(false)}
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs"
+            />
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.97, y: 12 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97, y: 12 }}
+                className="w-full max-w-2xl max-h-[90vh] flex flex-col bg-white border border-[#E5E5E5] rounded-2xl shadow-2xl overflow-hidden pointer-events-auto"
+              >
+                <div className="px-5 py-4 bg-[#0A0A0A] text-white flex items-center justify-between gap-3 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-xl bg-white/10 flex items-center justify-center shrink-0">
+                      <Sparkles className="w-4 h-4 text-[#FACC15]" />
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="text-sm sm:text-base font-semibold tracking-tight truncate">
+                        Auto-Price Decants by Highest Bottle Size
+                      </h3>
+                      <p className="text-[11px] text-white/70 truncate">
+                        Sets 5ml, 10ml &amp; 22ml pricing from each perfume&apos;s largest full bottle.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={applyingAutoDecants}
+                    onClick={() => setAutoDecantModalOpen(false)}
+                    aria-label="Close auto-price modal"
+                    className="p-1.5 text-white/70 hover:text-white rounded-lg shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-4">
+                  <div className="border border-[#E5E5E5] rounded-xl overflow-hidden">
+                    <div className="px-4 py-2.5 bg-[#FAFAFA] border-b border-[#E5E5E5] flex items-center justify-between">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#404040]">
+                        Highest Bottle Price Tier Chart
+                      </span>
+                      <span className="text-[11px] text-[#737373]">
+                        7 Automatic Tiers
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs">
+                        <thead>
+                          <tr className="border-b border-[#F0F0F0] text-[#737373] text-[11px] uppercase tracking-wider bg-white">
+                            <th className="text-left px-4 py-2 font-semibold">Highest Bottle</th>
+                            <th className="text-right px-4 py-2 font-semibold">5ml</th>
+                            <th className="text-right px-4 py-2 font-semibold">10ml</th>
+                            <th className="text-right px-4 py-2 font-semibold">22ml</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#F0F0F0] bg-white">
+                          {AUTO_DECANT_PRICE_TIERS.map((tier) => (
+                            <tr key={tier.label} className="hover:bg-[#FAFAFA]">
+                              <td className="px-4 py-2 font-medium text-[#0A0A0A] tabular-nums">
+                                {tier.label}
+                              </td>
+                              <td className="px-4 py-2 text-right font-semibold text-[#0A0A0A] tabular-nums">
+                                E{tier.price5ml}
+                              </td>
+                              <td className="px-4 py-2 text-right font-semibold text-[#0A0A0A] tabular-nums">
+                                E{tier.price10ml}
+                              </td>
+                              <td className="px-4 py-2 text-right font-semibold text-[#0A0A0A] tabular-nums">
+                                E{tier.price22ml}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252]">
+                      Update Mode
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <label
+                        className={`p-3 rounded-xl border cursor-pointer transition-colors flex items-start gap-2.5 ${
+                          bulkAutoDecantMode === 'all'
+                            ? 'border-[#0A0A0A] bg-[#FAFAFA]'
+                            : 'border-[#E5E5E5] bg-white hover:border-[#D4D4D4]'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="bulk-auto-decant-mode"
+                          checked={bulkAutoDecantMode === 'all'}
+                          onChange={() => setBulkAutoDecantMode('all')}
+                          className="mt-0.5 accent-[#0A0A0A]"
+                        />
+                        <div className="min-w-0">
+                          <span className="block text-xs font-semibold text-[#0A0A0A]">
+                            Overwrite All Decants
+                          </span>
+                          <span className="block text-[11px] text-[#666666]">
+                            Standardize 5ml, 10ml &amp; 22ml across all eligible perfumes.
+                          </span>
+                        </div>
+                      </label>
+
+                      <label
+                        className={`p-3 rounded-xl border cursor-pointer transition-colors flex items-start gap-2.5 ${
+                          bulkAutoDecantMode === 'missing-only'
+                            ? 'border-[#0A0A0A] bg-[#FAFAFA]'
+                            : 'border-[#E5E5E5] bg-white hover:border-[#D4D4D4]'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="bulk-auto-decant-mode"
+                          checked={bulkAutoDecantMode === 'missing-only'}
+                          onChange={() => setBulkAutoDecantMode('missing-only')}
+                          className="mt-0.5 accent-[#0A0A0A]"
+                        />
+                        <div className="min-w-0">
+                          <span className="block text-xs font-semibold text-[#0A0A0A]">
+                            Fill Missing Only
+                          </span>
+                          <span className="block text-[11px] text-[#666666]">
+                            Keep existing decant prices and only add missing sizes.
+                          </span>
+                        </div>
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="px-4 py-3 rounded-xl bg-[#F6F6F7] border border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-[#404040]">
+                      <strong className="text-[#0A0A0A] tabular-nums">
+                        {bulkAutoDecantPreview.willUpdateCount}
+                      </strong>{' '}
+                      perfume{bulkAutoDecantPreview.willUpdateCount === 1 ? '' : 's'} will be updated
+                    </span>
+                    <span className="text-[11px] text-[#737373] tabular-nums">
+                      {bulkAutoDecantPreview.eligibleCount} eligible of {bulkAutoDecantPreview.totalCount} total · {bulkAutoDecantPreview.skippedCount} unchanged
+                    </span>
+                  </div>
+                </div>
+
+                <div className="px-5 py-4 border-t border-[#E5E5E5] bg-[#FAFAFA] flex items-center justify-end gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={applyingAutoDecants}
+                    onClick={() => setAutoDecantModalOpen(false)}
+                    className="px-4 py-2 rounded-full border border-[#D4D4D4] bg-white text-xs font-medium text-[#404040] hover:border-[#0A0A0A] hover:text-[#0A0A0A]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={applyingAutoDecants || bulkAutoDecantPreview.willUpdateCount === 0}
+                    onClick={handleBulkAutoDecantsSubmit}
+                    className="px-5 py-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-40 text-xs font-semibold uppercase tracking-wider inline-flex items-center gap-2"
+                  >
+                    {applyingAutoDecants ? (
+                      <>
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        <span>Updating Catalogue...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-[#FACC15]" />
+                        <span>
+                          Apply to {bulkAutoDecantPreview.willUpdateCount} Perfume
+                          {bulkAutoDecantPreview.willUpdateCount === 1 ? '' : 's'}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </motion.div>
+            </div>
+          </>
+        )}
+      </AnimatePresence>
+
       {/* Mobile & Tablet Scrollable Slide-Over Sidebar Drawer */}
       <AnimatePresence>
         {mobileNavOpen && (
@@ -10246,14 +10927,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 ))}
               </div>
 
-              <div className="p-3.5 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0">
-                <div className="flex items-center justify-between text-xs text-[#525252]">
-                  <span>Store Stock</span>
-                  <span className="font-semibold text-[#0A0A0A] tabular-nums">
-                    Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits}
-                  </span>
+              {(effectiveCanAccessTab('pos') || effectiveCanAccessTab('perfumes')) && (
+                <div className="p-3.5 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0">
+                  <div className="flex items-center justify-between text-xs text-[#525252]">
+                    <span>Store Stock</span>
+                    <span className="font-semibold text-[#0A0A0A] tabular-nums">
+                      Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
             </motion.aside>
           </>
         )}

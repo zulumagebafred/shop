@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Banknote,
   Check,
@@ -83,6 +83,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
     posSales,
     posSalesLoading,
     shopCustomers,
+    currentStaffAccess,
     recordPosSale,
     updatePerfumeBranchStock,
     updatePosSaleStatus,
@@ -90,7 +91,18 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
   } = useStore();
 
   // POS Register State
-  const [posBranch, setPosBranch] = useState<BranchId>('manzini');
+  const [posBranch, setPosBranch] = useState<BranchId>(() =>
+    currentStaffAccess?.branchScope === 'mbabane' ? 'mbabane' : 'manzini'
+  );
+
+  useEffect(() => {
+    if (
+      currentStaffAccess?.branchScope === 'manzini' ||
+      currentStaffAccess?.branchScope === 'mbabane'
+    ) {
+      setPosBranch(currentStaffAccess.branchScope);
+    }
+  }, [currentStaffAccess?.branchScope]);
   const [selectedPerfumeId, setSelectedPerfumeId] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('100ml');
   const [selectedQty, setSelectedQty] = useState<number>(1);

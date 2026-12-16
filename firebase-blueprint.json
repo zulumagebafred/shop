@@ -1344,6 +1344,10 @@
         "paymentMethod": { "type": "string", "enum": ["cash", "momo", "eft"] },
         "payoutAccount": { "type": "string", "maxLength": 140 },
         "paymentReference": { "type": "string", "maxLength": 120 },
+        "popFileName": { "type": "string", "maxLength": 180, "description": "Original filename of the uploaded Proof of Payment receipt" },
+        "popFileType": { "type": "string", "maxLength": 80, "description": "MIME type of the uploaded POP file (image/jpeg, image/png, image/webp, application/pdf)" },
+        "popFileSize": { "type": "number", "description": "Stored byte size of the uploaded POP file" },
+        "popUploadedAtMs": { "type": "number", "description": "Unix epoch ms when the POP file was uploaded" },
         "status": { "type": "string", "enum": ["draft", "paid"] },
         "paidDate": { "type": "string", "maxLength": 20 },
         "notes": { "type": "string", "maxLength": 300 },
@@ -1355,6 +1359,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["payPeriod", "employeeId", "employeeName", "employeeRole", "branchScope", "basePay", "netPay", "paymentMethod", "status", "loggedAsExpense", "actorEmail", "ownerUid", "createdAtMs", "createdAt", "updatedAt"]
+    },
+    "PayrollPopFile": {
+      "title": "PayrollPopFile",
+      "description": "Uploaded Proof of Payment (POP) receipt image or PDF stored separately from the payroll list document for fast queries.",
+      "type": "object",
+      "properties": {
+        "payrollId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"] },
+        "sizeBytes": { "type": "number" },
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 950000 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["payrollId", "fileName", "mimeType", "sizeBytes", "dataUrl", "actorEmail", "ownerUid", "uploadedAtMs", "updatedAt"]
     },
     "StockPurchase": {
       "title": "StockPurchase",
@@ -1544,6 +1565,27 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["alertKey", "title", "status", "actorEmail", "ownerUid", "reviewedAtMs", "updatedAt"]
+    },
+    "StaffAccess": {
+      "title": "StaffAccess",
+      "description": "Role-based access control profile mapping a staff email to a role (owner, manager, teller), branch scope, active flag, and allowed admin sections.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["owner", "manager", "teller"] },
+        "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "shared"] },
+        "allowedTabs": { "type": "array", "description": "Allowlist of admin dashboard sections visible and accessible to this staff account (max 20 entries)" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "updatedByEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "displayName", "role", "branchScope", "allowedTabs", "active", "notes", "updatedByEmail", "ownerUid", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -1627,6 +1669,10 @@
       "schema": { "$ref": "#/entities/PayrollRun" },
       "description": "Owner-only monthly payroll records and payout status."
     },
+    "/payrollRuns/{payrollId}/popFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/PayrollPopFile" },
+      "description": "Owner-only uploaded Proof of Payment receipt file (image or PDF) attached to a payroll run."
+    },
     "/stockPurchases/{purchaseId}": {
       "schema": { "$ref": "#/entities/StockPurchase" },
       "description": "Owner-only supplier restock purchases and inventory cost ledger."
@@ -1662,6 +1708,10 @@
     "/watchdogReviews/{reviewId}": {
       "schema": { "$ref": "#/entities/WatchdogReview" },
       "description": "Owner-only audit watchdog anomaly check notes and resolutions."
+    },
+    "/staffAccess/{accessId}": {
+      "schema": { "$ref": "#/entities/StaffAccess" },
+      "description": "Role and per-feature admin permission profiles managed exclusively by verified Store Owners; each verified user may get only their own record."
     }
   }
 }

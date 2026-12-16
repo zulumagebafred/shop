@@ -35,6 +35,7 @@ import {
   serverTimestamp,
   setDoc,
   startAfter,
+  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -56,8 +57,11 @@ import {
   googleProvider,
   handleFirestoreError,
   isAuthorizedAdminEmail,
+  isPrimaryOwnerEmail,
 } from '../lib/firebase';
 import {
+  AdminRole,
+  AdminTab,
   AssetCategory,
   AssetCondition,
   AuditAction,
@@ -86,6 +90,7 @@ import {
   InukaPriceTier,
   LayeringIdea,
   PayrollCoverItem,
+  PayrollPopFile,
   PayrollRun,
   PayrollStatus,
   PosPaymentMethod,
@@ -104,6 +109,7 @@ import {
   ShopCustomer,
   SpecialCampaign,
   SpecialDiscountType,
+  StaffAccessRecord,
   StockPurchase,
   StockTransfer,
   StockTransferItem,
@@ -119,6 +125,12 @@ import {
   WhatsAppCampaignType,
   YearExpenseClosure,
 } from '../types/fragrance';
+import {
+  ALL_ADMIN_TABS,
+  emailToStaffAccessId,
+  getEffectiveTabsForStaffRecord,
+  sanitizeAllowedTabs,
+} from '../utils/adminPermissions';
 import { normalizeInukaMemberCode } from '../utils/inuka';
 import { calculateEswatiniPayrollBreakdown } from '../utils/eswatiniPayroll';
 import { normalizeWhatsAppDigits } from '../utils/whatsapp';
@@ -127,6 +139,7 @@ import {
   getWeekWindowBounds,
 } from '../utils/weeklySpecial';
 import {
+  applyAutoDecantsByHighestSize,
   calculateReferralCommission,
   getSpecialTargetSizeLabel,
   normalizeSpecialSizes,
@@ -217,10 +230,36 @@ export type ApprovePartnerInput = {
 };
 
 interface StoreContextValue {
-  // Auth
+  // Auth & Staff Role Permissions
   user: User | null;
   authReady: boolean;
   isOwner: boolean;
+  isFullOwner: boolean;
+  isPrimaryOwner: boolean;
+  isStaffSuspended: boolean;
+  currentAdminRole: AdminRole | null;
+  currentStaffAccess: StaffAccessRecord | null;
+  staffAccessLoading: boolean;
+  allowedAdminTabs: AdminTab[];
+  canAccessAdminTab: (tab: AdminTab) => boolean;
+  staffAccessList: StaffAccessRecord[];
+  staffAccessListLoading: boolean;
+  saveStaffAccess: (input: {
+    email: string;
+    displayName: string;
+    role: AdminRole;
+    branchScope: FinanceScope;
+    allowedTabs: AdminTab[];
+    active: boolean;
+    notes: string;
+  }) => Promise<string>;
+  toggleStaffAccessActive: (accessId: string, active: boolean) => Promise<void>;
+  deleteStaffAccess: (accessId: string) => Promise<void>;
+  signUpStaffWithPassword: (
+    displayName: string,
+    email: string,
+    password: string
+  ) => Promise<void>;
   signInOwnerWithGoogle: () => Promise<void>;
   signInOwnerWithPassword: (loginInput: string, password: string) => Promise<void>;
   sendOwnerPasswordReset: (loginInput: string) => Promise<string>;
@@ -360,6 +399,13 @@ interface StoreContextValue {
   ) => Promise<{
     deletedCount: number;
     importedCount: number;
+    snapshotPublished: boolean;
+  }>;
+  bulkApplyAutoDecants: (
+    mode: 'all' | 'missing-only'
+  ) => Promise<{
+    updatedCount: number;
+    skippedCount: number;
     snapshotPublished: boolean;
   }>;
   saveCoupon: (input: CouponInput, isEdit?: boolean) => Promise<void>;
@@ -572,6 +618,17 @@ interface StoreContextValue {
     logAsExpense: boolean,
     paymentReference?: string
   ) => Promise<void>;
+  uploadPayrollPop: (
+    payrollId: string,
+    file: {
+      fileName: string;
+      mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+      sizeBytes: number;
+      dataUrl: string;
+    }
+  ) => Promise<void>;
+  getPayrollPopFile: (payrollId: string) => Promise<PayrollPopFile | null>;
+  deletePayrollPop: (payrollId: string) => Promise<void>;
   deletePayrollRun: (payrollId: string) => Promise<void>;
   recordStockPurchase: (input: {
     supplierName: string;
@@ -1367,6 +1424,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [businessExpenses, setBusinessExpenses] = useState<BusinessExpense[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
+  const payrollPopCacheRef = useRef<Map<string, PayrollPopFile>>(new Map());
   const [stockPurchases, setStockPurchases] = useState<StockPurchase[]>([]);
   const [supplyItems, setSupplyItems] = useState<SupplyItem[]>([]);
   const [stockTransfers, setStockTransfers] = useState<StockTransfer[]>([]);
@@ -1387,10 +1445,69 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [liveHampers, setLiveHampers] = useState<GiftHamper[]>(initialCachedHampers);
   const [hampersLoading, setHampersLoading] = useState(false);
 
+  const [currentStaffAccess, setCurrentStaffAccess] = useState<StaffAccessRecord | null>(null);
+  const [staffAccessLoading, setStaffAccessLoading] = useState<boolean>(false);
+  const [staffAccessList, setStaffAccessList] = useState<StaffAccessRecord[]>([]);
+  const [staffAccessListLoading, setStaffAccessListLoading] = useState<boolean>(false);
+
+  const isPrimaryOwner = useMemo(() => {
+    void authRevision;
+    return Boolean(user && user.emailVerified && isPrimaryOwnerEmail(user.email));
+  }, [user, authRevision]);
+
+  const isFullOwner = useMemo(() => {
+    void authRevision;
+    if (!user || !user.emailVerified) return false;
+    if (isPrimaryOwnerEmail(user.email)) return true;
+    if (currentStaffAccess) {
+      return currentStaffAccess.active && currentStaffAccess.role === 'owner';
+    }
+    return isAuthorizedAdminEmail(user.email);
+  }, [user, authRevision, currentStaffAccess]);
+
+  const currentAdminRole = useMemo<AdminRole | null>(() => {
+    void authRevision;
+    if (!user || !user.emailVerified) return null;
+    if (isPrimaryOwnerEmail(user.email)) return 'owner';
+    if (currentStaffAccess) {
+      return currentStaffAccess.active ? currentStaffAccess.role : null;
+    }
+    if (isAuthorizedAdminEmail(user.email)) return 'owner';
+    return null;
+  }, [user, authRevision, currentStaffAccess]);
+
+  const isStaffSuspended = useMemo(() => {
+    void authRevision;
+    return Boolean(
+      user &&
+        user.emailVerified &&
+        !isPrimaryOwnerEmail(user.email) &&
+        currentStaffAccess &&
+        !currentStaffAccess.active
+    );
+  }, [user, authRevision, currentStaffAccess]);
+
+  const allowedAdminTabs = useMemo<AdminTab[]>(() => {
+    if (!currentAdminRole) return [];
+    if (isFullOwner) return [...ALL_ADMIN_TABS];
+    if (currentStaffAccess) {
+      return getEffectiveTabsForStaffRecord(currentStaffAccess);
+    }
+    return [];
+  }, [currentAdminRole, isFullOwner, currentStaffAccess]);
+
+  const canAccessAdminTab = useCallback(
+    (tab: AdminTab) => allowedAdminTabs.includes(tab),
+    [allowedAdminTabs]
+  );
+
+  // `isOwner` represents verified active admin-console access (Owner, Manager, or Teller)
   const isOwner = useMemo(() => {
     void authRevision;
-    return Boolean(user && user.emailVerified && isAuthorizedAdminEmail(user.email));
-  }, [user, authRevision]);
+    return Boolean(
+      user && user.emailVerified && currentAdminRole !== null && allowedAdminTabs.length > 0
+    );
+  }, [user, authRevision, currentAdminRole, allowedAdminTabs.length]);
 
   // Refs for deduplicating in-flight network requests, pagination cursor & referral double-submits
   const lastPerfumeCursorRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -1417,6 +1534,118 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     });
     return unsubscribe;
   }, []);
+
+  // 1b. Live Self StaffAccess Listener (determines role & allowed tabs in real time)
+  useEffect(() => {
+    if (!authReady || !user || !user.emailVerified || !user.email || !adminConsoleActive) {
+      setCurrentStaffAccess(null);
+      setStaffAccessLoading(false);
+      return;
+    }
+    const cleanEmail = user.email.trim().toLowerCase();
+    const accessId = emailToStaffAccessId(cleanEmail);
+    if (!accessId) {
+      setCurrentStaffAccess(null);
+      setStaffAccessLoading(false);
+      return;
+    }
+
+    setStaffAccessLoading(true);
+    const unsub = onSnapshot(
+      doc(db, 'staffAccess', accessId),
+      (snap) => {
+        if (!snap.exists()) {
+          setCurrentStaffAccess(null);
+          setStaffAccessLoading(false);
+          return;
+        }
+        const d = snap.data();
+        const role: AdminRole =
+          d.role === 'owner' || d.role === 'manager' ? d.role : 'teller';
+        const branchScope: FinanceScope =
+          d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+            ? d.branchScope
+            : 'shared';
+        const rawTabs = Array.isArray(d.allowedTabs) ? d.allowedTabs.map(String) : [];
+        setCurrentStaffAccess({
+          id: snap.id,
+          email: String(d.email ?? cleanEmail).toLowerCase(),
+          displayName: String(d.displayName ?? ''),
+          role,
+          branchScope,
+          allowedTabs: sanitizeAllowedTabs(role, rawTabs),
+          active: d.active !== false,
+          notes: String(d.notes ?? ''),
+          updatedByEmail: String(d.updatedByEmail ?? ''),
+          createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+        });
+        setStaffAccessLoading(false);
+      },
+      () => {
+        setCurrentStaffAccess(null);
+        setStaffAccessLoading(false);
+      }
+    );
+    return unsub;
+  }, [authReady, user, adminConsoleActive]);
+
+  // 1c. Owner-Only Full StaffAccess Directory Listener
+  useEffect(() => {
+    if (!authReady || !isFullOwner || !adminConsoleActive) {
+      setStaffAccessList([]);
+      setStaffAccessListLoading(false);
+      return;
+    }
+
+    setStaffAccessListLoading(true);
+    const unsub = onSnapshot(
+      query(collection(db, 'staffAccess'), limit(150)),
+      (snapshot) => {
+        const items: StaffAccessRecord[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const role: AdminRole =
+            d.role === 'owner' || d.role === 'manager' ? d.role : 'teller';
+          const branchScope: FinanceScope =
+            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+              ? d.branchScope
+              : 'shared';
+          const rawTabs = Array.isArray(d.allowedTabs) ? d.allowedTabs.map(String) : [];
+          return {
+            id: docSnap.id,
+            email: String(d.email ?? '').toLowerCase(),
+            displayName: String(d.displayName ?? ''),
+            role,
+            branchScope,
+            allowedTabs: sanitizeAllowedTabs(role, rawTabs),
+            active: d.active !== false,
+            notes: String(d.notes ?? ''),
+            updatedByEmail: String(d.updatedByEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+            updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+          };
+        });
+        const roleRank: Record<AdminRole, number> = { owner: 0, manager: 1, teller: 2 };
+        items.sort(
+          (a, b) =>
+            roleRank[a.role] - roleRank[b.role] ||
+            a.displayName.localeCompare(b.displayName) ||
+            a.email.localeCompare(b.email)
+        );
+        setStaffAccessList(items);
+        setStaffAccessListLoading(false);
+      },
+      (error) => {
+        setStaffAccessListLoading(false);
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'staffAccess');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+    return unsub;
+  }, [authReady, isFullOwner, adminConsoleActive]);
 
   // Helper: fetch first page (60 items) or next cursor pages (zero composite indexes!)
   const fetchCataloguePage = useCallback(
@@ -1930,9 +2159,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     promoFetchPromiseRef.current = task;
   }, [adminConsoleActive, initialCachedCampaign, initialCachedWeeklySpecial]);
 
-  // 4. Owner-Only Admin Console Listeners (strictly gated on authReady + isOwner + adminConsoleActive!)
+  // 4. Permission-Gated Admin Console Listeners (only subscribe to collections permitted for current staff role!)
+  const canReadCoupons = canAccessAdminTab('coupons');
+  const canReadReferrals = canAccessAdminTab('referrals') || canAccessAdminTab('reports');
+  const canReadPosSales =
+    canAccessAdminTab('pos') ||
+    canAccessAdminTab('reports') ||
+    canAccessAdminTab('tax-compliance');
+  const canReadAudit = canAccessAdminTab('audit');
+
   useEffect(() => {
-    if (!authReady || !isOwner || !adminConsoleActive) {
+    if (!authReady || !isOwner || !adminConsoleActive || !canReadCoupons) {
       setCoupons([]);
       setCouponsLoading(false);
       return;
@@ -1972,10 +2209,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [authReady, isOwner, adminConsoleActive, canReadCoupons]);
 
   useEffect(() => {
-    if (!authReady || !isOwner || !adminConsoleActive) {
+    if (!authReady || !isOwner || !adminConsoleActive || !canReadReferrals) {
       setReferrals([]);
       setReferralsLoading(false);
       return;
@@ -2010,7 +2247,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
 
         // One-time per session sync: mirror legacy referrals into publicReferrals safely
         const currentUid = auth.currentUser?.uid;
-        if (!publicReferralsSyncedRef.current && currentUid && items.length > 0) {
+        if (
+          !publicReferralsSyncedRef.current &&
+          currentUid &&
+          items.length > 0 &&
+          canAccessAdminTab('referrals')
+        ) {
           publicReferralsSyncedRef.current = true;
           void (async () => {
             try {
@@ -2061,10 +2303,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [authReady, isOwner, adminConsoleActive, canReadReferrals, canAccessAdminTab]);
 
   useEffect(() => {
-    if (!authReady || !isOwner || !adminConsoleActive) {
+    if (!authReady || !isOwner || !adminConsoleActive || !canReadReferrals) {
       setReferralAttributions([]);
       setReferralAttributionsLoading(false);
       return;
@@ -2110,10 +2352,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [authReady, isOwner, adminConsoleActive, canReadReferrals]);
 
   useEffect(() => {
-    if (!authReady || !isOwner || !adminConsoleActive) {
+    if (!authReady || !isOwner || !adminConsoleActive || !canReadReferrals) {
       setReferralSales([]);
       setReferralSalesLoading(false);
       return;
@@ -2166,10 +2408,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [authReady, isOwner, adminConsoleActive, canReadReferrals]);
 
   useEffect(() => {
-    if (!authReady || !isOwner || !adminConsoleActive) {
+    if (!authReady || !isOwner || !adminConsoleActive || !canReadPosSales) {
       setPosSales([]);
       setPosSalesLoading(false);
       return;
@@ -2246,10 +2488,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [authReady, isOwner, adminConsoleActive, canReadPosSales]);
 
   useEffect(() => {
-    if (!authReady || !isOwner || !adminConsoleActive) {
+    if (!authReady || !isOwner || !adminConsoleActive || !canReadReferrals) {
       setPartnerApplications([]);
       setPartnerApplicationsLoading(false);
       return;
@@ -2307,7 +2549,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [authReady, isOwner, adminConsoleActive, canReadReferrals]);
 
   // 4b. Scoped Creator Referral Partner Listeners (only active when Partner Dashboard is open & email verified!)
   useEffect(() => {
@@ -2466,7 +2708,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [authReady, user, partnerPortalActive, partnerProfile?.assignedCode]);
 
   useEffect(() => {
-    if (!authReady || !isOwner || !adminConsoleActive) {
+    if (!authReady || !isOwner || !adminConsoleActive || !canReadAudit) {
       setAuditLogs([]);
       setAuditLogsLoading(false);
       return;
@@ -2503,10 +2745,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
               d.section === 'referral-attribution' ||
               d.section === 'referral-partner' ||
               d.section === 'pos' ||
+              d.section === 'customers' ||
               d.section === 'banking' ||
               d.section === 'expenses' ||
+              d.section === 'assets' ||
               d.section === 'payroll' ||
-              d.section === 'stock-purchase'
+              d.section === 'tax-compliance' ||
+              d.section === 'stock-purchase' ||
+              d.section === 'access'
               ? d.section
               : 'perfume';
 
@@ -2538,9 +2784,34 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     );
     return unsub;
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [authReady, isOwner, adminConsoleActive, canReadAudit]);
 
-  // 4b. Admin-Only Business Operations Listeners (Banking, Expenses, Employees, Payroll, Stock Purchases)
+  // 4b. Permission-Gated Business Operations Listeners
+  const canReadBanking =
+    canAccessAdminTab('banking') ||
+    canAccessAdminTab('reports') ||
+    canAccessAdminTab('tax-compliance');
+  const canReadExpenses =
+    canAccessAdminTab('expenses') ||
+    canAccessAdminTab('reports') ||
+    canAccessAdminTab('tax-compliance');
+  const canReadPayroll =
+    canAccessAdminTab('payroll') ||
+    canAccessAdminTab('reports') ||
+    canAccessAdminTab('tax-compliance');
+  const canReadStockPurchases =
+    canAccessAdminTab('stock-purchases') ||
+    canAccessAdminTab('reports') ||
+    canAccessAdminTab('tax-compliance');
+  const canReadAssets =
+    canAccessAdminTab('assets') ||
+    canAccessAdminTab('reports') ||
+    canAccessAdminTab('tax-compliance');
+  const canReadCustomers =
+    canAccessAdminTab('customers') || canAccessAdminTab('pos');
+  const canReadWhatsappCampaigns = canAccessAdminTab('customers');
+  const canReadTaxCompliance = canAccessAdminTab('tax-compliance');
+
   useEffect(() => {
     if (!authReady || !isOwner || !adminConsoleActive) {
       setBankAccounts([]);
@@ -2561,51 +2832,92 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       return;
     }
 
-    setOperationsLoading(true);
-    let pendingInitial = 14;
+    const unsubs: Array<() => void> = [];
+    let pendingInitial = 0;
     const markSettled = () => {
       pendingInitial = Math.max(0, pendingInitial - 1);
       if (pendingInitial === 0) {
         setOperationsLoading(false);
       }
     };
+    const trackListener = (unsub: () => void) => {
+      pendingInitial += 1;
+      unsubs.push(unsub);
+    };
 
-    const unsubAccounts = onSnapshot(
-      query(collection(db, 'bankAccounts'), limit(100)),
-      (snapshot) => {
-        const items: BankAccount[] = snapshot.docs.map((docSnap) => {
-          const d = docSnap.data();
-          const t = d.accountType;
-          const accountType: BankAccountType =
-            t === 'checking' || t === 'momo-vault' || t === 'cash-safe' ? t : 'savings';
-          return {
-            id: docSnap.id,
-            bankName: String(d.bankName ?? ''),
-            accountLabel: String(d.accountLabel ?? ''),
-            accountNumberMasked: String(d.accountNumberMasked ?? ''),
-            accountType,
-            openingBalance: Number(d.openingBalance ?? 0),
-            active: d.active !== false,
-            createdAtMs: Number(d.createdAtMs ?? Date.now()),
-            updatedAtMs: Date.now(),
-          };
-        });
-        items.sort((a, b) => a.accountLabel.localeCompare(b.accountLabel));
-        setBankAccounts(items);
-        markSettled();
-      },
-      (error) => {
-        markSettled();
-        try {
-          handleFirestoreError(error, OperationType.LIST, 'bankAccounts');
-        } catch {
-          // Diagnostic error logged
-        }
-      }
-    );
+    setOperationsLoading(true);
 
-    const unsubBankTx = onSnapshot(
-      query(collection(db, 'bankTransactions'), limit(500)),
+    if (!canReadBanking) {
+      setBankAccounts([]);
+      setBankTransactions([]);
+    }
+    if (!canReadExpenses) {
+      setBusinessExpenses([]);
+      setYearClosures([]);
+    }
+    if (!canReadPayroll) {
+      setEmployees([]);
+      setPayrollRuns([]);
+    }
+    if (!canReadStockPurchases) {
+      setStockPurchases([]);
+      setSupplyItems([]);
+      setStockTransfers([]);
+    }
+    if (!canReadAssets) {
+      setCompanyAssets([]);
+    }
+    if (!canReadCustomers) {
+      setShopCustomers([]);
+    }
+    if (!canReadWhatsappCampaigns) {
+      setWhatsappCampaigns([]);
+    }
+    if (!canReadTaxCompliance) {
+      setTaxFilings([]);
+      setWatchdogReviews([]);
+    }
+
+    if (canReadBanking) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'bankAccounts'), limit(100)),
+          (snapshot) => {
+            const items: BankAccount[] = snapshot.docs.map((docSnap) => {
+              const d = docSnap.data();
+              const t = d.accountType;
+              const accountType: BankAccountType =
+                t === 'checking' || t === 'momo-vault' || t === 'cash-safe' ? t : 'savings';
+              return {
+                id: docSnap.id,
+                bankName: String(d.bankName ?? ''),
+                accountLabel: String(d.accountLabel ?? ''),
+                accountNumberMasked: String(d.accountNumberMasked ?? ''),
+                accountType,
+                openingBalance: Number(d.openingBalance ?? 0),
+                active: d.active !== false,
+                createdAtMs: Number(d.createdAtMs ?? Date.now()),
+                updatedAtMs: Date.now(),
+              };
+            });
+            items.sort((a, b) => a.accountLabel.localeCompare(b.accountLabel));
+            setBankAccounts(items);
+            markSettled();
+          },
+          (error) => {
+            markSettled();
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'bankAccounts');
+            } catch {
+              // Diagnostic error logged
+            }
+          }
+        )
+      );
+
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'bankTransactions'), limit(500)),
       (snapshot) => {
         const items: BankTransaction[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -2644,11 +2956,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubExpenses = onSnapshot(
-      query(collection(db, 'businessExpenses'), limit(500)),
+    if (canReadExpenses) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'businessExpenses'), limit(500)),
       (snapshot) => {
         const items: BusinessExpense[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -2687,11 +3003,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubEmployees = onSnapshot(
-      query(collection(db, 'employees'), limit(200)),
+    if (canReadPayroll) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'employees'), limit(200)),
       (snapshot) => {
         const items: EmployeeRecord[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -2744,11 +3064,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
 
-    const unsubPayroll = onSnapshot(
-      query(collection(db, 'payrollRuns'), limit(500)),
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'payrollRuns'), limit(500)),
       (snapshot) => {
         const items: PayrollRun[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -2812,6 +3134,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             paymentMethod,
             payoutAccount: String(d.payoutAccount ?? ''),
             paymentReference: String(d.paymentReference ?? ''),
+            popFileName: typeof d.popFileName === 'string' && d.popFileName ? d.popFileName : undefined,
+            popFileType: typeof d.popFileType === 'string' && d.popFileType ? d.popFileType : undefined,
+            popFileSize: typeof d.popFileSize === 'number' && d.popFileSize > 0 ? d.popFileSize : undefined,
+            popUploadedAtMs: typeof d.popUploadedAtMs === 'number' && d.popUploadedAtMs > 0 ? d.popUploadedAtMs : undefined,
             status: d.status === 'paid' ? 'paid' : 'draft',
             paidDate: String(d.paidDate ?? ''),
             notes: String(d.notes ?? ''),
@@ -2831,11 +3157,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubStockPurchases = onSnapshot(
-      query(collection(db, 'stockPurchases'), limit(500)),
+    if (canReadStockPurchases) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'stockPurchases'), limit(500)),
       (snapshot) => {
         const items: StockPurchase[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -2870,11 +3200,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
 
-    const unsubSupplyItems = onSnapshot(
-      query(collection(db, 'supplyItems'), limit(300)),
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'supplyItems'), limit(300)),
       (snapshot) => {
         const items: SupplyItem[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -2915,11 +3247,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
 
-    const unsubStockTransfers = onSnapshot(
-      query(collection(db, 'stockTransfers'), limit(300)),
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'stockTransfers'), limit(300)),
       (snapshot) => {
         const items: StockTransfer[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -2961,11 +3295,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubAssets = onSnapshot(
-      query(collection(db, 'companyAssets'), limit(300)),
+    if (canReadAssets) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'companyAssets'), limit(300)),
       (snapshot) => {
         const items: CompanyAsset[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -3011,11 +3349,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubYearClosures = onSnapshot(
-      query(collection(db, 'yearClosures'), limit(50)),
+    if (canReadExpenses) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'yearClosures'), limit(50)),
       (snapshot) => {
         const items: YearExpenseClosure[] = snapshot.docs
           .map((docSnap) => {
@@ -3045,11 +3387,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubCustomers = onSnapshot(
-      query(collection(db, 'shopCustomers'), limit(800)),
+    if (canReadCustomers) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'shopCustomers'), limit(800)),
       (snapshot) => {
         const items: ShopCustomer[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -3080,11 +3426,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubCampaigns = onSnapshot(
-      query(collection(db, 'whatsappCampaigns'), limit(150)),
+    if (canReadWhatsappCampaigns) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'whatsappCampaigns'), limit(150)),
       (snapshot) => {
         const items: WhatsAppCampaignLog[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -3113,11 +3463,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
 
-    const unsubTaxFilings = onSnapshot(
-      query(collection(db, 'taxFilings'), limit(100)),
+    if (canReadTaxCompliance) {
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'taxFilings'), limit(100)),
       (snapshot) => {
         const items: TaxFilingSnapshot[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -3158,11 +3512,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
 
-    const unsubWatchdogReviews = onSnapshot(
-      query(collection(db, 'watchdogReviews'), limit(300)),
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'watchdogReviews'), limit(300)),
       (snapshot) => {
         const items: WatchdogReview[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
@@ -3187,26 +3543,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
-      }
-    );
+          }
+        )
+      );
+    }
+
+    if (pendingInitial === 0) {
+      setOperationsLoading(false);
+    }
 
     return () => {
-      unsubAccounts();
-      unsubBankTx();
-      unsubExpenses();
-      unsubEmployees();
-      unsubPayroll();
-      unsubStockPurchases();
-      unsubSupplyItems();
-      unsubStockTransfers();
-      unsubAssets();
-      unsubYearClosures();
-      unsubCustomers();
-      unsubCampaigns();
-      unsubTaxFilings();
-      unsubWatchdogReviews();
+      for (const unsub of unsubs) {
+        unsub();
+      }
     };
-  }, [authReady, isOwner, adminConsoleActive]);
+  }, [
+    authReady,
+    isOwner,
+    adminConsoleActive,
+    canReadBanking,
+    canReadExpenses,
+    canReadPayroll,
+    canReadStockPurchases,
+    canReadAssets,
+    canReadCustomers,
+    canReadWhatsappCampaigns,
+    canReadTaxCompliance,
+  ]);
 
   // 5. Lazy On-Demand Loader for Secondary Collections (Combos, Layering Ideas, Hampers)
   const ensureSecondaryLoaded = useCallback(
@@ -3514,6 +3877,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const signOutOwner = useCallback(async () => {
     await signOut(auth);
   }, []);
+
+  const signUpStaffWithPassword = useCallback(
+    async (displayName: string, email: string, password: string) => {
+      const cleanName = sanitizeText(displayName, 120);
+      const cleanEmail = normalizeAdminEmailInput(email);
+      if (!cleanName) throw new Error('Enter your full name.');
+      if (password.length < 6) {
+        throw new Error('Password must be at least 6 characters.');
+      }
+      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+      await updateProfile(cred.user, { displayName: cleanName });
+      await sendEmailVerification(cred.user);
+      setAuthRevision((r) => r + 1);
+    },
+    []
+  );
 
   const signUpPartnerWithPassword = useCallback(
     async (displayName: string, email: string, password: string) => {
@@ -4583,6 +4962,85 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         handleFirestoreError(error, OperationType.WRITE, 'perfumes');
       } finally {
         bulkOverwriteInProgressRef.current = false;
+      }
+    },
+    [publishCatalogueSnapshot, requireOwnerUid, writeAuditLog]
+  );
+
+  const bulkApplyAutoDecants = useCallback(
+    async (
+      mode: 'all' | 'missing-only'
+    ): Promise<{
+      updatedCount: number;
+      skippedCount: number;
+      snapshotPublished: boolean;
+    }> => {
+      requireOwnerUid();
+      const overwriteExisting = mode === 'all';
+      const current = [...livePerfumesRef.current];
+      const updates: Array<{ id: string; sizes: SizeOption[] }> = [];
+      const nextMap = new Map<string, FragranceProduct>();
+
+      for (const product of current) {
+        const result = applyAutoDecantsByHighestSize(product.sizes, {
+          overwriteExisting,
+        });
+        const cleanSizes = normalizeAndDedupeSizes(result.sizes.slice(0, 12));
+        if (result.changed && cleanSizes.length > 0) {
+          updates.push({ id: product.id, sizes: cleanSizes });
+          nextMap.set(product.id, { ...product, sizes: cleanSizes });
+        } else {
+          nextMap.set(product.id, product);
+        }
+      }
+
+      if (updates.length === 0) {
+        return {
+          updatedCount: 0,
+          skippedCount: current.length,
+          snapshotPublished: false,
+        };
+      }
+
+      try {
+        const CHUNK_SIZE = 350;
+        for (let i = 0; i < updates.length; i += CHUNK_SIZE) {
+          const chunk = updates.slice(i, i + CHUNK_SIZE);
+          const batch = writeBatch(db);
+          for (const item of chunk) {
+            batch.update(doc(db, 'perfumes', item.id), {
+              sizes: item.sizes,
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await batch.commit();
+        }
+
+        const nextList = current.map((p) => nextMap.get(p.id) ?? p);
+        livePerfumesRef.current = nextList;
+        setLivePerfumes(nextList);
+        writePerfumesCache(nextList, true);
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'perfume',
+          targetId: 'bulk-auto-decants',
+          targetLabel: `${updates.length} Perfumes`,
+          summary: `Auto-priced 5ml, 10ml & 22ml decants by highest bottle size across ${updates.length} perfumes (${mode === 'all' ? 'overwrite all decants' : 'fill missing decants only'}).`,
+          changes: [
+            `Updated ${updates.length} perfumes with tier-based 5ml, 10ml, 22ml decants`,
+            `Skipped ${current.length - updates.length} perfumes`,
+          ],
+        }).catch(() => {});
+
+        const snapRes = await publishCatalogueSnapshot(nextList);
+        return {
+          updatedCount: updates.length,
+          skippedCount: current.length - updates.length,
+          snapshotPublished: snapRes.ok,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'perfumes');
       }
     },
     [publishCatalogueSnapshot, requireOwnerUid, writeAuditLog]
@@ -7189,6 +7647,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           paymentMethod: input.paymentMethod,
           payoutAccount: sanitizeText(input.payoutAccount ?? existing?.payoutAccount ?? '', 140),
           paymentReference: sanitizeText(input.paymentReference ?? existing?.paymentReference ?? '', 120),
+          ...(existing?.popFileName
+            ? {
+                popFileName: existing.popFileName,
+                popFileType: existing.popFileType ?? '',
+                popFileSize: existing.popFileSize ?? 0,
+                popUploadedAtMs: existing.popUploadedAtMs ?? 0,
+              }
+            : {}),
           status: input.status,
           paidDate: sanitizeText(input.paidDate, 20),
           notes: sanitizeText(input.notes, 300),
@@ -7252,6 +7718,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           paymentMethod: entry.paymentMethod,
           payoutAccount: entry.payoutAccount ?? '',
           paymentReference: finalPaymentRef,
+          ...(entry.popFileName
+            ? {
+                popFileName: entry.popFileName,
+                popFileType: entry.popFileType ?? '',
+                popFileSize: entry.popFileSize ?? 0,
+                popUploadedAtMs: entry.popUploadedAtMs ?? 0,
+              }
+            : {}),
           status: 'paid',
           paidDate: entry.paidDate || todayIso,
           notes: entry.notes,
@@ -7303,11 +7777,154 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     [payrollRuns, requireOwnerUid, writeAuditLog]
   );
 
+  const uploadPayrollPop = useCallback(
+    async (
+      payrollId: string,
+      file: {
+        fileName: string;
+        mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+        sizeBytes: number;
+        dataUrl: string;
+      }
+    ): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const entry = payrollRuns.find((r) => r.id === payrollId);
+      const cleanName = sanitizeText(file.fileName, 180) || 'proof-of-payment';
+      const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+      if (!allowedMimes.includes(file.mimeType)) {
+        throw new Error('Only JPG, PNG, WebP images or PDF files are supported for POP uploads.');
+      }
+      if (!file.dataUrl || file.dataUrl.length > 940000 || file.sizeBytes <= 0 || file.sizeBytes > 700000) {
+        throw new Error('POP file is too large. Please upload an image or a PDF under 650 KB.');
+      }
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const uploadedAtMs = Date.now();
+
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'payrollRuns', payrollId, 'popFiles', 'pop'), {
+          payrollId,
+          fileName: cleanName,
+          mimeType: file.mimeType,
+          sizeBytes: Math.round(file.sizeBytes),
+          dataUrl: file.dataUrl,
+          actorEmail,
+          ownerUid,
+          uploadedAtMs,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'payrollRuns', payrollId), {
+          popFileName: cleanName,
+          popFileType: file.mimeType,
+          popFileSize: Math.round(file.sizeBytes),
+          popUploadedAtMs: uploadedAtMs,
+          actorEmail,
+          ownerUid,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+
+        payrollPopCacheRef.current.set(payrollId, {
+          payrollId,
+          fileName: cleanName,
+          mimeType: file.mimeType,
+          sizeBytes: Math.round(file.sizeBytes),
+          dataUrl: file.dataUrl,
+          actorEmail,
+          uploadedAtMs,
+        });
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'payroll',
+          targetId: payrollId,
+          targetLabel: entry ? `${entry.employeeName} (${entry.payPeriod})` : payrollId,
+          summary: `Uploaded Proof of Payment (${cleanName}) for ${entry?.employeeName ?? payrollId}.`,
+          changes: [`POP attachment: ${cleanName} (${Math.max(1, Math.round(file.sizeBytes / 1024))} KB)`],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `payrollRuns/${payrollId}/popFiles/pop`);
+      }
+    },
+    [payrollRuns, requireOwnerUid, writeAuditLog]
+  );
+
+  const getPayrollPopFile = useCallback(
+    async (payrollId: string): Promise<PayrollPopFile | null> => {
+      requireOwnerUid();
+      const cached = payrollPopCacheRef.current.get(payrollId);
+      if (cached) return cached;
+      try {
+        const snap = await getDoc(doc(db, 'payrollRuns', payrollId, 'popFiles', 'pop'));
+        if (!snap.exists()) return null;
+        const d = snap.data();
+        const rawMime = String(d.mimeType ?? '');
+        const mimeType: PayrollPopFile['mimeType'] =
+          rawMime === 'image/png' || rawMime === 'image/webp' || rawMime === 'application/pdf'
+            ? rawMime
+            : 'image/jpeg';
+        const result: PayrollPopFile = {
+          payrollId,
+          fileName: String(d.fileName ?? 'proof-of-payment'),
+          mimeType,
+          sizeBytes: Number(d.sizeBytes ?? 0),
+          dataUrl: String(d.dataUrl ?? ''),
+          actorEmail: String(d.actorEmail ?? ''),
+          uploadedAtMs: Number(d.uploadedAtMs ?? Date.now()),
+        };
+        payrollPopCacheRef.current.set(payrollId, result);
+        return result;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `payrollRuns/${payrollId}/popFiles/pop`);
+      }
+    },
+    [requireOwnerUid]
+  );
+
+  const deletePayrollPop = useCallback(
+    async (payrollId: string): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const entry = payrollRuns.find((r) => r.id === payrollId);
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      try {
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'payrollRuns', payrollId, 'popFiles', 'pop'));
+        batch.update(doc(db, 'payrollRuns', payrollId), {
+          popFileName: '',
+          popFileType: '',
+          popFileSize: 0,
+          popUploadedAtMs: 0,
+          actorEmail,
+          ownerUid,
+          updatedAt: serverTimestamp(),
+        });
+        await batch.commit();
+        payrollPopCacheRef.current.delete(payrollId);
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'payroll',
+          targetId: payrollId,
+          targetLabel: entry ? `${entry.employeeName} (${entry.payPeriod})` : payrollId,
+          summary: `Removed uploaded Proof of Payment attachment for ${entry?.employeeName ?? payrollId}.`,
+          changes: ['Removed uploaded POP file'],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `payrollRuns/${payrollId}/popFiles/pop`);
+      }
+    },
+    [payrollRuns, requireOwnerUid, writeAuditLog]
+  );
+
   const deletePayrollRun = useCallback(
     async (payrollId: string): Promise<void> => {
       requireOwnerUid();
       try {
-        await deleteDoc(doc(db, 'payrollRuns', payrollId));
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'payrollRuns', payrollId, 'popFiles', 'pop'));
+        batch.delete(doc(db, 'payrollRuns', payrollId));
+        await batch.commit();
+        payrollPopCacheRef.current.delete(payrollId);
       } catch (error) {
         handleFirestoreError(error, OperationType.DELETE, `payrollRuns/${payrollId}`);
       }
@@ -7893,16 +8510,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             if (bQty > 0) activeBranches.push('mbabane');
             if (activeBranches.length === 0) activeBranches.push('manzini');
 
-            const sizes = [
-              { size: '5ml' as const, price: 35, available: true },
-              { size: '10ml' as const, price: 75, available: true },
-              { size: '22ml' as const, price: 150, available: true },
-              {
-                size: cleanSize.toLowerCase() === '50ml' ? ('50ml' as const) : ('100ml' as const),
-                price: fullBottlePrice,
-                available: true,
-              },
-            ];
+            const fullBottleSize =
+              cleanSize.toLowerCase() === '50ml' ? ('50ml' as const) : ('100ml' as const);
+            const sizes = applyAutoDecantsByHighestSize(
+              [
+                {
+                  size: fullBottleSize,
+                  price: fullBottlePrice,
+                  available: true,
+                },
+              ],
+              { overwriteExisting: true }
+            ).sizes;
             const newPerf: FragranceProduct = {
               id: newId,
               slug: newId,
@@ -8141,11 +8760,171 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     [requireOwnerUid, scheduleDebouncedSnapshotPublish, supplyItems, writeAuditLog]
   );
 
+  const saveStaffAccess = useCallback(
+    async (input: {
+      email: string;
+      displayName: string;
+      role: AdminRole;
+      branchScope: FinanceScope;
+      allowedTabs: AdminTab[];
+      active: boolean;
+      notes: string;
+    }): Promise<string> => {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !isFullOwner) {
+        throw new Error('Only a Store Owner can manage staff roles and permissions.');
+      }
+      const cleanEmail = input.email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@') || cleanEmail.length < 3 || cleanEmail.length > 160) {
+        throw new Error('Enter a valid staff email address.');
+      }
+      const accessId = emailToStaffAccessId(cleanEmail);
+      if (!accessId) {
+        throw new Error('Unable to generate access ID for this email address.');
+      }
+
+      const isTargetPrimary = isPrimaryOwnerEmail(cleanEmail);
+      const effectiveRole: AdminRole = isTargetPrimary ? 'owner' : input.role;
+      const effectiveActive = isTargetPrimary ? true : Boolean(input.active);
+      const effectiveTabs = isTargetPrimary
+        ? [...ALL_ADMIN_TABS]
+        : sanitizeAllowedTabs(effectiveRole, input.allowedTabs);
+
+      const cleanName = sanitizeText(input.displayName, 120) || cleanEmail.split('@')[0] || 'Staff Member';
+      const cleanNotes = sanitizeText(input.notes, 300);
+      const actorEmail = (auth.currentUser?.email ?? '').trim().slice(0, 160);
+      const now = Date.now();
+      const docRef = doc(db, 'staffAccess', accessId);
+      const path = `staffAccess/${accessId}`;
+
+      try {
+        const existingSnap = await getDoc(docRef);
+        const existingData = existingSnap.exists() ? existingSnap.data() : null;
+        const createdAtMs =
+          existingData && typeof existingData.createdAtMs === 'number'
+            ? existingData.createdAtMs
+            : now;
+
+        await setDoc(docRef, {
+          email: cleanEmail,
+          displayName: cleanName,
+          role: effectiveRole,
+          branchScope: input.branchScope,
+          allowedTabs: effectiveTabs,
+          active: effectiveActive,
+          notes: cleanNotes,
+          updatedByEmail: actorEmail,
+          ownerUid: uid,
+          createdAtMs,
+          updatedAtMs: now,
+          createdAt: existingData?.createdAt ?? serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        void writeAuditLog({
+          action: existingSnap.exists() ? 'update' : 'create',
+          section: 'access',
+          targetId: accessId,
+          targetLabel: `${cleanName} (${cleanEmail})`,
+          summary: `${existingSnap.exists() ? 'Updated' : 'Granted'} ${effectiveRole} access (${effectiveTabs.length} sections, ${effectiveActive ? 'Active' : 'Suspended'})`,
+          changes: [
+            `Role: ${effectiveRole}`,
+            `Branch: ${input.branchScope}`,
+            `Status: ${effectiveActive ? 'Active' : 'Suspended'}`,
+            `Allowed sections: ${effectiveTabs.join(', ')}`,
+          ],
+        }).catch(() => {});
+
+        return accessId;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
+    },
+    [isFullOwner, writeAuditLog]
+  );
+
+  const toggleStaffAccessActive = useCallback(
+    async (accessId: string, active: boolean): Promise<void> => {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !isFullOwner) {
+        throw new Error('Only a Store Owner can suspend or restore staff access.');
+      }
+      const existing = staffAccessList.find((s) => s.id === accessId);
+      if (existing && isPrimaryOwnerEmail(existing.email)) {
+        throw new Error('The primary store owner account cannot be suspended.');
+      }
+      const actorEmail = (auth.currentUser?.email ?? '').trim().slice(0, 160);
+      const path = `staffAccess/${accessId}`;
+      try {
+        await updateDoc(doc(db, 'staffAccess', accessId), {
+          active: Boolean(active),
+          updatedByEmail: actorEmail,
+          ownerUid: uid,
+          updatedAtMs: Date.now(),
+          updatedAt: serverTimestamp(),
+        });
+        void writeAuditLog({
+          action: 'update',
+          section: 'access',
+          targetId: accessId,
+          targetLabel: existing ? `${existing.displayName} (${existing.email})` : accessId,
+          summary: `${active ? 'Restored' : 'Suspended'} admin portal access`,
+          changes: [`Status: ${active ? 'Active' : 'Suspended'}`],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.UPDATE, path);
+      }
+    },
+    [isFullOwner, staffAccessList, writeAuditLog]
+  );
+
+  const deleteStaffAccess = useCallback(
+    async (accessId: string): Promise<void> => {
+      const uid = auth.currentUser?.uid;
+      if (!uid || !isFullOwner) {
+        throw new Error('Only a Store Owner can remove staff access.');
+      }
+      const existing = staffAccessList.find((s) => s.id === accessId);
+      if (existing && isPrimaryOwnerEmail(existing.email)) {
+        throw new Error('The primary store owner account cannot be removed.');
+      }
+      const path = `staffAccess/${accessId}`;
+      try {
+        await deleteDoc(doc(db, 'staffAccess', accessId));
+        void writeAuditLog({
+          action: 'delete',
+          section: 'access',
+          targetId: accessId,
+          targetLabel: existing ? `${existing.displayName} (${existing.email})` : accessId,
+          summary: 'Removed staff access record',
+          changes: existing ? [`Removed role: ${existing.role}`] : [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    },
+    [isFullOwner, staffAccessList, writeAuditLog]
+  );
+
   const value = useMemo<StoreContextValue>(
     () => ({
       user,
       authReady,
       isOwner,
+      isFullOwner,
+      isPrimaryOwner,
+      isStaffSuspended,
+      currentAdminRole,
+      currentStaffAccess,
+      staffAccessLoading,
+      allowedAdminTabs,
+      canAccessAdminTab,
+      staffAccessList,
+      staffAccessListLoading,
+      saveStaffAccess,
+      toggleStaffAccessActive,
+      deleteStaffAccess,
+      signUpStaffWithPassword,
       signInOwnerWithGoogle,
       signInOwnerWithPassword,
       sendOwnerPasswordReset,
@@ -8235,6 +9014,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       togglePerfumeNewArrival,
       importStarterCatalogue,
       overwritePerfumesCatalogue,
+      bulkApplyAutoDecants,
       saveCoupon,
       toggleCouponActive,
       deleteCoupon,
@@ -8282,6 +9062,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       generateMonthlyPayrollDrafts,
       savePayrollRun,
       markPayrollPaid,
+      uploadPayrollPop,
+      getPayrollPopFile,
+      deletePayrollPop,
       deletePayrollRun,
       recordStockPurchase,
       deleteStockPurchase,
@@ -8297,6 +9080,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       user,
       authReady,
       isOwner,
+      isFullOwner,
+      isPrimaryOwner,
+      isStaffSuspended,
+      currentAdminRole,
+      currentStaffAccess,
+      staffAccessLoading,
+      allowedAdminTabs,
+      canAccessAdminTab,
+      staffAccessList,
+      staffAccessListLoading,
+      saveStaffAccess,
+      toggleStaffAccessActive,
+      deleteStaffAccess,
+      signUpStaffWithPassword,
       signInOwnerWithGoogle,
       signInOwnerWithPassword,
       sendOwnerPasswordReset,
@@ -8384,6 +9181,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       togglePerfumeNewArrival,
       importStarterCatalogue,
       overwritePerfumesCatalogue,
+      bulkApplyAutoDecants,
       saveCoupon,
       toggleCouponActive,
       deleteCoupon,
@@ -8431,6 +9229,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       generateMonthlyPayrollDrafts,
       savePayrollRun,
       markPayrollPaid,
+      uploadPayrollPop,
+      getPayrollPopFile,
+      deletePayrollPop,
       deletePayrollRun,
       recordStockPurchase,
       deleteStockPurchase,

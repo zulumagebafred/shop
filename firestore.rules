@@ -24,7 +24,7 @@ service cloud.firestore {
       return isVerifiedUser() && request.auth.token.email.lower() == 'zulumagebafred@gmail.com';
     }
 
-    function isOwnerEmail() {
+    function isLegacyOwnerEmail() {
       return isVerifiedUser() &&
         request.auth.token.email.lower() in [
           'zulumagebafred@gmail.com',
@@ -34,14 +34,99 @@ service cloud.firestore {
         ];
     }
 
+    function emailToStaffAccessId(email) {
+      return email.lower()
+        .replace('_', '__u__')
+        .replace('@', '__at__')
+        .replace('\\.', '__dot__')
+        .replace('\\+', '__plus__')
+        .replace('-', '__h__');
+    }
+
+    function hasStaffAccessDoc() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staffAccess/$(emailToStaffAccessId(request.auth.token.email)));
+    }
+
+    function getStaffAccessDoc() {
+      return get(/databases/$(database)/documents/staffAccess/$(emailToStaffAccessId(request.auth.token.email))).data;
+    }
+
+    function isEffectiveOwner() {
+      return isPrimaryOwnerEmail() || (
+        hasStaffAccessDoc()
+          ? (getStaffAccessDoc().active == true && getStaffAccessDoc().role == 'owner')
+          : isLegacyOwnerEmail()
+      );
+    }
+
+    function isActiveStaff() {
+      return isEffectiveOwner() || (
+        hasStaffAccessDoc() && getStaffAccessDoc().active == true
+      );
+    }
+
+    function hasStaffPermission(tabId) {
+      return isEffectiveOwner() || (
+        hasStaffAccessDoc() &&
+        getStaffAccessDoc().active == true &&
+        tabId in getStaffAccessDoc().allowedTabs
+      );
+    }
+
     function isAdmin() {
-      return isOwnerEmail() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+      return isEffectiveOwner() || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidStaffAccess(data, accessId) {
+      return data.keys().hasAll([
+          'email', 'displayName', 'role', 'branchScope', 'allowedTabs',
+          'active', 'notes', 'updatedByEmail', 'ownerUid',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'email', 'displayName', 'role', 'branchScope', 'allowedTabs',
+          'active', 'notes', 'updatedByEmail', 'ownerUid',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        emailToStaffAccessId(data.email) == accessId &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['owner', 'manager', 'teller'] &&
+        isValidFinanceScope(data.branchScope) &&
+        data.allowedTabs is list && data.allowedTabs.size() <= 20 &&
+        data.allowedTabs.hasOnly([
+          'reports', 'pos', 'customers', 'perfumes', 'stock-purchases',
+          'banking', 'expenses', 'assets', 'payroll', 'tax-compliance',
+          'specials', 'combos', 'hampers', 'coupons', 'referrals', 'audit', 'access'
+        ]) &&
+        (data.role == 'owner' || !('access' in data.allowedTabs)) &&
+        (data.email.lower() != 'zulumagebafred@gmail.com' || (data.role == 'owner' && data.active == true)) &&
+        data.active is bool &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.updatedByEmail is string && data.updatedByEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.updatedAtMs is number &&
+        data.updatedAt == request.time &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
     }
 
     // 3. Collection Rules
 
     match /test/{docId} {
       allow get: if docId == 'connection';
+    }
+
+    // Staff Roles & Feature Permissions — managed exclusively by Store Owners; self-get allowed for signed-in staff
+    match /staffAccess/{accessId} {
+      allow get: if isValidId(accessId) && (
+        isEffectiveOwner() ||
+        (isVerifiedUser() && accessId == emailToStaffAccessId(request.auth.token.email))
+      );
+      allow list: if isEffectiveOwner();
+      allow create: if isEffectiveOwner() && isValidId(accessId) && isValidStaffAccess(request.resource.data, accessId) && request.resource.data.createdAt == request.time;
+      allow update: if isEffectiveOwner() && isValidId(accessId) && isValidStaffAccess(request.resource.data, accessId) && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isEffectiveOwner() && isValidId(accessId) && accessId != emailToStaffAccessId('zulumagebafred@gmail.com');
     }
 
     // Admin user management — primary owner only
@@ -52,136 +137,149 @@ service cloud.firestore {
       allow delete: if isPrimaryOwnerEmail() && isValidId(adminId);
     }
 
-    // Perfumes — public read, admin write, and scoped guest stock decrement at checkout
+    // Perfumes — public read, role-scoped admin write, and scoped guest/POS stock decrement
     match /perfumes/{perfumeId} {
       allow get: if true;
       allow list: if true;
-      allow create, delete: if isAdmin() && isValidId(perfumeId);
+      allow create, delete: if (isAdmin() || hasStaffPermission('perfumes')) && isValidId(perfumeId);
       allow update: if isValidId(perfumeId) && (
         isAdmin() ||
+        hasStaffPermission('perfumes') ||
+        hasStaffPermission('specials') ||
+        ((hasStaffPermission('pos') || hasStaffPermission('stock-purchases')) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['branchStock', 'availableBranches', 'availability', 'updatedAt'])) ||
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['branchStock', 'updatedAt'])
       );
     }
 
-    // Hampers — public read active, admin write
+    // Hampers — public read active, hampers permission write
     match /hampers/{hamperId} {
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if isAdmin() && isValidId(hamperId);
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('hampers')) && isValidId(hamperId);
     }
 
-    // Coupons — owner read, admin write
+    // Coupons — active public get, coupons permission list/write
     match /coupons/{couponId} {
-      allow get: if isValidId(couponId) && (isOwnerEmail() || (resource != null && resource.data.active == true));
-      allow list: if isOwnerEmail();
-      allow create, update, delete: if isAdmin() && isValidId(couponId);
+      allow get: if isValidId(couponId) && (hasStaffPermission('coupons') || (resource != null && resource.data.active == true));
+      allow list: if hasStaffPermission('coupons');
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('coupons')) && isValidId(couponId);
     }
 
-    // Campaigns / Hero section — public read, admin write
+    // Campaigns / Hero section — public read, specials permission write
     match /campaigns/{campaignId} {
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if isAdmin() && isValidId(campaignId);
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('specials')) && isValidId(campaignId);
     }
 
-    // Combos — public read active, admin write
+    // Combos — public read active, combos permission write
     match /combos/{comboId} {
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if isAdmin() && isValidId(comboId);
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('combos')) && isValidId(comboId);
     }
 
-    // Layering ideas — public read active, admin write
+    // Layering ideas — public read active, combos permission write
     match /layeringIdeas/{ideaId} {
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if isAdmin() && isValidId(ideaId);
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('combos')) && isValidId(ideaId);
     }
 
-    // Weekly specials — public read, admin write
+    // Weekly specials — public read, specials permission write
     match /weeklySpecials/{specialId} {
       allow get: if true;
       allow list: if true;
-      allow create, update, delete: if isAdmin() && isValidId(specialId);
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('specials')) && isValidId(specialId);
     }
 
-    // Referrals — owner + linked partner read, admin write
+    // Referrals — referrals/reports read + linked partner read, referrals permission write
     match /referrals/{referralId} {
       allow get: if isValidId(referralId) && (
-        isOwnerEmail() ||
+        hasStaffPermission('referrals') ||
+        hasStaffPermission('reports') ||
         (isVerifiedUser() && resource != null && 'partnerUid' in resource.data && resource.data.partnerUid == request.auth.uid)
       );
-      allow list: if isOwnerEmail();
-      allow create, update, delete: if isAdmin() && isValidId(referralId);
+      allow list: if hasStaffPermission('referrals') || hasStaffPermission('reports');
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('referrals')) && isValidId(referralId);
     }
 
-    // Public referrals — public read active, admin write
+    // Public referrals — public read active, referrals permission write
     match /publicReferrals/{referralId} {
-      allow get: if isValidId(referralId) && (isOwnerEmail() || (resource != null && resource.data.active == true));
-      allow list: if isOwnerEmail();
-      allow create, update, delete: if isAdmin() && isValidId(referralId);
+      allow get: if isValidId(referralId) && (hasStaffPermission('referrals') || (resource != null && resource.data.active == true));
+      allow list: if hasStaffPermission('referrals') || hasStaffPermission('reports');
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('referrals')) && isValidId(referralId);
     }
 
-    // Referral attributions — owner read, admin + guest create, admin update/delete
+    // Referral attributions — referrals/reports read, guest + staff create, referrals permission update/delete
     match /referralAttributions/{attributionId} {
-      allow get: if isOwnerEmail();
-      allow list: if isOwnerEmail();
-      allow create: if isValidId(attributionId) && (isAdmin() || true);
-      allow update, delete: if isAdmin() && isValidId(attributionId);
+      allow get: if hasStaffPermission('referrals') || hasStaffPermission('reports');
+      allow list: if hasStaffPermission('referrals') || hasStaffPermission('reports');
+      allow create: if isValidId(attributionId) && (isActiveStaff() || true);
+      allow update, delete: if (isAdmin() || hasStaffPermission('referrals')) && isValidId(attributionId);
     }
 
-    // Referral sales — owner + linked partner read, admin write
+    // Referral sales — referrals/reports + linked partner read, referrals permission write
     match /referralSales/{saleId} {
       allow get: if isValidId(saleId) && (
-        isOwnerEmail() ||
+        hasStaffPermission('referrals') ||
+        hasStaffPermission('reports') ||
         (isVerifiedUser() && resource != null && 'partnerUid' in resource.data && resource.data.partnerUid == request.auth.uid)
       );
-      allow list: if isOwnerEmail() || (
+      allow list: if hasStaffPermission('referrals') || hasStaffPermission('reports') || (
         isVerifiedUser() && 'partnerUid' in resource.data && resource.data.partnerUid == request.auth.uid
       );
-      allow create, update, delete: if isAdmin() && isValidId(saleId);
+      allow create, update, delete: if (isAdmin() || hasStaffPermission('referrals')) && isValidId(saleId);
     }
 
-    // Referral partners — owner + self read, admin + self write
+    // Referral partners — referrals/reports + self read, referrals permission + self write
     match /referralPartners/{partnerId} {
       allow get: if isValidId(partnerId) && (
-        isOwnerEmail() ||
+        hasStaffPermission('referrals') ||
+        hasStaffPermission('reports') ||
         (isVerifiedUser() && request.auth.uid == partnerId)
       );
-      allow list: if isOwnerEmail();
+      allow list: if hasStaffPermission('referrals') || hasStaffPermission('reports');
       allow create: if isVerifiedUser() && isValidId(partnerId) && request.auth.uid == partnerId;
       allow update: if isValidId(partnerId) && (
         isAdmin() ||
+        hasStaffPermission('referrals') ||
         (isVerifiedUser() && request.auth.uid == partnerId)
       );
-      allow delete: if isAdmin() && isValidId(partnerId);
+      allow delete: if (isAdmin() || hasStaffPermission('referrals')) && isValidId(partnerId);
     }
 
-    // Audit logs — owner read, admin create only
+    // Audit logs — audit permission read, any active staff append-only create
     match /auditLogs/{logId} {
-      allow get: if isValidId(logId) && isOwnerEmail();
-      allow list: if isOwnerEmail();
-      allow create: if isAdmin() && isValidId(logId);
+      allow get: if isValidId(logId) && hasStaffPermission('audit');
+      allow list: if hasStaffPermission('audit');
+      allow create: if (isAdmin() || isActiveStaff()) && isValidId(logId);
       allow update: if false;
       allow delete: if false;
     }
 
-    // POS & Online Sales Ledger — admin read/manage, admin + online checkout create
+    // POS & Online Sales Ledger — POS/reports/tax read, POS + online checkout create, POS update/delete
     match /posSales/{saleId} {
-      allow get, list: if isOwnerEmail();
+      allow get, list: if hasStaffPermission('pos') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
       allow create: if isValidId(saleId) && (
         isAdmin() ||
+        hasStaffPermission('pos') ||
         request.resource.data.source == 'online'
       );
-      allow update, delete: if isAdmin() && isValidId(saleId);
+      allow update, delete: if (isAdmin() || hasStaffPermission('pos')) && isValidId(saleId);
     }
 
-    // Catalogue snapshots — public read, admin write
+    // Catalogue snapshots — public read, catalogue/stock staff write
     match /catalogueSnapshots/{snapshotId} {
       allow get: if isValidId(snapshotId) && snapshotId == 'public';
       allow list: if false;
-      allow create, update: if isAdmin() && isValidId(snapshotId) && snapshotId == 'public';
-      allow delete: if isAdmin() && isValidId(snapshotId) && snapshotId == 'public';
+      allow create, update, delete: if (
+        isAdmin() ||
+        hasStaffPermission('perfumes') ||
+        hasStaffPermission('pos') ||
+        hasStaffPermission('specials') ||
+        hasStaffPermission('stock-purchases')
+      ) && isValidId(snapshotId) && snapshotId == 'public';
     }
 
     // Finance & Business Operations — strict owner-only access with payload validation
@@ -307,6 +405,7 @@ service cloud.firestore {
           'payeAmount', 'enpfEmployee', 'enpfEmployer', 'covers',
           'coverEmployeeTotal', 'coverEmployerTotal', 'otherDeductions', 'payeAuto', 'enpfAuto',
           'deductions', 'netPay', 'paymentMethod', 'payoutAccount', 'paymentReference',
+          'popFileName', 'popFileType', 'popFileSize', 'popUploadedAtMs',
           'status', 'paidDate', 'notes', 'loggedAsExpense',
           'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt', 'updatedAt'
         ]) &&
@@ -333,12 +432,36 @@ service cloud.firestore {
         data.paymentMethod in ['cash', 'momo', 'eft'] &&
         (!('payoutAccount' in data) || (data.payoutAccount is string && data.payoutAccount.size() <= 140)) &&
         (!('paymentReference' in data) || (data.paymentReference is string && data.paymentReference.size() <= 120)) &&
+        (!('popFileName' in data) || (data.popFileName is string && data.popFileName.size() <= 180)) &&
+        (!('popFileType' in data) || (data.popFileType is string && data.popFileType.size() <= 80)) &&
+        (!('popFileSize' in data) || (data.popFileSize is number && data.popFileSize >= 0 && data.popFileSize <= 1048576)) &&
+        (!('popUploadedAtMs' in data) || (data.popUploadedAtMs is number && data.popUploadedAtMs >= 0)) &&
         data.status in ['draft', 'paid'] &&
         data.paidDate is string && data.paidDate.size() <= 20 &&
         data.notes is string && data.notes.size() <= 300 &&
         data.loggedAsExpense is bool &&
         data.actorEmail is string && data.actorEmail.size() <= 160 &&
         data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidPayrollPopFile(data, payrollId) {
+      return data.keys().hasAll([
+          'payrollId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl',
+          'actorEmail', 'ownerUid', 'uploadedAtMs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'payrollId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl',
+          'actorEmail', 'ownerUid', 'uploadedAtMs', 'updatedAt'
+        ]) &&
+        isValidId(data.payrollId) && data.payrollId == payrollId &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
+        data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 700000 &&
+        data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 950000 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.uploadedAtMs is number && data.uploadedAtMs >= 0 &&
+        data.updatedAt == request.time &&
         data.ownerUid is string && data.ownerUid == request.auth.uid;
     }
 
@@ -559,87 +682,94 @@ service cloud.firestore {
     }
 
     match /bankAccounts/{accountId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(accountId) && isValidBankAccount(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(accountId);
+      allow get, list: if hasStaffPermission('banking') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('banking') && isValidId(accountId) && isValidBankAccount(request.resource.data);
+      allow delete: if hasStaffPermission('banking') && isValidId(accountId);
     }
 
     match /bankTransactions/{txId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(txId) && isValidBankTransaction(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(txId);
+      allow get, list: if hasStaffPermission('banking') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('banking') && isValidId(txId) && isValidBankTransaction(request.resource.data);
+      allow delete: if hasStaffPermission('banking') && isValidId(txId);
     }
 
     match /businessExpenses/{expenseId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(expenseId) && isValidBusinessExpense(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(expenseId);
+      allow get, list: if hasStaffPermission('expenses') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if (hasStaffPermission('expenses') || hasStaffPermission('payroll') || hasStaffPermission('stock-purchases')) && isValidId(expenseId) && isValidBusinessExpense(request.resource.data);
+      allow delete: if hasStaffPermission('expenses') && isValidId(expenseId);
     }
 
     match /employees/{employeeId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(employeeId) && isValidEmployee(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(employeeId);
+      allow get, list: if hasStaffPermission('payroll') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('payroll') && isValidId(employeeId) && isValidEmployee(request.resource.data);
+      allow delete: if hasStaffPermission('payroll') && isValidId(employeeId);
     }
 
     match /payrollRuns/{payrollId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(payrollId) && isValidPayrollRun(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(payrollId);
+      allow get, list: if hasStaffPermission('payroll') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('payroll') && isValidId(payrollId) && isValidPayrollRun(request.resource.data);
+      allow delete: if hasStaffPermission('payroll') && isValidId(payrollId);
+
+      match /popFiles/{fileId} {
+        allow get: if hasStaffPermission('payroll') && isValidId(payrollId) && fileId == 'pop' && exists(/databases/$(database)/documents/payrollRuns/$(payrollId));
+        allow list: if false;
+        allow create, update: if hasStaffPermission('payroll') && isValidId(payrollId) && fileId == 'pop' && isValidPayrollPopFile(request.resource.data, payrollId) && existsAfter(/databases/$(database)/documents/payrollRuns/$(payrollId));
+        allow delete: if hasStaffPermission('payroll') && isValidId(payrollId) && fileId == 'pop';
+      }
     }
 
     match /stockPurchases/{purchaseId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(purchaseId) && isValidStockPurchase(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(purchaseId);
+      allow get, list: if hasStaffPermission('stock-purchases') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('stock-purchases') && isValidId(purchaseId) && isValidStockPurchase(request.resource.data);
+      allow delete: if hasStaffPermission('stock-purchases') && isValidId(purchaseId);
     }
 
     match /supplyItems/{itemId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(itemId) && isValidSupplyItem(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(itemId);
+      allow get, list: if hasStaffPermission('stock-purchases') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('stock-purchases') && isValidId(itemId) && isValidSupplyItem(request.resource.data);
+      allow delete: if hasStaffPermission('stock-purchases') && isValidId(itemId);
     }
 
     match /stockTransfers/{transferId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(transferId) && isValidStockTransfer(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(transferId);
+      allow get, list: if hasStaffPermission('stock-purchases') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('stock-purchases') && isValidId(transferId) && isValidStockTransfer(request.resource.data);
+      allow delete: if hasStaffPermission('stock-purchases') && isValidId(transferId);
     }
 
     match /companyAssets/{assetId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(assetId) && isValidCompanyAsset(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(assetId);
+      allow get, list: if hasStaffPermission('assets') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('assets') && isValidId(assetId) && isValidCompanyAsset(request.resource.data);
+      allow delete: if hasStaffPermission('assets') && isValidId(assetId);
     }
 
     match /yearClosures/{closureId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(closureId) && isValidYearClosure(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(closureId);
+      allow get, list: if hasStaffPermission('expenses') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('expenses') && isValidId(closureId) && isValidYearClosure(request.resource.data);
+      allow delete: if hasStaffPermission('expenses') && isValidId(closureId);
     }
 
     match /shopCustomers/{customerId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(customerId) && isValidShopCustomer(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(customerId);
+      allow get, list: if hasStaffPermission('customers') || hasStaffPermission('pos');
+      allow create, update: if (hasStaffPermission('customers') || hasStaffPermission('pos')) && isValidId(customerId) && isValidShopCustomer(request.resource.data);
+      allow delete: if hasStaffPermission('customers') && isValidId(customerId);
     }
 
     match /whatsappCampaigns/{campaignId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(campaignId) && isValidWhatsAppCampaign(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(campaignId);
+      allow get, list: if hasStaffPermission('customers');
+      allow create, update: if hasStaffPermission('customers') && isValidId(campaignId) && isValidWhatsAppCampaign(request.resource.data);
+      allow delete: if hasStaffPermission('customers') && isValidId(campaignId);
     }
 
     match /taxFilings/{filingId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(filingId) && isValidTaxFiling(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(filingId);
+      allow get, list: if hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('tax-compliance') && isValidId(filingId) && isValidTaxFiling(request.resource.data);
+      allow delete: if hasStaffPermission('tax-compliance') && isValidId(filingId);
     }
 
     match /watchdogReviews/{reviewId} {
-      allow get, list: if isOwnerEmail();
-      allow create, update: if isOwnerEmail() && isValidId(reviewId) && isValidWatchdogReview(request.resource.data);
-      allow delete: if isOwnerEmail() && isValidId(reviewId);
+      allow get, list: if hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('tax-compliance') && isValidId(reviewId) && isValidWatchdogReview(request.resource.data);
+      allow delete: if hasStaffPermission('tax-compliance') && isValidId(reviewId);
     }
   }
 }

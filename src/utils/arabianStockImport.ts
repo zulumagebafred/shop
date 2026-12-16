@@ -24,6 +24,9 @@ import {
   SizeOption,
 } from '../types/fragrance';
 import { sanitizeText } from './sanitize';
+import { applyAutoDecantsByHighestSize } from './pricing';
+
+export type AutoDecantsImportMode = 'all' | 'missing' | 'none';
 
 export const ARABIAN_HUT_FIREBASE_CONFIG = {
   apiKey: 'AIzaSyDaL_vut3yZodCg01bALhHQRR-EDy_QWaY',
@@ -218,7 +221,8 @@ export function mapStockDocumentToPerfume(
   rawDocId: string,
   rawData: Record<string, unknown>,
   index: number,
-  usedIds?: Set<string>
+  usedIds?: Set<string>,
+  autoDecantsMode: AutoDecantsImportMode = 'all'
 ): FragranceProduct {
   const onHand = asRecord(rawData.onHand);
   const scentInfo = asRecord(rawData.scentInfo);
@@ -356,9 +360,15 @@ export function mapStockDocumentToPerfume(
     }
   }
 
-  const sizes = Array.from(sizeMap.values()).sort(
+  const rawSizes = Array.from(sizeMap.values()).sort(
     (a, b) => extractMlSortValue(a.size) - extractMlSortValue(b.size)
   );
+  const sizes =
+    autoDecantsMode === 'none'
+      ? rawSizes
+      : applyAutoDecantsByHighestSize(rawSizes, {
+          overwriteExisting: autoDecantsMode === 'all',
+        }).sizes;
 
   // Promos: strictly guard against newPrice: 0 or stockPromo: false
   const stockPromo = Boolean(rawData.stockPromo);
@@ -421,11 +431,14 @@ export function mapStockDocumentToPerfume(
 
 export function buildStockSummary(
   docs: Array<{ id: string; data: Record<string, unknown> }>,
-  sourceCollection: string
+  sourceCollection: string,
+  autoDecantsMode: AutoDecantsImportMode = 'all'
 ): MappedStockSummary {
   const usedIds = new Set<string>();
   const products = docs
-    .map((entry, idx) => mapStockDocumentToPerfume(entry.id, entry.data, idx, usedIds))
+    .map((entry, idx) =>
+      mapStockDocumentToPerfume(entry.id, entry.data, idx, usedIds, autoDecantsMode)
+    )
     .sort((a, b) => a.name.localeCompare(b.name));
 
   let totalManziniUnits = 0;
@@ -454,7 +467,9 @@ export function buildStockSummary(
   };
 }
 
-export async function fetchAndMapArabianStock(): Promise<MappedStockSummary> {
+export async function fetchAndMapArabianStock(
+  autoDecantsMode: AutoDecantsImportMode = 'all'
+): Promise<MappedStockSummary> {
   const { auth, db } = getArabianHutClients();
   if (!auth.currentUser) {
     throw new Error('Please sign in to the arabian-perfume-hut Firebase project first.');
@@ -476,10 +491,13 @@ export async function fetchAndMapArabianStock(): Promise<MappedStockSummary> {
     data: docSnap.data() as Record<string, unknown>,
   }));
 
-  return buildStockSummary(rawDocs, sourceCollection);
+  return buildStockSummary(rawDocs, sourceCollection, autoDecantsMode);
 }
 
-export function parseArabianStockJson(rawJson: string): MappedStockSummary {
+export function parseArabianStockJson(
+  rawJson: string,
+  autoDecantsMode: AutoDecantsImportMode = 'all'
+): MappedStockSummary {
   const parsed = JSON.parse(rawJson) as unknown;
   let entries: Array<{ id: string; data: Record<string, unknown> }> = [];
 
@@ -504,5 +522,5 @@ export function parseArabianStockJson(rawJson: string): MappedStockSummary {
     throw new Error('No stock documents found in the pasted JSON.');
   }
 
-  return buildStockSummary(entries, 'JSON Import');
+  return buildStockSummary(entries, 'JSON Import', autoDecantsMode);
 }

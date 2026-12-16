@@ -1,16 +1,19 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   Edit3,
   FileCheck2,
   FileText,
+  Paperclip,
   Plus,
   Printer,
   ShieldCheck,
   Trash2,
+  Upload,
   UserPlus,
   Users,
   Wallet,
@@ -24,6 +27,7 @@ import {
   EmployeeRole,
   FinanceScope,
   PayrollCoverItem,
+  PayrollPopFile,
   PayrollRun,
 } from '../types/fragrance';
 import {
@@ -161,6 +165,116 @@ function amountToCurrencyWords(amount: number): string {
   return `${words.join(' ')} Rand and ${String(cents).padStart(2, '0')} Cents Only`;
 }
 
+interface PreparedPopUpload {
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+  sizeBytes: number;
+  dataUrl: string;
+}
+
+function estimateBase64Bytes(dataUrl: string): number {
+  const commaIdx = dataUrl.indexOf(',');
+  const b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  return Math.max(1, Math.round((b64.length * 3) / 4));
+}
+
+function formatFileSizeKb(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+async function preparePopUploadFile(file: File): Promise<PreparedPopUpload> {
+  const safeName = (file.name || 'proof-of-payment').trim().slice(0, 180);
+  const rawType = (file.type || '').toLowerCase();
+  const isPdf = rawType === 'application/pdf' || safeName.toLowerCase().endsWith('.pdf');
+
+  if (isPdf) {
+    if (file.size > 650 * 1024) {
+      throw new Error(
+        'PDF POP is larger than 650 KB. Please upload a smaller PDF or a screenshot/photo of the POP.'
+      );
+    }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () =>
+        typeof reader.result === 'string'
+          ? resolve(reader.result)
+          : reject(new Error('Could not read the PDF file.'));
+      reader.onerror = () => reject(new Error('Could not read the PDF file.'));
+      reader.readAsDataURL(file);
+    });
+    if (dataUrl.length > 930000) {
+      throw new Error('PDF file exceeds the storage size limit. Please upload a screenshot/photo instead.');
+    }
+    return {
+      fileName: safeName,
+      mimeType: 'application/pdf',
+      sizeBytes: file.size || estimateBase64Bytes(dataUrl),
+      dataUrl,
+    };
+  }
+
+  if (!rawType.startsWith('image/')) {
+    throw new Error('Please upload an image (JPG, PNG, WebP) or a PDF proof of payment.');
+  }
+
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('Could not read the selected image.'));
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Unsupported image format. Please use JPG, PNG, or WebP.'));
+    el.src = rawDataUrl;
+  });
+
+  const compressAttempt = (maxDim: number, quality: number): string => {
+    const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return rawDataUrl;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', quality);
+  };
+
+  let finalDataUrl = compressAttempt(1400, 0.82);
+  if (finalDataUrl.length > 620000) {
+    finalDataUrl = compressAttempt(1100, 0.72);
+  }
+  if (finalDataUrl.length > 620000) {
+    finalDataUrl = compressAttempt(900, 0.62);
+  }
+  const sizeBytes = estimateBase64Bytes(finalDataUrl);
+  if (finalDataUrl.length > 930000 || sizeBytes > 680000) {
+    throw new Error('Image is still too large after compression. Please crop or use a smaller photo.');
+  }
+
+  const normalizedName = /\.(png|webp|heic|gif|bmp)$/i.test(safeName)
+    ? safeName.replace(/\.[^.]+$/, '.jpg')
+    : safeName;
+
+  return {
+    fileName: normalizedName.slice(0, 180),
+    mimeType: 'image/jpeg',
+    sizeBytes,
+    dataUrl: finalDataUrl,
+  };
+}
+
 export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }) => {
   const {
     employees,
@@ -170,6 +284,9 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
     generateMonthlyPayrollDrafts,
     savePayrollRun,
     markPayrollPaid,
+    uploadPayrollPop,
+    getPayrollPopFile,
+    deletePayrollPop,
     deletePayrollRun,
   } = useStore();
 
@@ -215,6 +332,45 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
   const [copiedDoc, setCopiedDoc] = useState(false);
   const [popRefOverride, setPopRefOverride] = useState('');
   const [savingPopRef, setSavingPopRef] = useState(false);
+
+  // Uploaded POP File State
+  const quickPopInputRef = useRef<HTMLInputElement | null>(null);
+  const modalPopInputRef = useRef<HTMLInputElement | null>(null);
+  const formPopInputRef = useRef<HTMLInputElement | null>(null);
+  const [quickPopTargetId, setQuickPopTargetId] = useState<string | null>(null);
+  const [uploadingPopRunId, setUploadingPopRunId] = useState<string | null>(null);
+  const [deletingPopRunId, setDeletingPopRunId] = useState<string | null>(null);
+  const [loadedPopFile, setLoadedPopFile] = useState<PayrollPopFile | null>(null);
+  const [loadingPopFile, setLoadingPopFile] = useState(false);
+  const [pendingFormPop, setPendingFormPop] = useState<PreparedPopUpload | null>(null);
+
+  const activeDocRun = useMemo(() => {
+    if (!docModal) return null;
+    return payrollRuns.find((r) => r.id === docModal.run.id) ?? docModal.run;
+  }, [docModal, payrollRuns]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!activeDocRun || docModal?.docType !== 'pop' || !activeDocRun.popFileName) {
+      setLoadedPopFile(null);
+      setLoadingPopFile(false);
+      return;
+    }
+    setLoadingPopFile(true);
+    void getPayrollPopFile(activeDocRun.id)
+      .then((file) => {
+        if (!cancelled) setLoadedPopFile(file);
+      })
+      .catch(() => {
+        if (!cancelled) setLoadedPopFile(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPopFile(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeDocRun?.id, activeDocRun?.popFileName, activeDocRun?.popUploadedAtMs, docModal?.docType, getPayrollPopFile]);
 
   // Employee Form State
   const [editingEmpId, setEditingEmpId] = useState<string | null>(null);
@@ -397,6 +553,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
     setRunPayoutAccount(run.payoutAccount || linkedEmp?.payoutAccount || '');
     setRunPaymentRef(run.paymentReference || '');
     setRunNotes(run.notes);
+    setPendingFormPop(null);
   };
 
   const openCustomPayrollModal = () => {
@@ -421,6 +578,57 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
     setRunPayoutAccount('');
     setRunPaymentRef('');
     setRunNotes('');
+    setPendingFormPop(null);
+  };
+
+  const handlePopFileSelected = async (payrollId: string, file: File | null | undefined) => {
+    if (!file) return;
+    setUploadingPopRunId(payrollId);
+    try {
+      const prepared = await preparePopUploadFile(file);
+      await uploadPayrollPop(payrollId, prepared);
+      if (docModal && docModal.run.id === payrollId) {
+        setLoadedPopFile({
+          payrollId,
+          fileName: prepared.fileName,
+          mimeType: prepared.mimeType,
+          sizeBytes: prepared.sizeBytes,
+          dataUrl: prepared.dataUrl,
+          actorEmail: '',
+          uploadedAtMs: Date.now(),
+        });
+      }
+      onNotify(
+        'POP Uploaded',
+        `${prepared.fileName} (${formatFileSizeKb(prepared.sizeBytes)}) attached to payroll.`
+      );
+    } catch (err) {
+      onNotify(
+        'POP Upload Failed',
+        err instanceof Error ? err.message : 'Could not upload Proof of Payment.'
+      );
+    } finally {
+      setUploadingPopRunId(null);
+      setQuickPopTargetId(null);
+    }
+  };
+
+  const handleDeletePopFile = async (payrollId: string) => {
+    setDeletingPopRunId(payrollId);
+    try {
+      await deletePayrollPop(payrollId);
+      if (docModal && docModal.run.id === payrollId) {
+        setLoadedPopFile(null);
+      }
+      onNotify('POP Removed', 'Uploaded Proof of Payment attachment deleted.');
+    } catch (err) {
+      onNotify(
+        'Remove Failed',
+        err instanceof Error ? err.message : 'Could not remove POP attachment.'
+      );
+    } finally {
+      setDeletingPopRunId(null);
+    }
   };
 
   const handleSaveRunForm = async (e: React.FormEvent) => {
@@ -432,7 +640,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
 
     setSavingRun(true);
     try {
-      await savePayrollRun(
+      const savedId = await savePayrollRun(
         {
           payPeriod: editingRun ? editingRun.payPeriod : selectedPeriod,
           employeeId: editingRun?.employeeId || `custom-${Date.now()}`,
@@ -461,10 +669,17 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
         editingRun?.id
       );
 
+      if (pendingFormPop) {
+        await uploadPayrollPop(savedId, pendingFormPop);
+      }
+
       onNotify(
         editingRun ? 'Payroll Updated' : 'Payroll Entry Added',
-        `${runEmployeeName.trim()} net pay: ${formatPrice(runPreview.netPay)}`
+        `${runEmployeeName.trim()} net pay: ${formatPrice(runPreview.netPay)}${
+          pendingFormPop ? ' · POP uploaded' : ''
+        }`
       );
+      setPendingFormPop(null);
       setEditingRun(null);
       setCustomPayrollOpen(false);
     } catch (err) {
@@ -731,19 +946,28 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
       <div className="bg-white text-[#0A0A0A] border border-[#D4D4D4] rounded-xl p-6 sm:p-8 space-y-6 text-xs print:border-0 print:rounded-none print:p-0">
         {/* Letterhead */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b-2 border-[#0A0A0A] pb-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#525252]">
-              Official Remuneration Statement
-            </p>
-            <h2 className="text-xl font-bold tracking-tight text-[#0A0A0A] mt-0.5">
-              {siteConfig.brandName}
-            </h2>
-            <p className="text-[11px] text-[#525252] mt-1 max-w-sm">
-              {branch.name} · {branch.address}
-            </p>
-            <p className="text-[11px] text-[#525252]">
-              Tel: {branch.phoneDisplay} · {branch.email}
-            </p>
+          <div className="flex items-start gap-3.5">
+            <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-xl bg-[#0A0A0A] border border-[#0A0A0A] overflow-hidden shrink-0 flex items-center justify-center">
+              <img
+                src="/assets/aistudio/aurahut_logo_a0bd1434.jpg"
+                alt="AuraHut Co. Logo"
+                className="w-full h-full object-cover scale-[1.42]"
+              />
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#525252]">
+                Official Remuneration Statement
+              </p>
+              <h2 className="text-xl font-bold tracking-tight text-[#0A0A0A] mt-0.5">
+                {siteConfig.brandName}
+              </h2>
+              <p className="text-[11px] text-[#525252] mt-1 max-w-sm">
+                {branch.name} · {branch.address}
+              </p>
+              <p className="text-[11px] text-[#525252]">
+                Tel: {branch.phoneDisplay} · {branch.email}
+              </p>
+            </div>
           </div>
           <div className="sm:text-right">
             <span className="inline-block px-2.5 py-1 rounded bg-[#0A0A0A] text-white text-[10px] font-bold uppercase tracking-wider">
@@ -923,16 +1147,9 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
           </div>
         )}
 
-        {/* Signatures */}
-        <div className="grid grid-cols-2 gap-8 pt-6 border-t border-[#E5E5E5] text-[11px] text-[#525252]">
-          <div>
-            <div className="h-8 border-b border-dashed border-[#A3A3A3]" />
-            <p className="mt-1.5 font-semibold text-[#0A0A0A]">Prepared / Approved By (Employer)</p>
-          </div>
-          <div>
-            <div className="h-8 border-b border-dashed border-[#A3A3A3]" />
-            <p className="mt-1.5 font-semibold text-[#0A0A0A]">Employee Signature &amp; Date</p>
-          </div>
+        <div className="pt-3 border-t border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#737373]">
+          <span>Electronically generated payslip · {siteConfig.brandName}</span>
+          <span>Manzini &amp; Mbabane, Eswatini</span>
         </div>
       </div>
     );
@@ -948,19 +1165,28 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
       <div className="bg-white text-[#0A0A0A] border border-[#D4D4D4] rounded-xl p-6 sm:p-8 space-y-6 text-xs print:border-0 print:rounded-none print:p-0">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b-2 border-[#0A0A0A] pb-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#525252]">
-              Salary Remittance Voucher
-            </p>
-            <h2 className="text-xl font-bold tracking-tight text-[#0A0A0A] mt-0.5">
-              {siteConfig.brandName} — PROOF OF PAYMENT
-            </h2>
-            <p className="text-[11px] text-[#525252] mt-1">
-              {branch.name} · {branch.address}
-            </p>
-            <p className="text-[11px] text-[#525252]">
-              Tel: {branch.phoneDisplay} · {branch.email}
-            </p>
+          <div className="flex items-start gap-3.5">
+            <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-xl bg-[#0A0A0A] border border-[#0A0A0A] overflow-hidden shrink-0 flex items-center justify-center">
+              <img
+                src="/assets/aistudio/aurahut_logo_a0bd1434.jpg"
+                alt="AuraHut Co. Logo"
+                className="w-full h-full object-cover scale-[1.42]"
+              />
+            </div>
+            <div>
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#525252]">
+                Salary Remittance Voucher
+              </p>
+              <h2 className="text-xl font-bold tracking-tight text-[#0A0A0A] mt-0.5">
+                {siteConfig.brandName} — PROOF OF PAYMENT
+              </h2>
+              <p className="text-[11px] text-[#525252] mt-1">
+                {branch.name} · {branch.address}
+              </p>
+              <p className="text-[11px] text-[#525252]">
+                Tel: {branch.phoneDisplay} · {branch.email}
+              </p>
+            </div>
           </div>
 
           <div className="sm:text-right space-y-1">
@@ -1102,6 +1328,20 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
 
   return (
     <div className="space-y-6">
+      <input
+        ref={quickPopInputRef}
+        type="file"
+        accept="image/*,.pdf,application/pdf"
+        className="hidden"
+        onChange={(e) => {
+          const selected = e.target.files?.[0];
+          const targetId = quickPopTargetId;
+          e.target.value = '';
+          if (targetId && selected) {
+            void handlePopFileSelected(targetId, selected);
+          }
+        }}
+      />
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-[#0A0A0A] text-white rounded-2xl p-4">
@@ -1303,6 +1543,17 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
                             · Ref {run.paymentReference}
                           </span>
                         )}
+                        {run.popFileName && (
+                          <button
+                            type="button"
+                            onClick={() => openDocumentModal(run, 'pop')}
+                            className="px-2 py-0.5 rounded-md bg-[#F0FDF4] border border-[#BBF7D0] text-[#166534] hover:bg-[#DCFCE7] text-[10px] font-bold inline-flex items-center gap-1 transition-colors"
+                            title={`View uploaded POP: ${run.popFileName}`}
+                          >
+                            <Paperclip className="w-3 h-3" />
+                            <span>POP Uploaded</span>
+                          </button>
+                        )}
                       </div>
 
                       <p className="text-xs text-[#525252] tabular-nums">
@@ -1357,10 +1608,33 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
                       <button
                         type="button"
                         onClick={() => openDocumentModal(run, 'pop')}
-                        className="px-3 py-2 rounded-xl border border-[#D4D4D4] hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5"
+                        className={`px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
+                          run.popFileName
+                            ? 'border-[#15803D] bg-[#F0FDF4] text-[#166534] hover:bg-[#DCFCE7]'
+                            : 'border-[#D4D4D4] hover:border-[#0A0A0A] text-[#0A0A0A]'
+                        }`}
                       >
                         <FileCheck2 className="w-3.5 h-3.5" />
-                        <span>POP</span>
+                        <span>{run.popFileName ? 'View POP' : 'POP'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={uploadingPopRunId === run.id}
+                        onClick={() => {
+                          setQuickPopTargetId(run.id);
+                          quickPopInputRef.current?.click();
+                        }}
+                        className="px-3 py-2 rounded-xl border border-[#D4D4D4] hover:border-[#0A0A0A] bg-white text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>
+                          {uploadingPopRunId === run.id
+                            ? 'Uploading...'
+                            : run.popFileName
+                              ? 'Replace POP'
+                              : 'Upload POP'}
+                        </span>
                       </button>
 
                       <button
@@ -2302,6 +2576,121 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
               />
             </div>
 
+            {/* Proof of Payment (POP) Upload */}
+            <div className="border border-[#E5E5E5] rounded-xl p-3.5 bg-[#FAFAFB] space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="block text-xs font-bold text-[#0A0A0A]">
+                    Proof of Payment (POP) Attachment
+                  </span>
+                  <span className="block text-[11px] text-[#737373]">
+                    Upload bank EFT receipt, MoMo screenshot, or PDF (max 650 KB for PDF; photos auto-compress).
+                  </span>
+                </div>
+                <input
+                  ref={formPopInputRef}
+                  type="file"
+                  accept="image/*,.pdf,application/pdf"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const selected = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!selected) return;
+                    if (editingRun) {
+                      await handlePopFileSelected(editingRun.id, selected);
+                    } else {
+                      try {
+                        const prepared = await preparePopUploadFile(selected);
+                        setPendingFormPop(prepared);
+                        onNotify('POP Ready', `${prepared.fileName} will attach when you save.`);
+                      } catch (err) {
+                        onNotify(
+                          'Invalid POP File',
+                          err instanceof Error ? err.message : 'Could not read POP file.'
+                        );
+                      }
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={Boolean(editingRun && uploadingPopRunId === editingRun.id)}
+                  onClick={() => formPopInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-lg bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-50 text-[11px] font-bold inline-flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>
+                    {editingRun && uploadingPopRunId === editingRun.id
+                      ? 'Uploading...'
+                      : pendingFormPop ||
+                          (editingRun &&
+                            (payrollRuns.find((r) => r.id === editingRun.id)?.popFileName ??
+                              editingRun.popFileName))
+                        ? 'Replace POP'
+                        : 'Upload POP'}
+                  </span>
+                </button>
+              </div>
+
+              {pendingFormPop ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-[#BBF7D0] text-xs">
+                  <span className="inline-flex items-center gap-1.5 text-[#166534] font-semibold truncate">
+                    <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">{pendingFormPop.fileName}</span>
+                    <span className="text-[11px] text-[#525252] tabular-nums shrink-0">
+                      ({formatFileSizeKb(pendingFormPop.sizeBytes)})
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPendingFormPop(null)}
+                    className="text-[11px] font-semibold text-[#DC2626] hover:underline shrink-0"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : editingRun ? (
+                (() => {
+                  const liveRun =
+                    payrollRuns.find((r) => r.id === editingRun.id) ?? editingRun;
+                  if (!liveRun.popFileName) return null;
+                  return (
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-white border border-[#BBF7D0] text-xs">
+                      <span className="inline-flex items-center gap-1.5 text-[#166534] font-semibold truncate">
+                        <Paperclip className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{liveRun.popFileName}</span>
+                        {liveRun.popFileSize ? (
+                          <span className="text-[11px] text-[#525252] tabular-nums shrink-0">
+                            ({formatFileSizeKb(liveRun.popFileSize)})
+                          </span>
+                        ) : null}
+                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingRun(null);
+                            openDocumentModal(liveRun, 'pop');
+                          }}
+                          className="text-[11px] font-bold text-[#0A0A0A] hover:underline"
+                        >
+                          View POP
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingPopRunId === liveRun.id}
+                          onClick={() => void handleDeletePopFile(liveRun.id)}
+                          className="text-[11px] font-semibold text-[#DC2626] hover:underline disabled:opacity-50"
+                        >
+                          {deletingPopRunId === liveRun.id ? 'Removing...' : 'Remove'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()
+              ) : null}
+            </div>
+
             {/* Live Summary */}
             <div className="bg-[#0A0A0A] text-white rounded-xl p-4 space-y-1.5 text-xs">
               <div className="flex justify-between text-white/75">
@@ -2353,7 +2742,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
       )}
 
       {/* Payslip & Proof of Payment Print / Preview Modal */}
-      {docModal && (
+      {docModal && activeDocRun && (
         <>
           <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-3 sm:p-6 print:hidden">
             <div className="bg-white border border-[#E5E5E5] rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden">
@@ -2397,7 +2786,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
                     type="button"
                     onClick={() => {
                       navigator.clipboard
-                        ?.writeText(buildDocumentText(docModal.run, docModal.docType))
+                        ?.writeText(buildDocumentText(activeDocRun, docModal.docType))
                         .catch(() => {});
                       setCopiedDoc(true);
                       onNotify(
@@ -2437,13 +2826,11 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
                 </div>
               </div>
 
-              {/* Optional POP Reference Editor Bar */}
+              {/* Optional POP Reference + Upload Bar */}
               {docModal.docType === 'pop' && (
-                <div className="px-4 py-2.5 bg-white border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="text-[#525252] font-medium">
-                    Bank / MoMo Transaction Reference on POP:
-                  </span>
-                  <div className="flex items-center gap-2">
+                <div className="px-4 py-2.5 bg-white border-b border-[#E5E5E5] flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[#525252] font-medium">POP Ref:</span>
                     <input
                       type="text"
                       value={popRefOverride}
@@ -2460,24 +2847,145 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
                       {savingPopRef ? 'Saving...' : 'Save Ref'}
                     </button>
                   </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={modalPopInputRef}
+                      type="file"
+                      accept="image/*,.pdf,application/pdf"
+                      className="hidden"
+                      onChange={(e) => {
+                        const selected = e.target.files?.[0];
+                        e.target.value = '';
+                        if (selected) {
+                          void handlePopFileSelected(activeDocRun.id, selected);
+                        }
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={uploadingPopRunId === activeDocRun.id}
+                      onClick={() => modalPopInputRef.current?.click()}
+                      className="px-3 py-1.5 rounded-lg border border-[#0A0A0A] bg-[#FEFCE8] hover:bg-[#FEF08A] text-[#0A0A0A] text-[11px] font-bold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingPopRunId === activeDocRun.id
+                          ? 'Uploading...'
+                          : activeDocRun.popFileName
+                            ? 'Replace Uploaded POP'
+                            : 'Upload POP (Image / PDF)'}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               )}
 
               {/* Scrollable Sheet Preview */}
-              <div className="p-4 sm:p-6 overflow-y-auto bg-[#F6F6F7]">
+              <div className="p-4 sm:p-6 overflow-y-auto bg-[#F6F6F7] space-y-4">
+                {docModal.docType === 'pop' && (activeDocRun.popFileName || loadingPopFile) && (
+                  <div className="bg-white border border-[#D4D4D4] rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0F0F0] pb-2.5">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="w-7 h-7 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] inline-flex items-center justify-center shrink-0">
+                          <Paperclip className="w-3.5 h-3.5" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-[#0A0A0A] truncate">
+                            Uploaded Proof of Payment: {activeDocRun.popFileName}
+                          </p>
+                          <p className="text-[11px] text-[#737373] tabular-nums">
+                            {activeDocRun.popFileType === 'application/pdf' ? 'PDF Document' : 'Image Receipt'}
+                            {activeDocRun.popFileSize ? ` · ${formatFileSizeKb(activeDocRun.popFileSize)}` : ''}
+                            {activeDocRun.popUploadedAtMs
+                              ? ` · Uploaded ${new Date(activeDocRun.popUploadedAtMs).toLocaleDateString('en-ZA')}`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {loadedPopFile?.dataUrl && (
+                          <a
+                            href={loadedPopFile.dataUrl}
+                            download={loadedPopFile.fileName}
+                            className="px-3 py-1.5 rounded-lg border border-[#D4D4D4] hover:border-[#0A0A0A] bg-white text-[11px] font-bold text-[#0A0A0A] inline-flex items-center gap-1"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download</span>
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          disabled={deletingPopRunId === activeDocRun.id}
+                          onClick={() => void handleDeletePopFile(activeDocRun.id)}
+                          className="px-2.5 py-1.5 rounded-lg border border-[#FECACA] text-[#DC2626] hover:bg-[#FEF2F2] text-[11px] font-bold inline-flex items-center gap-1 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>{deletingPopRunId === activeDocRun.id ? 'Removing...' : 'Remove'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {loadingPopFile ? (
+                      <div className="py-8 text-center text-xs text-[#737373]">
+                        Loading uploaded POP...
+                      </div>
+                    ) : loadedPopFile?.dataUrl ? (
+                      loadedPopFile.mimeType === 'application/pdf' ? (
+                        <div className="space-y-2">
+                          <iframe
+                            src={loadedPopFile.dataUrl}
+                            title={`Uploaded POP ${loadedPopFile.fileName}`}
+                            className="w-full h-[420px] rounded-lg border border-[#E5E5E5] bg-[#FAFAFB]"
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex justify-center bg-[#FAFAFB] border border-[#E5E5E5] rounded-lg p-2">
+                          <img
+                            src={loadedPopFile.dataUrl}
+                            alt={`Uploaded POP for ${activeDocRun.employeeName}`}
+                            className="max-h-[460px] w-auto object-contain rounded"
+                          />
+                        </div>
+                      )
+                    ) : (
+                      <p className="text-xs text-[#737373]">
+                        POP attachment preview unavailable. Upload a new file to replace it.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 {docModal.docType === 'payslip'
-                  ? renderPayslipPaper(docModal.run)
-                  : renderPopPaper(docModal.run)}
+                  ? renderPayslipPaper(activeDocRun)
+                  : renderPopPaper(activeDocRun)}
               </div>
             </div>
           </div>
 
           {typeof document !== 'undefined' &&
             createPortal(
-              <div id="payroll-print-portal" className="hidden print:block">
+              <div id="payroll-print-portal" className="hidden print:block space-y-6">
                 {docModal.docType === 'payslip'
-                  ? renderPayslipPaper(docModal.run)
-                  : renderPopPaper(docModal.run)}
+                  ? renderPayslipPaper(activeDocRun)
+                  : (
+                      <>
+                        {renderPopPaper(activeDocRun)}
+                        {loadedPopFile?.dataUrl && loadedPopFile.mimeType !== 'application/pdf' && (
+                          <div className="pt-4 border-t border-[#E5E5E5] break-inside-avoid">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-[#525252] mb-2">
+                              Attached Bank / MoMo Receipt ({loadedPopFile.fileName})
+                            </p>
+                            <img
+                              src={loadedPopFile.dataUrl}
+                              alt={`Uploaded POP for ${activeDocRun.employeeName}`}
+                              className="max-h-[600px] w-auto object-contain border border-[#D4D4D4] rounded"
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
               </div>,
               document.body
             )}

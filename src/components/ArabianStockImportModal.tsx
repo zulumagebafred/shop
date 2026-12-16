@@ -17,6 +17,7 @@ import {
 import { formatPrice } from '../config/siteConfig';
 import { FragranceProduct } from '../types/fragrance';
 import {
+  AutoDecantsImportMode,
   MappedStockSummary,
   fetchAndMapArabianStock,
   getArabianHutCurrentUser,
@@ -26,6 +27,7 @@ import {
   signOutArabianHut,
   subscribeArabianHutAuth,
 } from '../utils/arabianStockImport';
+import { applyAutoDecantsByHighestSize } from '../utils/pricing';
 
 interface ArabianStockImportModalProps {
   open: boolean;
@@ -61,6 +63,7 @@ export const ArabianStockImportModal: React.FC<ArabianStockImportModalProps> = (
   const [jsonInput, setJsonInput] = useState('');
   const [fetchingStock, setFetchingStock] = useState(false);
   const [summary, setSummary] = useState<MappedStockSummary | null>(null);
+  const [autoDecantsMode, setAutoDecantsMode] = useState<AutoDecantsImportMode>('all');
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
   const [overwriting, setOverwriting] = useState(false);
   const [errorText, setErrorText] = useState<string | null>(null);
@@ -133,7 +136,7 @@ export const ArabianStockImportModal: React.FC<ArabianStockImportModalProps> = (
     setConfirmOverwrite(false);
     setFetchingStock(true);
     try {
-      const result = await fetchAndMapArabianStock();
+      const result = await fetchAndMapArabianStock(autoDecantsMode);
       if (result.totalDocs === 0) {
         setErrorText(
           'Connected successfully, but the Stock collection in arabian-perfume-hut returned 0 documents.'
@@ -160,7 +163,7 @@ export const ArabianStockImportModal: React.FC<ArabianStockImportModalProps> = (
     setErrorText(null);
     setConfirmOverwrite(false);
     try {
-      const result = parseArabianStockJson(jsonInput);
+      const result = parseArabianStockJson(jsonInput, autoDecantsMode);
       setSummary(result);
     } catch (err) {
       setErrorText(
@@ -175,8 +178,17 @@ export const ArabianStockImportModal: React.FC<ArabianStockImportModalProps> = (
     setErrorText(null);
     setOverwriting(true);
     try {
+      const finalProducts =
+        autoDecantsMode === 'none'
+          ? summary.products
+          : summary.products.map((p) => ({
+              ...p,
+              sizes: applyAutoDecantsByHighestSize(p.sizes, {
+                overwriteExisting: autoDecantsMode === 'all',
+              }).sizes,
+            }));
       const res = await onOverwrite(
-        summary.products,
+        finalProducts,
         `arabian-perfume-hut (${summary.sourceCollection})`
       );
       onNotify(
@@ -464,6 +476,30 @@ export const ArabianStockImportModal: React.FC<ArabianStockImportModalProps> = (
                           {summary.inukaCount} / {summary.outOfStockCount}
                         </span>
                       </div>
+                    </div>
+
+                    <div className="p-3.5 bg-[#FAFAFA] border border-[#E5E5E5] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div className="space-y-0.5">
+                        <p className="text-xs font-bold text-[#0A0A0A]">
+                          Auto-Price Decants (5ml · 10ml · 22ml)
+                        </p>
+                        <p className="text-[11px] text-[#525252]">
+                          Automatically set decant prices from each perfume&apos;s highest bottle size price tier.
+                        </p>
+                      </div>
+                      <select
+                        value={autoDecantsMode}
+                        onChange={(e) => {
+                          const nextMode = e.target.value as AutoDecantsImportMode;
+                          setAutoDecantsMode(nextMode);
+                        }}
+                        aria-label="Auto decant pricing mode"
+                        className="px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A] shrink-0"
+                      >
+                        <option value="all">Auto-Price All Decants (Recommended)</option>
+                        <option value="missing">Only Fill Missing Decants</option>
+                        <option value="none">Keep Source Decants Only</option>
+                      </select>
                     </div>
 
                     <div className="border border-[#E5E5E5] rounded-2xl overflow-hidden">

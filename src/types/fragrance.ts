@@ -355,7 +355,43 @@ export type AuditSection =
   | 'assets'
   | 'payroll'
   | 'tax-compliance'
-  | 'stock-purchase';
+  | 'stock-purchase'
+  | 'access';
+
+export type AdminRole = 'owner' | 'manager' | 'teller';
+
+export type AdminTab =
+  | 'reports'
+  | 'pos'
+  | 'customers'
+  | 'perfumes'
+  | 'stock-purchases'
+  | 'banking'
+  | 'expenses'
+  | 'assets'
+  | 'payroll'
+  | 'tax-compliance'
+  | 'specials'
+  | 'combos'
+  | 'hampers'
+  | 'coupons'
+  | 'referrals'
+  | 'audit'
+  | 'access';
+
+export interface StaffAccessRecord {
+  id: string;
+  email: string;
+  displayName: string;
+  role: AdminRole;
+  branchScope: FinanceScope;
+  allowedTabs: AdminTab[];
+  active: boolean;
+  notes: string;
+  updatedByEmail: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
 
 export type FinanceScope = BranchId | 'shared';
 export type FinancePaymentMethod = 'cash' | 'momo' | 'card' | 'eft';
@@ -484,12 +520,26 @@ export interface PayrollRun {
   paymentMethod: EmployeePayoutMethod;
   payoutAccount?: string;
   paymentReference?: string;
+  popFileName?: string;
+  popFileType?: string;
+  popFileSize?: number;
+  popUploadedAtMs?: number;
   status: PayrollStatus;
   paidDate: string;
   notes: string;
   loggedAsExpense: boolean;
   actorEmail: string;
   createdAtMs: number;
+}
+
+export interface PayrollPopFile {
+  payrollId: string;
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+  sizeBytes: number;
+  dataUrl: string;
+  actorEmail: string;
+  uploadedAtMs: number;
 }
 
 export type SupplyItemType =

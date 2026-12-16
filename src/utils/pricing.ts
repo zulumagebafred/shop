@@ -16,9 +16,215 @@ import {
 
 export const DECANT_MAX_ML = 22;
 
+export interface AutoDecantPriceTier {
+  label: string;
+  minBottlePrice: number;
+  maxBottlePrice: number;
+  price5ml: number;
+  price10ml: number;
+  price22ml: number;
+}
+
+export const AUTO_DECANT_PRICE_TIERS: AutoDecantPriceTier[] = [
+  {
+    label: 'E250–E350',
+    minBottlePrice: 200,
+    maxBottlePrice: 355,
+    price5ml: 30,
+    price10ml: 60,
+    price22ml: 120,
+  },
+  {
+    label: 'E360–E450',
+    minBottlePrice: 356,
+    maxBottlePrice: 455,
+    price5ml: 40,
+    price10ml: 70,
+    price22ml: 140,
+  },
+  {
+    label: 'E460–E650',
+    minBottlePrice: 456,
+    maxBottlePrice: 655,
+    price5ml: 50,
+    price10ml: 90,
+    price22ml: 180,
+  },
+  {
+    label: 'E660–E800',
+    minBottlePrice: 656,
+    maxBottlePrice: 805,
+    price5ml: 70,
+    price10ml: 100,
+    price22ml: 220,
+  },
+  {
+    label: 'E810–E1000',
+    minBottlePrice: 806,
+    maxBottlePrice: 1055,
+    price5ml: 100,
+    price10ml: 140,
+    price22ml: 300,
+  },
+  {
+    label: 'E1110–E1500',
+    minBottlePrice: 1056,
+    maxBottlePrice: 1505,
+    price5ml: 150,
+    price10ml: 170,
+    price22ml: 400,
+  },
+  {
+    label: 'E1510–E1650+',
+    minBottlePrice: 1506,
+    maxBottlePrice: Number.POSITIVE_INFINITY,
+    price5ml: 200,
+    price10ml: 250,
+    price22ml: 480,
+  },
+];
+
 export function parseVolumeMl(sizeLabel: string): number {
   const match = sizeLabel.match(/\d+(?:\.\d+)?/);
   return match ? Number.parseFloat(match[0]) : 0;
+}
+
+export function getDecantPricesByBottlePrice(
+  highestBottlePrice: number | null | undefined
+): {
+  price5ml: number;
+  price10ml: number;
+  price22ml: number;
+  tierLabel: string;
+} | null {
+  if (
+    highestBottlePrice === null ||
+    highestBottlePrice === undefined ||
+    !Number.isFinite(highestBottlePrice) ||
+    highestBottlePrice < 200
+  ) {
+    return null;
+  }
+
+  for (const tier of AUTO_DECANT_PRICE_TIERS) {
+    if (highestBottlePrice <= tier.maxBottlePrice) {
+      return {
+        price5ml: tier.price5ml,
+        price10ml: tier.price10ml,
+        price22ml: tier.price22ml,
+        tierLabel: tier.label,
+      };
+    }
+  }
+
+  const topTier = AUTO_DECANT_PRICE_TIERS[AUTO_DECANT_PRICE_TIERS.length - 1];
+  return {
+    price5ml: topTier.price5ml,
+    price10ml: topTier.price10ml,
+    price22ml: topTier.price22ml,
+    tierLabel: topTier.label,
+  };
+}
+
+export function getHighestBottleSizeWithPrice(
+  sizes?: SizeOption[] | null
+): SizeOption | null {
+  if (!sizes || sizes.length === 0) return null;
+  const fullPricedAvailable = sizes.filter(
+    (s) =>
+      parseVolumeMl(s.size) > DECANT_MAX_ML &&
+      s.available &&
+      s.price !== null &&
+      Number.isFinite(s.price) &&
+      s.price > 0
+  );
+  const fullPricedAny = sizes.filter(
+    (s) =>
+      parseVolumeMl(s.size) > DECANT_MAX_ML &&
+      s.price !== null &&
+      Number.isFinite(s.price) &&
+      s.price > 0
+  );
+  const pool =
+    fullPricedAvailable.length > 0 ? fullPricedAvailable : fullPricedAny;
+  if (pool.length === 0) return null;
+
+  return pool.reduce((best, cur) => {
+    const bestMl = parseVolumeMl(best.size);
+    const curMl = parseVolumeMl(cur.size);
+    if (curMl !== bestMl) return curMl > bestMl ? cur : best;
+    return (cur.price ?? 0) > (best.price ?? 0) ? cur : best;
+  }, pool[0]);
+}
+
+export function applyAutoDecantsByHighestSize(
+  sizes: SizeOption[],
+  options?: { overwriteExisting?: boolean }
+): {
+  sizes: SizeOption[];
+  changed: boolean;
+  tierLabel: string | null;
+  highestSize: SizeOption | null;
+} {
+  const overwriteExisting = options?.overwriteExisting !== false;
+  const highestSize = getHighestBottleSizeWithPrice(sizes);
+  if (!highestSize || highestSize.price === null) {
+    return { sizes, changed: false, tierLabel: null, highestSize: null };
+  }
+
+  const tier = getDecantPricesByBottlePrice(highestSize.price);
+  if (!tier) {
+    return { sizes, changed: false, tierLabel: null, highestSize };
+  }
+
+  const targetDecants: Array<{ label: string; price: number }> = [
+    { label: '5ml', price: tier.price5ml },
+    { label: '10ml', price: tier.price10ml },
+    { label: '22ml', price: tier.price22ml },
+  ];
+
+  const nextSizes = sizes.map((s) => ({ ...s }));
+  let changed = false;
+
+  for (const dec of targetDecants) {
+    const existingIdx = nextSizes.findIndex(
+      (s) => s.size.trim().toLowerCase() === dec.label
+    );
+    if (existingIdx === -1) {
+      nextSizes.push({
+        size: dec.label,
+        price: dec.price,
+        available: true,
+      });
+      changed = true;
+    } else {
+      const existing = nextSizes[existingIdx];
+      const missingOrZero =
+        !existing.available || existing.price === null || existing.price <= 0;
+      if (overwriteExisting || missingOrZero) {
+        if (existing.price !== dec.price || !existing.available) {
+          nextSizes[existingIdx] = {
+            ...existing,
+            size: dec.label,
+            price: dec.price,
+            available: true,
+          };
+          changed = true;
+        }
+      }
+    }
+  }
+
+  const sorted = nextSizes
+    .sort((a, b) => parseVolumeMl(a.size) - parseVolumeMl(b.size))
+    .slice(0, 12);
+
+  return {
+    sizes: sorted,
+    changed,
+    tierLabel: tier.tierLabel,
+    highestSize,
+  };
 }
 
 export function normalizeSpecialSizes(raw: unknown): string[] {
