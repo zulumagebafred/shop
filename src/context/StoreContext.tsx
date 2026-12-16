@@ -255,11 +255,6 @@ interface StoreContextValue {
   }) => Promise<string>;
   toggleStaffAccessActive: (accessId: string, active: boolean) => Promise<void>;
   deleteStaffAccess: (accessId: string) => Promise<void>;
-  signUpStaffWithPassword: (
-    displayName: string,
-    email: string,
-    password: string
-  ) => Promise<void>;
   signInOwnerWithGoogle: () => Promise<void>;
   signInOwnerWithPassword: (loginInput: string, password: string) => Promise<void>;
   sendOwnerPasswordReset: (loginInput: string) => Promise<string>;
@@ -3877,22 +3872,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const signOutOwner = useCallback(async () => {
     await signOut(auth);
   }, []);
-
-  const signUpStaffWithPassword = useCallback(
-    async (displayName: string, email: string, password: string) => {
-      const cleanName = sanitizeText(displayName, 120);
-      const cleanEmail = normalizeAdminEmailInput(email);
-      if (!cleanName) throw new Error('Enter your full name.');
-      if (password.length < 6) {
-        throw new Error('Password must be at least 6 characters.');
-      }
-      const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-      await updateProfile(cred.user, { displayName: cleanName });
-      await sendEmailVerification(cred.user);
-      setAuthRevision((r) => r + 1);
-    },
-    []
-  );
 
   const signUpPartnerWithPassword = useCallback(
     async (displayName: string, email: string, password: string) => {
@@ -8924,7 +8903,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveStaffAccess,
       toggleStaffAccessActive,
       deleteStaffAccess,
-      signUpStaffWithPassword,
       signInOwnerWithGoogle,
       signInOwnerWithPassword,
       sendOwnerPasswordReset,
@@ -9093,7 +9071,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveStaffAccess,
       toggleStaffAccessActive,
       deleteStaffAccess,
-      signUpStaffWithPassword,
       signInOwnerWithGoogle,
       signInOwnerWithPassword,
       sendOwnerPasswordReset,

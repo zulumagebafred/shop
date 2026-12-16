@@ -418,7 +418,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     staffAccessList,
     signInOwnerWithGoogle,
     signInOwnerWithPassword,
-    signUpStaffWithPassword,
     sendOwnerPasswordReset,
     resendOwnerVerificationEmail,
     refreshAuthUser,
@@ -705,8 +704,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       return haystack.includes(q);
     });
   }, [auditLogs, auditSearch, auditActorFilter, auditSectionFilter, auditActionFilter]);
-  const [authMode, setAuthMode] = useState<'signin' | 'activate'>('signin');
-  const [staffActivateName, setStaffActivateName] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
@@ -1357,37 +1354,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
     setSigningInPassword(true);
     try {
-      if (authMode === 'activate') {
-        if (loginPassword.length < 6) {
-          setAuthError('Choose a password of at least 6 characters.');
-          return;
-        }
-        await signUpStaffWithPassword(staffActivateName, loginId, loginPassword);
-        setLoginPassword('');
-        setAuthNotice(
-          'Staff account created! Open the verification link sent to your email inbox, then tap "I\'ve Verified — Refresh Access".'
-        );
-      } else {
-        await signInOwnerWithPassword(loginId, loginPassword);
-        setLoginPassword('');
-      }
+      await signInOwnerWithPassword(loginId, loginPassword);
+      setLoginPassword('');
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('auth/email-already-in-use')) {
-        setAuthMode('signin');
-        setAuthError(
-          'This email already has an account. Sign in with your password or click "Reset / Set Password".'
-        );
-      } else {
-        setAuthError(
-          mapFirebaseAuthError(
-            err,
-            authMode === 'activate'
-              ? 'Unable to activate staff account.'
-              : 'Unable to sign in with password.'
-          )
-        );
-      }
+      setAuthError(mapFirebaseAuthError(err, 'Unable to sign in with password.'));
     } finally {
       setSigningInPassword(false);
     }
@@ -3076,46 +3046,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
             <div className="space-y-2">
               <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
-                {authMode === 'activate' ? 'Activate Staff Account' : 'Store Admin Login'}
+                Store Admin Login
               </h1>
               <p className="text-sm text-[#525252] leading-relaxed">
-                {authMode === 'activate'
-                  ? 'First time signing in as an invited teller or manager? Create your login password using the email the Store Owner authorized.'
-                  : 'Sign in with your authorized Owner, Manager, or Sales Teller email.'}
+                Sign in with your authorized Owner, Manager, or Sales Teller email.
               </p>
-            </div>
-
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#F4F4F5] border border-[#E5E5E5]">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('signin');
-                  setAuthError(null);
-                  setAuthNotice(null);
-                }}
-                className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                  authMode === 'signin'
-                    ? 'bg-white text-[#0A0A0A] shadow-xs'
-                    : 'text-[#525252] hover:text-[#0A0A0A]'
-                }`}
-              >
-                Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthMode('activate');
-                  setAuthError(null);
-                  setAuthNotice(null);
-                }}
-                className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                  authMode === 'activate'
-                    ? 'bg-white text-[#0A0A0A] shadow-xs'
-                    : 'text-[#525252] hover:text-[#0A0A0A]'
-                }`}
-              >
-                First-Time Staff
-              </button>
             </div>
 
             {authError && (
@@ -3131,27 +3066,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             )}
 
             <form onSubmit={handlePasswordSignIn} className="space-y-4">
-              {authMode === 'activate' && (
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="admin-activate-name"
-                    className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]"
-                  >
-                    Full Name
-                  </label>
-                  <input
-                    id="admin-activate-name"
-                    type="text"
-                    autoComplete="name"
-                    value={staffActivateName}
-                    onChange={(e) => setStaffActivateName(e.target.value)}
-                    placeholder="e.g. Sipho Dlamini"
-                    required
-                    className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
-                  />
-                </div>
-              )}
-
               <div className="space-y-1.5">
                 <label
                   htmlFor="admin-login-id"
@@ -3177,29 +3091,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     htmlFor="admin-login-password"
                     className="block text-xs font-semibold uppercase tracking-wider text-[#0A0A0A]"
                   >
-                    {authMode === 'activate' ? 'Choose Password (6+ chars)' : 'Password'}
+                    Password
                   </label>
-                  {authMode === 'signin' && (
-                    <button
-                      type="button"
-                      disabled={sendingReset}
-                      onClick={handleSendPasswordReset}
-                      className="text-[11px] font-medium text-[#525252] hover:text-[#0A0A0A] underline underline-offset-4 disabled:opacity-50"
-                    >
-                      {sendingReset ? 'Sending...' : 'Reset / Set Password'}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    disabled={sendingReset}
+                    onClick={handleSendPasswordReset}
+                    className="text-[11px] font-medium text-[#525252] hover:text-[#0A0A0A] underline underline-offset-4 disabled:opacity-50"
+                  >
+                    {sendingReset ? 'Sending...' : 'Reset / Set Password'}
+                  </button>
                 </div>
                 <div className="relative">
                   <input
                     id="admin-login-password"
                     type={showLoginPassword ? 'text' : 'password'}
-                    autoComplete={authMode === 'activate' ? 'new-password' : 'current-password'}
+                    autoComplete="current-password"
                     value={loginPassword}
                     onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder={
-                      authMode === 'activate' ? 'Create a password' : 'Enter your password'
-                    }
+                    placeholder="Enter your password"
                     required
                     className="w-full pl-3.5 pr-11 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
                   />
@@ -3223,13 +3133,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 disabled={signingInPassword}
                 className="w-full py-3.5 px-5 bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-50 transition-colors rounded-full text-xs font-semibold uppercase tracking-[0.14em]"
               >
-                {signingInPassword
-                  ? authMode === 'activate'
-                    ? 'Creating Account...'
-                    : 'Signing In...'
-                  : authMode === 'activate'
-                    ? 'Create Staff Login'
-                    : 'Sign In'}
+                {signingInPassword ? 'Signing In...' : 'Sign In'}
               </button>
             </form>
 

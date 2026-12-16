@@ -298,7 +298,7 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
       `Portal Link: ${portalUrl}`,
       'Steps:',
       '1. Open the link above.',
-      '2. Sign in with your authorized staff email (use "First-time staff? Activate Account" or Google Sign-In if new).',
+      '2. Sign in with your authorized staff email and password, or use Continue with Google.',
       '3. Verify your email address if prompted, then refresh access.',
     ].join('\n');
 
