@@ -1581,6 +1581,7 @@
         "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "shared"] },
         "allowedTabs": { "type": "array", "description": "Allowlist of admin dashboard sections visible and accessible to this staff account (max 20 entries)" },
         "active": { "type": "boolean" },
+        "authUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$", "description": "Optional Firebase Auth UID bound by a Store Owner when provisioning a staff login account, allowing direct login without email verification." },
         "notes": { "type": "string", "maxLength": 300 },
         "updatedByEmail": { "type": "string", "maxLength": 160 },
         "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },

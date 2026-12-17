@@ -5,8 +5,12 @@ import {
   Crown,
   Edit3,
   Eye,
+  EyeOff,
+  KeyRound,
   Lock,
+  Mail,
   Plus,
+  RefreshCw,
   Search,
   Shield,
   ShieldCheck,
@@ -66,6 +70,32 @@ const TAB_LABEL_MAP: Record<AdminTab, string> = ADMIN_TAB_PERMISSIONS.reduce(
   {} as Record<AdminTab, string>
 );
 
+interface ProvisionedLoginSummary {
+  displayName: string;
+  email: string;
+  roleLabel: string;
+  status: 'created' | 'linked' | 'already-exists';
+  autoVerified: boolean;
+  temporaryPassword?: string;
+}
+
+function generateTemporaryPassword(length = 10): string {
+  const charset = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = new Uint8Array(length);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let out = '';
+  for (let i = 0; i < length; i += 1) {
+    out += charset[bytes[i] % charset.length];
+  }
+  return out;
+}
+
 export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
   onNotify,
   activePreview,
@@ -80,6 +110,7 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
     saveStaffAccess,
     toggleStaffAccessActive,
     deleteStaffAccess,
+    sendOwnerPasswordReset,
   } = useStore();
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -98,11 +129,19 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
   ]);
   const [activeInput, setActiveInput] = useState(true);
   const [notesInput, setNotesInput] = useState('');
+  const [createLoginAccount, setCreateLoginAccount] = useState(true);
+  const [tempPasswordInput, setTempPasswordInput] = useState('');
+  const [showTempPassword, setShowTempPassword] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
+  // Transient one-time banner after provisioning a staff login (in-memory only)
+  const [provisionedLogin, setProvisionedLogin] = useState<ProvisionedLoginSummary | null>(null);
+  const [copiedProvisioned, setCopiedProvisioned] = useState(false);
+
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [resettingEmail, setResettingEmail] = useState<string | null>(null);
 
   const configuredIds = useMemo(
     () => new Set(staffAccessList.map((item) => item.id)),
@@ -161,6 +200,9 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
     setAllowedTabsInput([...ADMIN_ROLE_PRESETS[presetRole].defaultTabs]);
     setActiveInput(true);
     setNotesInput('');
+    setCreateLoginAccount(true);
+    setTempPasswordInput(generateTemporaryPassword(10));
+    setShowTempPassword(true);
     setFormError(null);
     setModalOpen(true);
   };
@@ -178,6 +220,9 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
     );
     setActiveInput(record.active);
     setNotesInput(record.notes);
+    setCreateLoginAccount(false);
+    setTempPasswordInput('');
+    setShowTempPassword(false);
     setFormError(null);
     setModalOpen(true);
   };
@@ -230,26 +275,117 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
       return;
     }
 
+    const shouldProvisionLogin = createLoginAccount && !isPrimaryOwnerEmail(cleanEmail);
+    const chosenPassword = shouldProvisionLogin ? tempPasswordInput.trim() : '';
+    if (shouldProvisionLogin && chosenPassword.length < 6) {
+      setFormError(
+        'Enter a temporary login password of at least 6 characters (or uncheck "Create Email & Password Login").'
+      );
+      return;
+    }
+
+    const cleanDisplayName =
+      displayNameInput.trim() || cleanEmail.split('@')[0] || 'Staff Member';
+
     setSaving(true);
     try {
-      await saveStaffAccess({
+      const result = await saveStaffAccess({
         email: cleanEmail,
-        displayName: displayNameInput.trim() || cleanEmail.split('@')[0] || 'Staff Member',
+        displayName: cleanDisplayName,
         role: roleInput,
         branchScope: branchInput,
         allowedTabs: roleInput === 'owner' ? [...ALL_ADMIN_TABS] : allowedTabsInput,
         active: activeInput,
         notes: notesInput.trim(),
+        initialPassword: chosenPassword || undefined,
       });
       setModalOpen(false);
-      onNotify(
-        editingRecord ? 'Permissions Updated' : 'Staff Access Saved',
-        `${displayNameInput.trim() || cleanEmail} is now set as ${ADMIN_ROLE_PRESETS[roleInput].label}.`
-      );
+      setTempPasswordInput('');
+
+      if (result.authAccountStatus === 'created' || result.authAccountStatus === 'linked') {
+        setProvisionedLogin({
+          displayName: cleanDisplayName,
+          email: cleanEmail,
+          roleLabel: ADMIN_ROLE_PRESETS[roleInput].label,
+          status: result.authAccountStatus,
+          autoVerified: result.autoVerified,
+          temporaryPassword: chosenPassword,
+        });
+        setCopiedProvisioned(false);
+        onNotify(
+          result.authAccountStatus === 'created'
+            ? 'Staff Login Created & Verified'
+            : 'Staff Login Linked & Verified',
+          `${cleanDisplayName} can sign straight in as ${ADMIN_ROLE_PRESETS[roleInput].label} — no email verification needed.`
+        );
+      } else if (result.authAccountStatus === 'already-exists') {
+        setProvisionedLogin({
+          displayName: cleanDisplayName,
+          email: cleanEmail,
+          roleLabel: ADMIN_ROLE_PRESETS[roleInput].label,
+          status: 'already-exists',
+          autoVerified: result.autoVerified,
+        });
+        setCopiedProvisioned(false);
+        onNotify(
+          'Permissions Saved',
+          `${cleanDisplayName} already has a login account and can sign in with their existing password or Google.`
+        );
+      } else {
+        onNotify(
+          editingRecord ? 'Permissions Updated' : 'Staff Access Saved',
+          `${cleanDisplayName} is now set as ${ADMIN_ROLE_PRESETS[roleInput].label}.`
+        );
+      }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Unable to save staff permissions.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSendStaffPasswordReset = async (email: string, label: string) => {
+    setResettingEmail(email);
+    try {
+      const sentTo = await sendOwnerPasswordReset(email);
+      onNotify(
+        'Password Reset Sent',
+        `Password reset email sent to ${sentTo} for ${label}.`
+      );
+    } catch (err) {
+      onNotify(
+        'Could Not Send Reset',
+        err instanceof Error ? err.message : 'Unable to send password reset email.'
+      );
+    } finally {
+      setResettingEmail(null);
+    }
+  };
+
+  const handleCopyProvisionedDetails = async (summary: ProvisionedLoginSummary) => {
+    const slug = getConfiguredPortalSlug() || 'aurahut-vault';
+    const portalUrl = `${window.location.origin}/#/${slug}`;
+    const lines = [
+      `AuraHut Co. Admin Login (${summary.roleLabel})`,
+      `Portal Link: ${portalUrl}`,
+      `Email: ${summary.email}`,
+    ];
+    if (summary.temporaryPassword) {
+      lines.push(`Temporary Password: ${summary.temporaryPassword}`);
+    }
+    lines.push(
+      'Steps:',
+      '1. Open the Portal Link above.',
+      '2. Sign in with your email and password (or Continue with Google) — your account is already verified for instant access.',
+      '3. Once signed in, you can change your password anytime from your account menu.'
+    );
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopiedProvisioned(true);
+      setTimeout(() => setCopiedProvisioned(false), 2600);
+      onNotify('Login Details Copied', `Ready to share with ${summary.displayName}.`);
+    } catch {
+      onNotify('Portal Link', portalUrl);
     }
   };
 
@@ -299,7 +435,7 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
       'Steps:',
       '1. Open the link above.',
       '2. Sign in with your authorized staff email and password, or use Continue with Google.',
-      '3. Verify your email address if prompted, then refresh access.',
+      '3. Accounts created by the Store Owner are pre-verified for immediate access.',
     ].join('\n');
 
     try {
@@ -316,6 +452,106 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* One-Time Newly Provisioned Login Banner */}
+      {provisionedLogin && (
+        <div className="bg-[#F0FDF4] border border-[#16A34A] rounded-2xl p-4 sm:p-5 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <p className="text-sm font-bold text-[#14532D]">
+                  {provisionedLogin.status === 'created' || provisionedLogin.status === 'linked'
+                    ? `Login Ready & Verified for ${provisionedLogin.displayName}`
+                    : `Permissions Saved for ${provisionedLogin.displayName}`}
+                </p>
+                <p className="text-xs text-[#166534] leading-relaxed">
+                  {provisionedLogin.status === 'created' ? (
+                    <>
+                      Account created and <strong>automatically verified</strong> as{' '}
+                      <strong>{provisionedLogin.roleLabel}</strong>. Share the login details below —
+                      they can sign straight in immediately without verifying their email inbox.
+                    </>
+                  ) : provisionedLogin.status === 'linked' ? (
+                    <>
+                      Existing login matched and <strong>automatically verified</strong> as{' '}
+                      <strong>{provisionedLogin.roleLabel}</strong>. They can sign straight into the
+                      admin portal right away.
+                    </>
+                  ) : (
+                    <>
+                      <strong>{provisionedLogin.email}</strong> already has a registered login
+                      account with a different password. They can sign in with their existing
+                      password, Continue with Google, or you can send them a password reset email.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setProvisionedLogin(null)}
+              aria-label="Dismiss login details"
+              className="p-1.5 rounded-lg text-[#166534] hover:bg-[#DCFCE7] shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="bg-white border border-[#BBF7D0] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1 text-xs text-[#0A0A0A] min-w-0">
+              <p className="break-all">
+                <span className="font-semibold text-[#525252]">Email: </span>
+                <span className="font-mono font-semibold">{provisionedLogin.email}</span>
+              </p>
+              {provisionedLogin.temporaryPassword && (
+                <p className="break-all">
+                  <span className="font-semibold text-[#525252]">Temporary Password: </span>
+                  <span className="font-mono font-bold bg-[#FEF9C3] px-1.5 py-0.5 rounded">
+                    {provisionedLogin.temporaryPassword}
+                  </span>
+                </p>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleCopyProvisionedDetails(provisionedLogin)}
+                className="px-3.5 py-2 rounded-xl bg-[#0A0A0A] hover:bg-[#262626] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                {copiedProvisioned ? (
+                  <Check className="w-3.5 h-3.5 text-[#FACC15]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-[#FACC15]" />
+                )}
+                <span>{copiedProvisioned ? 'Copied!' : 'Copy Login Details'}</span>
+              </button>
+              {provisionedLogin.status === 'already-exists' && (
+                <button
+                  type="button"
+                  disabled={resettingEmail === provisionedLogin.email}
+                  onClick={() =>
+                    void handleSendStaffPasswordReset(
+                      provisionedLogin.email,
+                      provisionedLogin.displayName
+                    )
+                  }
+                  className="px-3 py-2 rounded-xl border border-[#16A34A] text-[#15803D] hover:bg-[#DCFCE7] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>
+                    {resettingEmail === provisionedLogin.email
+                      ? 'Sending...'
+                      : 'Send Password Reset'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Overview & Instant Role Preview Bar */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4 space-y-1">
@@ -601,6 +837,12 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
                           Primary Owner
                         </span>
                       )}
+                      {!isPrimary && record.authUid && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F0FDF4] border border-[#BBF7D0] text-[#15803D] text-[10px] font-bold uppercase tracking-wider">
+                          <Check className="w-2.5 h-2.5" />
+                          Verified Login
+                        </span>
+                      )}
                       {!record.active && (
                         <span className="px-2 py-0.5 rounded-md bg-[#FEE2E2] border border-[#FCA5A5] text-[#991B1B] text-[10px] font-bold uppercase tracking-wider">
                           Suspended
@@ -675,6 +917,23 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
                       <Edit3 className="w-3.5 h-3.5 text-[#525252]" />
                       <span>Edit</span>
                     </button>
+
+                    {!isPrimary && (
+                      <button
+                        type="button"
+                        disabled={resettingEmail === record.email}
+                        onClick={() =>
+                          void handleSendStaffPasswordReset(record.email, record.displayName)
+                        }
+                        title="Email a password reset link to this staff member"
+                        className="px-3 py-1.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                      >
+                        <KeyRound className="w-3.5 h-3.5 text-[#525252]" />
+                        <span>
+                          {resettingEmail === record.email ? 'Sending...' : 'Reset Password'}
+                        </span>
+                      </button>
+                    )}
 
                     {!isPrimary && (
                       <button
@@ -904,6 +1163,93 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
                   </div>
                 </div>
 
+                {/* Staff Login Account Creation */}
+                {!isTargetPrimaryOwner && (
+                  <div className="border border-[#E5E5E5] bg-[#FAFAFA] rounded-xl p-4 space-y-3">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={createLoginAccount}
+                        onChange={(e) => {
+                          const next = e.target.checked;
+                          setCreateLoginAccount(next);
+                          if (next && !tempPasswordInput) {
+                            setTempPasswordInput(generateTemporaryPassword(10));
+                            setShowTempPassword(true);
+                          }
+                        }}
+                        className="mt-0.5 w-4 h-4 rounded accent-[#0A0A0A] shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold text-[#0A0A0A] flex items-center gap-1.5">
+                          <KeyRound className="w-3.5 h-3.5 text-[#A16207]" />
+                          <span>
+                            {editingRecord
+                              ? editingRecord.authUid
+                                ? 'Re-link Email & Password Login (already auto-verified)'
+                                : 'Create or Link Auto-Verified Login'
+                              : 'Create & Auto-Verify Staff Login Automatically'}
+                          </span>
+                        </span>
+                        <p className="text-[11px] text-[#525252] mt-0.5 leading-relaxed">
+                          Creates their login without signing you out and automatically verifies
+                          their email for immediate admin access — no inbox verification step
+                          required.
+                        </p>
+                      </div>
+                    </label>
+
+                    {createLoginAccount && (
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#0A0A0A]">
+                            Temporary Login Password *
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTempPasswordInput(generateTemporaryPassword(10));
+                              setShowTempPassword(true);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#0A0A0A] hover:underline"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>Generate Password</span>
+                          </button>
+                        </div>
+                        <div className="relative">
+                          <input
+                            type={showTempPassword ? 'text' : 'password'}
+                            required={createLoginAccount}
+                            minLength={6}
+                            value={tempPasswordInput}
+                            onChange={(e) => setTempPasswordInput(e.target.value)}
+                            placeholder="Minimum 6 characters"
+                            autoComplete="new-password"
+                            className="w-full pl-3.5 pr-11 py-2.5 bg-white border border-[#D4D4D4] rounded-xl text-sm font-mono text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowTempPassword((v) => !v)}
+                            aria-label={showTempPassword ? 'Hide password' : 'Show password'}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-[#525252] hover:text-[#0A0A0A]"
+                          >
+                            {showTempPassword ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
+                          </button>
+                        </div>
+                        <p className="text-[11px] text-[#737373]">
+                          Staff can change this password anytime inside the portal, or sign in with
+                          Google if this is a Gmail/Google Workspace email.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Role Selector */}
                 <div className="space-y-2">
                   <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#0A0A0A]">
@@ -1113,7 +1459,15 @@ export const AdminAccessPanel: React.FC<AdminAccessPanelProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-50 text-xs font-semibold inline-flex items-center gap-1.5"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[#FACC15]" />
-                  <span>{saving ? 'Saving...' : 'Save Permissions'}</span>
+                  <span>
+                    {saving
+                      ? createLoginAccount && !isTargetPrimaryOwner
+                        ? 'Saving & Creating Login...'
+                        : 'Saving...'
+                      : createLoginAccount && !isTargetPrimaryOwner
+                        ? 'Save & Create Login'
+                        : 'Save Permissions'}
+                  </span>
                 </button>
               </div>
             </form>

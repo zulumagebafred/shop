@@ -43,8 +43,12 @@ service cloud.firestore {
         .replace('-', '__h__');
     }
 
+    function hasSignedInEmail() {
+      return isSignedIn() && request.auth.token.email is string && request.auth.token.email.size() >= 3;
+    }
+
     function hasStaffAccessDoc() {
-      return isVerifiedUser() &&
+      return hasSignedInEmail() &&
         exists(/databases/$(database)/documents/staffAccess/$(emailToStaffAccessId(request.auth.token.email)));
     }
 
@@ -52,9 +56,22 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/staffAccess/$(emailToStaffAccessId(request.auth.token.email))).data;
     }
 
+    function isStaffIdentityVerified(docData) {
+      return request.auth.token.email_verified == true || (
+        ('authUid' in docData) &&
+        docData.authUid is string &&
+        docData.authUid.size() >= 1 &&
+        docData.authUid == request.auth.uid
+      );
+    }
+
+    function hasVerifiedStaffAccessDoc() {
+      return hasStaffAccessDoc() && isStaffIdentityVerified(getStaffAccessDoc());
+    }
+
     function isEffectiveOwner() {
       return isPrimaryOwnerEmail() || (
-        hasStaffAccessDoc()
+        hasVerifiedStaffAccessDoc()
           ? (getStaffAccessDoc().active == true && getStaffAccessDoc().role == 'owner')
           : isLegacyOwnerEmail()
       );
@@ -62,13 +79,13 @@ service cloud.firestore {
 
     function isActiveStaff() {
       return isEffectiveOwner() || (
-        hasStaffAccessDoc() && getStaffAccessDoc().active == true
+        hasVerifiedStaffAccessDoc() && getStaffAccessDoc().active == true
       );
     }
 
     function hasStaffPermission(tabId) {
       return isEffectiveOwner() || (
-        hasStaffAccessDoc() &&
+        hasVerifiedStaffAccessDoc() &&
         getStaffAccessDoc().active == true &&
         tabId in getStaffAccessDoc().allowedTabs
       );
@@ -86,7 +103,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'email', 'displayName', 'role', 'branchScope', 'allowedTabs',
-          'active', 'notes', 'updatedByEmail', 'ownerUid',
+          'active', 'authUid', 'notes', 'updatedByEmail', 'ownerUid',
           'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
         ]) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
@@ -103,6 +120,7 @@ service cloud.firestore {
         (data.role == 'owner' || !('access' in data.allowedTabs)) &&
         (data.email.lower() != 'zulumagebafred@gmail.com' || (data.role == 'owner' && data.active == true)) &&
         data.active is bool &&
+        (!('authUid' in data) || (data.authUid is string && data.authUid.size() <= 128 && data.authUid.matches('^[a-zA-Z0-9_\\-]*$'))) &&
         data.notes is string && data.notes.size() <= 300 &&
         data.updatedByEmail is string && data.updatedByEmail.size() <= 160 &&
         data.createdAtMs is number &&
@@ -117,11 +135,18 @@ service cloud.firestore {
       allow get: if docId == 'connection';
     }
 
-    // Staff Roles & Feature Permissions — managed exclusively by Store Owners; self-get allowed for signed-in staff
+    // Staff Roles & Feature Permissions — managed exclusively by Store Owners; self-get allowed for verified or owner-bound staff
     match /staffAccess/{accessId} {
       allow get: if isValidId(accessId) && (
         isEffectiveOwner() ||
-        (isVerifiedUser() && accessId == emailToStaffAccessId(request.auth.token.email))
+        (
+          hasSignedInEmail() &&
+          accessId == emailToStaffAccessId(request.auth.token.email) &&
+          (
+            request.auth.token.email_verified == true ||
+            (resource != null && isStaffIdentityVerified(resource.data))
+          )
+        )
       );
       allow list: if isEffectiveOwner();
       allow create: if isEffectiveOwner() && isValidId(accessId) && isValidStaffAccess(request.resource.data, accessId) && request.resource.data.createdAt == request.time;

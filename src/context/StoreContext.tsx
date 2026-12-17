@@ -58,6 +58,7 @@ import {
   handleFirestoreError,
   isAuthorizedAdminEmail,
   isPrimaryOwnerEmail,
+  provisionStaffAuthAccount,
 } from '../lib/firebase';
 import {
   AdminRole,
@@ -230,6 +231,13 @@ export type ApprovePartnerInput = {
   active: boolean;
 };
 
+export interface SaveStaffAccessResult {
+  accessId: string;
+  authAccountStatus: 'skipped' | 'created' | 'linked' | 'already-exists';
+  verificationEmailSent: boolean;
+  autoVerified: boolean;
+}
+
 interface StoreContextValue {
   // Auth & Staff Role Permissions
   user: User | null;
@@ -253,7 +261,8 @@ interface StoreContextValue {
     allowedTabs: AdminTab[];
     active: boolean;
     notes: string;
-  }) => Promise<string>;
+    initialPassword?: string;
+  }) => Promise<SaveStaffAccessResult>;
   toggleStaffAccessActive: (accessId: string, active: boolean) => Promise<void>;
   deleteStaffAccess: (accessId: string) => Promise<void>;
   signInOwnerWithGoogle: () => Promise<void>;
@@ -1461,9 +1470,40 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [hampersLoading, setHampersLoading] = useState(false);
 
   const [currentStaffAccess, setCurrentStaffAccess] = useState<StaffAccessRecord | null>(null);
-  const [staffAccessLoading, setStaffAccessLoading] = useState<boolean>(false);
+  const [staffAccessLoadingRaw, setStaffAccessLoadingRaw] = useState<boolean>(false);
+  const [staffAccessLoadedForEmail, setStaffAccessLoadedForEmail] = useState<string | null>(null);
   const [staffAccessList, setStaffAccessList] = useState<StaffAccessRecord[]>([]);
   const [staffAccessListLoading, setStaffAccessListLoading] = useState<boolean>(false);
+
+  const staffAccessLoading = useMemo(() => {
+    void authRevision;
+    if (!authReady || !user || !user.email || !adminConsoleActive) {
+      return false;
+    }
+    if (user.emailVerified && isPrimaryOwnerEmail(user.email)) return false;
+    const cleanEmail = user.email.trim().toLowerCase();
+    return staffAccessLoadingRaw || staffAccessLoadedForEmail !== cleanEmail;
+  }, [
+    authReady,
+    user,
+    authRevision,
+    adminConsoleActive,
+    staffAccessLoadingRaw,
+    staffAccessLoadedForEmail,
+  ]);
+
+  // Verified either via Firebase email_verified OR via owner-bound authUid on staffAccess
+  const isStaffIdentityVerified = useMemo(() => {
+    void authRevision;
+    if (!user) return false;
+    if (user.emailVerified) return true;
+    return Boolean(
+      currentStaffAccess &&
+        typeof currentStaffAccess.authUid === 'string' &&
+        currentStaffAccess.authUid.length > 0 &&
+        currentStaffAccess.authUid === user.uid
+    );
+  }, [user, authRevision, currentStaffAccess]);
 
   const isPrimaryOwner = useMemo(() => {
     void authRevision;
@@ -1472,35 +1512,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const isFullOwner = useMemo(() => {
     void authRevision;
-    if (!user || !user.emailVerified) return false;
-    if (isPrimaryOwnerEmail(user.email)) return true;
-    if (currentStaffAccess) {
+    if (!user) return false;
+    if (user.emailVerified && isPrimaryOwnerEmail(user.email)) return true;
+    if (currentStaffAccess && isStaffIdentityVerified) {
       return currentStaffAccess.active && currentStaffAccess.role === 'owner';
     }
-    return isAuthorizedAdminEmail(user.email);
-  }, [user, authRevision, currentStaffAccess]);
+    return Boolean(user.emailVerified && isAuthorizedAdminEmail(user.email));
+  }, [user, authRevision, currentStaffAccess, isStaffIdentityVerified]);
 
   const currentAdminRole = useMemo<AdminRole | null>(() => {
     void authRevision;
-    if (!user || !user.emailVerified) return null;
-    if (isPrimaryOwnerEmail(user.email)) return 'owner';
-    if (currentStaffAccess) {
+    if (!user) return null;
+    if (user.emailVerified && isPrimaryOwnerEmail(user.email)) return 'owner';
+    if (currentStaffAccess && isStaffIdentityVerified) {
       return currentStaffAccess.active ? currentStaffAccess.role : null;
     }
-    if (isAuthorizedAdminEmail(user.email)) return 'owner';
+    if (user.emailVerified && isAuthorizedAdminEmail(user.email)) return 'owner';
     return null;
-  }, [user, authRevision, currentStaffAccess]);
+  }, [user, authRevision, currentStaffAccess, isStaffIdentityVerified]);
 
   const isStaffSuspended = useMemo(() => {
     void authRevision;
     return Boolean(
       user &&
-        user.emailVerified &&
+        isStaffIdentityVerified &&
         !isPrimaryOwnerEmail(user.email) &&
         currentStaffAccess &&
         !currentStaffAccess.active
     );
-  }, [user, authRevision, currentStaffAccess]);
+  }, [user, authRevision, currentStaffAccess, isStaffIdentityVerified]);
 
   const allowedAdminTabs = useMemo<AdminTab[]>(() => {
     if (!currentAdminRole) return [];
@@ -1520,9 +1560,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const isOwner = useMemo(() => {
     void authRevision;
     return Boolean(
-      user && user.emailVerified && currentAdminRole !== null && allowedAdminTabs.length > 0
+      user && isStaffIdentityVerified && currentAdminRole !== null && allowedAdminTabs.length > 0
     );
-  }, [user, authRevision, currentAdminRole, allowedAdminTabs.length]);
+  }, [user, authRevision, isStaffIdentityVerified, currentAdminRole, allowedAdminTabs.length]);
 
   // Refs for deduplicating in-flight network requests, pagination cursor & referral double-submits
   const lastPerfumeCursorRef = useRef<QueryDocumentSnapshot<DocumentData> | null>(null);
@@ -1550,28 +1590,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     return unsubscribe;
   }, []);
 
-  // 1b. Live Self StaffAccess Listener (determines role & allowed tabs in real time)
+  // 1b. Live Self StaffAccess Listener (determines role, owner-bound verification & allowed tabs)
   useEffect(() => {
-    if (!authReady || !user || !user.emailVerified || !user.email || !adminConsoleActive) {
+    void authRevision;
+    if (!authReady || !user || !user.email || !adminConsoleActive) {
       setCurrentStaffAccess(null);
-      setStaffAccessLoading(false);
+      setStaffAccessLoadingRaw(false);
+      setStaffAccessLoadedForEmail(null);
       return;
     }
     const cleanEmail = user.email.trim().toLowerCase();
     const accessId = emailToStaffAccessId(cleanEmail);
     if (!accessId) {
       setCurrentStaffAccess(null);
-      setStaffAccessLoading(false);
+      setStaffAccessLoadingRaw(false);
+      setStaffAccessLoadedForEmail(cleanEmail);
       return;
     }
 
-    setStaffAccessLoading(true);
+    setStaffAccessLoadingRaw(true);
     const unsub = onSnapshot(
       doc(db, 'staffAccess', accessId),
       (snap) => {
         if (!snap.exists()) {
           setCurrentStaffAccess(null);
-          setStaffAccessLoading(false);
+          setStaffAccessLoadingRaw(false);
+          setStaffAccessLoadedForEmail(cleanEmail);
           return;
         }
         const d = snap.data();
@@ -1582,6 +1626,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             ? d.branchScope
             : 'shared';
         const rawTabs = Array.isArray(d.allowedTabs) ? d.allowedTabs.map(String) : [];
+        const rawAuthUid = typeof d.authUid === 'string' ? d.authUid.trim() : '';
         setCurrentStaffAccess({
           id: snap.id,
           email: String(d.email ?? cleanEmail).toLowerCase(),
@@ -1590,20 +1635,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           branchScope,
           allowedTabs: sanitizeAllowedTabs(role, rawTabs),
           active: d.active !== false,
+          authUid: rawAuthUid || undefined,
           notes: String(d.notes ?? ''),
           updatedByEmail: String(d.updatedByEmail ?? ''),
           createdAtMs: Number(d.createdAtMs ?? Date.now()),
           updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
         });
-        setStaffAccessLoading(false);
+        setStaffAccessLoadingRaw(false);
+        setStaffAccessLoadedForEmail(cleanEmail);
       },
       () => {
         setCurrentStaffAccess(null);
-        setStaffAccessLoading(false);
+        setStaffAccessLoadingRaw(false);
+        setStaffAccessLoadedForEmail(cleanEmail);
       }
     );
     return unsub;
-  }, [authReady, user, adminConsoleActive]);
+  }, [authReady, user, authRevision, adminConsoleActive]);
 
   // 1c. Owner-Only Full StaffAccess Directory Listener
   useEffect(() => {
@@ -1626,6 +1674,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
               ? d.branchScope
               : 'shared';
           const rawTabs = Array.isArray(d.allowedTabs) ? d.allowedTabs.map(String) : [];
+          const rawAuthUid = typeof d.authUid === 'string' ? d.authUid.trim() : '';
           return {
             id: docSnap.id,
             email: String(d.email ?? '').toLowerCase(),
@@ -1634,6 +1683,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             branchScope,
             allowedTabs: sanitizeAllowedTabs(role, rawTabs),
             active: d.active !== false,
+            authUid: rawAuthUid || undefined,
             notes: String(d.notes ?? ''),
             updatedByEmail: String(d.updatedByEmail ?? ''),
             createdAtMs: Number(d.createdAtMs ?? Date.now()),
@@ -9264,7 +9314,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       allowedTabs: AdminTab[];
       active: boolean;
       notes: string;
-    }): Promise<string> => {
+      initialPassword?: string;
+    }): Promise<SaveStaffAccessResult> => {
       const uid = auth.currentUser?.uid;
       if (!uid || !isFullOwner) {
         throw new Error('Only a Store Owner can manage staff roles and permissions.');
@@ -9279,6 +9330,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
 
       const isTargetPrimary = isPrimaryOwnerEmail(cleanEmail);
+      const requestedPassword =
+        !isTargetPrimary && typeof input.initialPassword === 'string'
+          ? input.initialPassword
+          : '';
+      if (requestedPassword && requestedPassword.length < 6) {
+        throw new Error('Temporary staff password must be at least 6 characters.');
+      }
+
       const effectiveRole: AdminRole = isTargetPrimary ? 'owner' : input.role;
       const effectiveActive = isTargetPrimary ? true : Boolean(input.active);
       const effectiveTabs = isTargetPrimary
@@ -9292,13 +9351,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       const docRef = doc(db, 'staffAccess', accessId);
       const path = `staffAccess/${accessId}`;
 
+      let authAccountStatus: SaveStaffAccessResult['authAccountStatus'] = 'skipped';
+      let verificationEmailSent = false;
+      let provisionedUid = '';
+
+      if (requestedPassword) {
+        const provisioned = await provisionStaffAuthAccount(
+          cleanEmail,
+          requestedPassword,
+          cleanName
+        );
+        authAccountStatus = provisioned.status;
+        verificationEmailSent = provisioned.verificationEmailSent;
+        provisionedUid = provisioned.uid;
+      }
+
+      let existed = false;
+      let boundAuthUid = '';
       try {
         const existingSnap = await getDoc(docRef);
-        const existingData = existingSnap.exists() ? existingSnap.data() : null;
+        existed = existingSnap.exists();
+        const existingData = existed ? existingSnap.data() : null;
         const createdAtMs =
           existingData && typeof existingData.createdAtMs === 'number'
             ? existingData.createdAtMs
             : now;
+        const existingAuthUid =
+          existingData && typeof existingData.authUid === 'string'
+            ? existingData.authUid.trim()
+            : '';
+        const candidateUid = provisionedUid || existingAuthUid;
+        boundAuthUid =
+          candidateUid && /^[a-zA-Z0-9_-]{1,128}$/.test(candidateUid) ? candidateUid : '';
 
         await setDoc(docRef, {
           email: cleanEmail,
@@ -9307,6 +9391,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           branchScope: input.branchScope,
           allowedTabs: effectiveTabs,
           active: effectiveActive,
+          ...(boundAuthUid ? { authUid: boundAuthUid } : {}),
           notes: cleanNotes,
           updatedByEmail: actorEmail,
           ownerUid: uid,
@@ -9315,25 +9400,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           createdAt: existingData?.createdAt ?? serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-
-        void writeAuditLog({
-          action: existingSnap.exists() ? 'update' : 'create',
-          section: 'access',
-          targetId: accessId,
-          targetLabel: `${cleanName} (${cleanEmail})`,
-          summary: `${existingSnap.exists() ? 'Updated' : 'Granted'} ${effectiveRole} access (${effectiveTabs.length} sections, ${effectiveActive ? 'Active' : 'Suspended'})`,
-          changes: [
-            `Role: ${effectiveRole}`,
-            `Branch: ${input.branchScope}`,
-            `Status: ${effectiveActive ? 'Active' : 'Suspended'}`,
-            `Allowed sections: ${effectiveTabs.join(', ')}`,
-          ],
-        }).catch(() => {});
-
-        return accessId;
       } catch (error) {
         handleFirestoreError(error, OperationType.WRITE, path);
       }
+
+      const auditChanges = [
+        `Role: ${effectiveRole}`,
+        `Branch: ${input.branchScope}`,
+        `Status: ${effectiveActive ? 'Active' : 'Suspended'}`,
+        `Allowed sections: ${effectiveTabs.join(', ')}`,
+      ];
+      if (authAccountStatus === 'created') {
+        auditChanges.push('Login account: Created & auto-verified');
+      } else if (authAccountStatus === 'linked') {
+        auditChanges.push('Login account: Linked & auto-verified');
+      } else if (authAccountStatus === 'already-exists') {
+        auditChanges.push('Login account: Already registered');
+      }
+
+      void writeAuditLog({
+        action: existed ? 'update' : 'create',
+        section: 'access',
+        targetId: accessId,
+        targetLabel: `${cleanName} (${cleanEmail})`,
+        summary: `${existed ? 'Updated' : 'Granted'} ${effectiveRole} access (${effectiveTabs.length} sections, ${effectiveActive ? 'Active' : 'Suspended'})`,
+        changes: auditChanges,
+      }).catch(() => {});
+
+      return {
+        accessId,
+        authAccountStatus,
+        verificationEmailSent,
+        autoVerified: Boolean(boundAuthUid),
+      };
     },
     [isFullOwner, writeAuditLog]
   );

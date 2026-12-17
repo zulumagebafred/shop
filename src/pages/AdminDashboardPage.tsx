@@ -1425,7 +1425,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       if (!verified) {
         setAuthError('Email is still not marked verified yet. Click the verification link sent to your inbox first.');
       } else {
-        onNotify('Owner Verified', 'Admin access unlocked.');
+        onNotify('Email Verified', 'Checking your staff permissions...');
       }
     } catch (err) {
       setAuthError(mapFirebaseAuthError(err, 'Could not refresh verification status.'));
@@ -3030,7 +3030,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           user && isOwner ? 'max-w-[1440px]' : 'max-w-7xl'
         }`}
       >
-        {!authReady || (user && user.emailVerified && staffAccessLoading) ? (
+        {!authReady || (user && staffAccessLoading) ? (
           <div className="max-w-md mx-auto bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-6 sm:p-10 text-center space-y-3">
             <p className="text-xs uppercase tracking-[0.2em] text-[#666666] font-medium">
               Verifying Session &amp; Permissions
@@ -3173,8 +3173,45 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
           </motion.div>
         ) : !isOwner ? (
-          /* Gate 2: Email Verification Needed, Suspended, or Non-Staff Denied */
-          !user.emailVerified ? (
+          /* Gate 2: Suspended, Email Verification Needed, or Non-Staff Denied */
+          isStaffSuspended ? (
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="max-w-lg mx-auto bg-white border border-[#DC2626] rounded-2xl sm:rounded-3xl p-5 sm:p-8 lg:p-10 space-y-5 sm:space-y-6"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-[#FEF2F2] text-[#DC2626] flex items-center justify-center">
+                <ShieldAlert className="w-5 h-5" />
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs uppercase tracking-[0.2em] text-[#DC2626] font-semibold">
+                  Access Paused
+                </p>
+                <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
+                  Staff Access Suspended
+                </h1>
+                <p className="text-sm text-[#525252] leading-relaxed">
+                  Admin access for <strong className="text-[#0A0A0A]">{user.email}</strong> is currently paused by the Store Owner. Ask the Store Owner to restore your permissions under Roles &amp; Access.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={signOutOwner}
+                  className="flex-1 py-3 px-4 bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
+                >
+                  Switch Account
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackToStorefront}
+                  className="flex-1 py-3 px-4 border border-[#D4D4D4] text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
+                >
+                  Back to Storefront
+                </button>
+              </div>
+            </motion.div>
+          ) : !user.emailVerified ? (
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -3231,42 +3268,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     Use Google Sign-In
                   </button>
                 </div>
-              </div>
-            </motion.div>
-          ) : isStaffSuspended ? (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="max-w-lg mx-auto bg-white border border-[#DC2626] rounded-2xl sm:rounded-3xl p-5 sm:p-8 lg:p-10 space-y-5 sm:space-y-6"
-            >
-              <div className="w-12 h-12 rounded-2xl bg-[#FEF2F2] text-[#DC2626] flex items-center justify-center">
-                <ShieldAlert className="w-5 h-5" />
-              </div>
-              <div className="space-y-2">
-                <p className="text-xs uppercase tracking-[0.2em] text-[#DC2626] font-semibold">
-                  Access Paused
-                </p>
-                <h1 className="text-2xl sm:text-3xl font-bold text-[#0A0A0A] tracking-tight">
-                  Staff Access Suspended
-                </h1>
-                <p className="text-sm text-[#525252] leading-relaxed">
-                  Admin access for <strong className="text-[#0A0A0A]">{user.email}</strong> is currently paused by the Store Owner. Ask the Store Owner to restore your permissions under Roles &amp; Access.
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row gap-3">
                 <button
                   type="button"
                   onClick={signOutOwner}
-                  className="flex-1 py-3 px-4 bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
+                  className="w-full py-2.5 px-4 text-[#525252] hover:text-[#0A0A0A] transition-colors text-xs font-semibold uppercase tracking-wider"
                 >
-                  Switch Account
-                </button>
-                <button
-                  type="button"
-                  onClick={onBackToStorefront}
-                  className="flex-1 py-3 px-4 border border-[#D4D4D4] text-[#0A0A0A] hover:border-[#0A0A0A] transition-colors rounded-full text-xs font-semibold uppercase tracking-wider"
-                >
-                  Back to Storefront
+                  Sign Out / Switch Account
                 </button>
               </div>
             </motion.div>

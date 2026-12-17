@@ -1,5 +1,15 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { deleteApp, initializeApp } from 'firebase/app';
+import {
+  createUserWithEmailAndPassword,
+  getAuth,
+  GoogleAuthProvider,
+  inMemoryPersistence,
+  sendEmailVerification,
+  setPersistence,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+} from 'firebase/auth';
 import {
   Firestore,
   doc,
@@ -58,6 +68,91 @@ export const db: Firestore = createFirestoreClient();
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export interface StaffAuthProvisionResult {
+  status: 'created' | 'linked' | 'already-exists';
+  uid: string;
+  verificationEmailSent: boolean;
+}
+
+/**
+ * Creates a Firebase Email/Password account for a newly added staff member using
+ * an isolated, in-memory secondary Firebase app instance so the signed-in Store
+ * Owner's primary session is never interrupted. Returns the staff account's UID
+ * so Firestore rules can bind direct login without requiring an email inbox.
+ * If the email is already registered and the password matches, returns status 'linked'
+ * along with its UID so existing staff accounts can be bound for direct login too.
+ */
+export async function provisionStaffAuthAccount(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<StaffAuthProvisionResult> {
+  const cleanEmail = email.trim().toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) {
+    throw new Error('Enter a valid staff email address.');
+  }
+  if (password.length < 6) {
+    throw new Error('Temporary password must be at least 6 characters.');
+  }
+
+  const secondaryName = `staff-provision-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const secondaryApp = initializeApp(firebaseConfig, secondaryName);
+  const secondaryAuth = getAuth(secondaryApp);
+
+  try {
+    await setPersistence(secondaryAuth, inMemoryPersistence);
+    const cred = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, password);
+    const cleanName = displayName.trim().slice(0, 120);
+    if (cleanName) {
+      await updateProfile(cred.user, { displayName: cleanName }).catch(() => {});
+    }
+    let verificationEmailSent = false;
+    try {
+      await sendEmailVerification(cred.user);
+      verificationEmailSent = true;
+    } catch {
+      verificationEmailSent = false;
+    }
+    return { status: 'created', uid: cred.user.uid, verificationEmailSent };
+  } catch (error) {
+    const code =
+      error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code)
+        : '';
+    if (code === 'auth/email-already-in-use') {
+      try {
+        const existingCred = await signInWithEmailAndPassword(
+          secondaryAuth,
+          cleanEmail,
+          password
+        );
+        return {
+          status: 'linked',
+          uid: existingCred.user.uid,
+          verificationEmailSent: false,
+        };
+      } catch {
+        return { status: 'already-exists', uid: '', verificationEmailSent: false };
+      }
+    }
+    if (code === 'auth/operation-not-allowed') {
+      throw new Error(
+        'Email/Password sign-in is disabled in Firebase Console. Enable "Email/Password" under Authentication -> Sign-in method, or have the staff member use Continue with Google.'
+      );
+    }
+    if (code === 'auth/weak-password') {
+      throw new Error('Password is too weak. Use at least 6 characters.');
+    }
+    if (code === 'auth/invalid-email') {
+      throw new Error('Enter a valid email address for this staff member.');
+    }
+    throw error;
+  } finally {
+    await signOut(secondaryAuth).catch(() => {});
+    await deleteApp(secondaryApp).catch(() => {});
+  }
+}
 
 export enum OperationType {
   CREATE = 'create',

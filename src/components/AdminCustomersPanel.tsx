@@ -1,5 +1,8 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   Check,
   CheckCircle2,
   ChevronLeft,
@@ -51,6 +54,16 @@ type AudiencePreset =
   | 'recent-7d'
   | 'recent-30d'
   | 'repeat';
+
+type DirectorySortOption =
+  | 'recent'
+  | 'spent-desc'
+  | 'spent-asc'
+  | 'orders-desc'
+  | 'orders-asc'
+  | 'name-asc';
+
+type DirectoryFrequencyFilter = 'all' | 'repeat' | 'one-time' | 'none';
 
 interface TemplatePreset {
   type: WhatsAppCampaignType;
@@ -114,6 +127,9 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
   const [directoryWhatsAppFilter, setDirectoryWhatsAppFilter] = useState<
     'all' | 'has-wa' | 'no-wa'
   >('all');
+  const [directoryFrequencyFilter, setDirectoryFrequencyFilter] =
+    useState<DirectoryFrequencyFilter>('all');
+  const [directorySort, setDirectorySort] = useState<DirectorySortOption>('recent');
   const [directoryPage, setDirectoryPage] = useState(1);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -167,6 +183,8 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     let withoutWhatsApp = 0;
     let optedIn = 0;
     let repeatBuyers = 0;
+    let oneTimeBuyers = 0;
+    let noPurchases = 0;
     let messagedThisWeek = 0;
 
     for (const c of shopCustomers) {
@@ -187,6 +205,8 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
         branches[bKey].withoutWhatsApp += 1;
       }
       if (c.totalPurchases >= 2) repeatBuyers += 1;
+      else if (c.totalPurchases === 1) oneTimeBuyers += 1;
+      else noPurchases += 1;
       if (c.lastMessagedAtMs > 0 && c.lastMessagedAtMs >= sevenDaysAgo) {
         messagedThisWeek += 1;
       }
@@ -198,6 +218,8 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
       withoutWhatsApp,
       optedIn,
       repeatBuyers,
+      oneTimeBuyers,
+      noPurchases,
       messagedThisWeek,
       branches,
     };
@@ -243,14 +265,17 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     [activeQueue, sentInSessionIds]
   );
 
-  // Filtered Customer Directory
+  // Filtered & Sorted Customer Directory
   const filteredCustomers = useMemo(() => {
     const q = directorySearch.trim().toLowerCase();
-    return shopCustomers.filter((c) => {
+    const matched = shopCustomers.filter((c) => {
       if (directoryBranch !== 'all' && c.preferredBranch !== directoryBranch) return false;
       const hasWA = hasWhatsAppNumber(c.whatsappNumber);
       if (directoryWhatsAppFilter === 'has-wa' && !hasWA) return false;
       if (directoryWhatsAppFilter === 'no-wa' && hasWA) return false;
+      if (directoryFrequencyFilter === 'repeat' && c.totalPurchases < 2) return false;
+      if (directoryFrequencyFilter === 'one-time' && c.totalPurchases !== 1) return false;
+      if (directoryFrequencyFilter === 'none' && c.totalPurchases > 0) return false;
       if (!q) return true;
       return (
         c.fullName.toLowerCase().includes(q) ||
@@ -262,7 +287,78 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
         c.notes.toLowerCase().includes(q)
       );
     });
-  }, [shopCustomers, directorySearch, directoryBranch, directoryWhatsAppFilter]);
+
+    return [...matched].sort((a, b) => {
+      if (directorySort === 'spent-desc') {
+        return (
+          (b.totalSpent || 0) - (a.totalSpent || 0) ||
+          (b.totalPurchases || 0) - (a.totalPurchases || 0) ||
+          a.fullName.localeCompare(b.fullName)
+        );
+      }
+      if (directorySort === 'spent-asc') {
+        return (
+          (a.totalSpent || 0) - (b.totalSpent || 0) ||
+          (a.totalPurchases || 0) - (b.totalPurchases || 0) ||
+          a.fullName.localeCompare(b.fullName)
+        );
+      }
+      if (directorySort === 'orders-desc') {
+        return (
+          (b.totalPurchases || 0) - (a.totalPurchases || 0) ||
+          (b.totalSpent || 0) - (a.totalSpent || 0) ||
+          a.fullName.localeCompare(b.fullName)
+        );
+      }
+      if (directorySort === 'orders-asc') {
+        return (
+          (a.totalPurchases || 0) - (b.totalPurchases || 0) ||
+          (a.totalSpent || 0) - (b.totalSpent || 0) ||
+          a.fullName.localeCompare(b.fullName)
+        );
+      }
+      if (directorySort === 'name-asc') {
+        return a.fullName.localeCompare(b.fullName);
+      }
+      return (
+        (b.lastPurchaseAtMs || 0) - (a.lastPurchaseAtMs || 0) ||
+        (b.updatedAtMs || 0) - (a.updatedAtMs || 0)
+      );
+    });
+  }, [
+    shopCustomers,
+    directorySearch,
+    directoryBranch,
+    directoryWhatsAppFilter,
+    directoryFrequencyFilter,
+    directorySort,
+  ]);
+
+  const hasActiveDirectoryControls =
+    directorySearch.trim().length > 0 ||
+    directoryBranch !== 'all' ||
+    directoryWhatsAppFilter !== 'all' ||
+    directoryFrequencyFilter !== 'all' ||
+    directorySort !== 'recent';
+
+  const resetDirectoryControls = () => {
+    setDirectorySearch('');
+    setDirectoryBranch('all');
+    setDirectoryWhatsAppFilter('all');
+    setDirectoryFrequencyFilter('all');
+    setDirectorySort('recent');
+    setDirectoryPage(1);
+  };
+
+  const toggleColumnSort = (column: 'orders' | 'spent') => {
+    setDirectorySort((prev) => {
+      if (column === 'orders') {
+        return prev === 'orders-desc' ? 'orders-asc' : 'orders-desc';
+      }
+      return prev === 'spent-desc' ? 'spent-asc' : 'spent-desc';
+    });
+    setDirectoryPage(1);
+  };
 
   const DIRECTORY_PAGE_SIZE = 50;
   const totalDirectoryPages = Math.max(
@@ -549,10 +645,13 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
           onClick={() => {
             setDirectoryBranch('all');
             setDirectoryWhatsAppFilter('all');
+            setDirectoryFrequencyFilter('all');
             setDirectoryPage(1);
           }}
           className={`text-left bg-white border rounded-2xl p-4 transition-colors ${
-            directoryBranch === 'all' && directoryWhatsAppFilter === 'all'
+            directoryBranch === 'all' &&
+            directoryWhatsAppFilter === 'all' &&
+            directoryFrequencyFilter === 'all'
               ? 'border-[#0A0A0A]'
               : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
           }`}
@@ -1236,16 +1335,28 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
 
       {/* CUSTOMER DIRECTORY */}
       <div className="bg-white border border-[#E5E5E5] rounded-2xl overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-[#E5E5E5] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-[#0A0A0A]" />
-            <h3 className="text-sm font-bold uppercase tracking-wider text-[#0A0A0A]">
-              Customer Directory ({filteredCustomers.length})
-            </h3>
+        <div className="p-4 sm:p-5 border-b border-[#E5E5E5] flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#0A0A0A]" />
+              <h3 className="text-sm font-bold uppercase tracking-wider text-[#0A0A0A]">
+                Customer Directory ({filteredCustomers.length})
+              </h3>
+            </div>
+
+            {hasActiveDirectoryControls && (
+              <button
+                type="button"
+                onClick={resetDirectoryControls}
+                className="text-xs font-semibold text-[#525252] hover:text-[#0A0A0A] underline underline-offset-2"
+              >
+                Reset filters
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 sm:w-64">
+            <div className="relative flex-1 min-w-[200px] sm:max-w-xs">
               <Search className="w-4 h-4 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -1265,6 +1376,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
                 setDirectoryBranch(e.target.value as 'all' | CustomerBranchId);
                 setDirectoryPage(1);
               }}
+              aria-label="Filter directory by branch"
               className="px-3 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
             >
               <option value="all">All Branches ({stats.total})</option>
@@ -1287,6 +1399,38 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
               <option value="all">All WhatsApp Status</option>
               <option value="has-wa">Has WhatsApp ({stats.withWhatsApp})</option>
               <option value="no-wa">No WhatsApp ({stats.withoutWhatsApp})</option>
+            </select>
+
+            <select
+              value={directoryFrequencyFilter}
+              onChange={(e) => {
+                setDirectoryFrequencyFilter(e.target.value as DirectoryFrequencyFilter);
+                setDirectoryPage(1);
+              }}
+              aria-label="Filter directory by purchase frequency"
+              className="px-3 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+            >
+              <option value="all">All Buyers ({stats.total})</option>
+              <option value="repeat">Repeat Buyers 2+ ({stats.repeatBuyers})</option>
+              <option value="one-time">One-Time Buyers ({stats.oneTimeBuyers})</option>
+              <option value="none">No Orders Yet ({stats.noPurchases})</option>
+            </select>
+
+            <select
+              value={directorySort}
+              onChange={(e) => {
+                setDirectorySort(e.target.value as DirectorySortOption);
+                setDirectoryPage(1);
+              }}
+              aria-label="Sort customers by spend or purchase frequency"
+              className="px-3 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+            >
+              <option value="recent">Sort: Most Recent</option>
+              <option value="spent-desc">Spent: Highest to Lowest</option>
+              <option value="spent-asc">Spent: Lowest to Highest</option>
+              <option value="orders-desc">Most Frequent Buyers</option>
+              <option value="orders-asc">Least Frequent Buyers</option>
+              <option value="name-asc">Name: A to Z</option>
             </select>
           </div>
         </div>
@@ -1311,8 +1455,46 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
                     <th className="py-3 px-4">Customer</th>
                     <th className="py-3 px-3">WhatsApp Status</th>
                     <th className="py-3 px-3">Branch · Location</th>
-                    <th className="py-3 px-3 text-right">Orders</th>
-                    <th className="py-3 px-3 text-right">Total Spent</th>
+                    <th className="py-3 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleColumnSort('orders')}
+                        className={`inline-flex items-center justify-end gap-1 uppercase tracking-wider transition-colors ${
+                          directorySort === 'orders-desc' || directorySort === 'orders-asc'
+                            ? 'text-[#0A0A0A]'
+                            : 'text-[#737373] hover:text-[#0A0A0A]'
+                        }`}
+                      >
+                        <span>Orders</span>
+                        {directorySort === 'orders-desc' ? (
+                          <ArrowDown className="w-3 h-3" />
+                        ) : directorySort === 'orders-asc' ? (
+                          <ArrowUp className="w-3 h-3" />
+                        ) : (
+                          <ArrowUpDown className="w-3 h-3 opacity-60" />
+                        )}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => toggleColumnSort('spent')}
+                        className={`inline-flex items-center justify-end gap-1 uppercase tracking-wider transition-colors ${
+                          directorySort === 'spent-desc' || directorySort === 'spent-asc'
+                            ? 'text-[#0A0A0A]'
+                            : 'text-[#737373] hover:text-[#0A0A0A]'
+                        }`}
+                      >
+                        <span>Total Spent</span>
+                        {directorySort === 'spent-desc' ? (
+                          <ArrowDown className="w-3 h-3" />
+                        ) : directorySort === 'spent-asc' ? (
+                          <ArrowUp className="w-3 h-3" />
+                        ) : (
+                          <ArrowUpDown className="w-3 h-3 opacity-60" />
+                        )}
+                      </button>
+                    </th>
                     <th className="py-3 px-3">Last Perfume</th>
                     <th className="py-3 px-4 text-right">Actions</th>
                   </tr>

@@ -388,6 +388,7 @@ export interface StaffAccessRecord {
   branchScope: FinanceScope;
   allowedTabs: AdminTab[];
   active: boolean;
+  authUid?: string;
   notes: string;
   updatedByEmail: string;
   createdAtMs: number;
