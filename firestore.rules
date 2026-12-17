@@ -97,7 +97,7 @@ service cloud.firestore {
         data.allowedTabs is list && data.allowedTabs.size() <= 20 &&
         data.allowedTabs.hasOnly([
           'reports', 'pos', 'customers', 'perfumes', 'stock-purchases',
-          'banking', 'expenses', 'assets', 'payroll', 'tax-compliance',
+          'banking', 'expenses', 'assets', 'payroll', 'my-payslips', 'tax-compliance',
           'specials', 'combos', 'hampers', 'coupons', 'referrals', 'audit', 'access'
         ]) &&
         (data.role == 'owner' || !('access' in data.allowedTabs)) &&
@@ -400,7 +400,7 @@ service cloud.firestore {
           'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'payPeriod', 'employeeId', 'employeeName', 'employeeRole', 'employeeIdNumber', 'branchScope',
+          'payPeriod', 'employeeId', 'employeeName', 'employeeEmail', 'employeeRole', 'employeeIdNumber', 'branchScope',
           'basePay', 'commissionBonus', 'overtimeAllowance',
           'payeAmount', 'enpfEmployee', 'enpfEmployer', 'covers',
           'coverEmployeeTotal', 'coverEmployerTotal', 'otherDeductions', 'payeAuto', 'enpfAuto',
@@ -412,6 +412,7 @@ service cloud.firestore {
         data.payPeriod is string && data.payPeriod.size() >= 4 && data.payPeriod.size() <= 10 &&
         isValidId(data.employeeId) &&
         data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 120 &&
+        (!('employeeEmail' in data) || (data.employeeEmail is string && data.employeeEmail.size() <= 160)) &&
         data.employeeRole in ['Store Manager', 'Sales Teller', 'Stocker', 'Delivery Driver', 'Social & Admin', 'Other'] &&
         (!('employeeIdNumber' in data) || (data.employeeIdNumber is string && data.employeeIdNumber.size() <= 40)) &&
         isValidFinanceScope(data.branchScope) &&
@@ -596,17 +597,21 @@ service cloud.firestore {
         data.keys().hasOnly([
           'fullName', 'whatsappNumber', 'preferredBranch', 'whatsappOptIn',
           'totalPurchases', 'totalSpent', 'lastPurchasedPerfume', 'lastPurchaseAtMs',
-          'lastMessagedAtMs', 'notes', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+          'lastMessagedAtMs', 'gender', 'location', 'inukaId',
+          'notes', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
         ]) &&
         data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
-        data.whatsappNumber is string && data.whatsappNumber.size() >= 5 && data.whatsappNumber.size() <= 32 &&
-        data.preferredBranch in ['manzini', 'mbabane'] &&
+        data.whatsappNumber is string && data.whatsappNumber.size() <= 32 &&
+        data.preferredBranch in ['manzini', 'mbabane', 'mhlaleni'] &&
         data.whatsappOptIn is bool &&
         data.totalPurchases is number && data.totalPurchases >= 0 && data.totalPurchases <= 100000 &&
         data.totalSpent is number && data.totalSpent >= 0 && data.totalSpent <= 100000000 &&
         data.lastPurchasedPerfume is string && data.lastPurchasedPerfume.size() <= 200 &&
         data.lastPurchaseAtMs is number &&
         data.lastMessagedAtMs is number &&
+        (!('gender' in data) || (data.gender is string && data.gender.size() <= 30)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 120)) &&
+        (!('inukaId' in data) || (data.inukaId is string && data.inukaId.size() <= 60)) &&
         data.notes is string && data.notes.size() <= 400 &&
         data.createdAtMs is number &&
         data.updatedAtMs is number &&
@@ -706,12 +711,28 @@ service cloud.firestore {
     }
 
     match /payrollRuns/{payrollId} {
-      allow get, list: if hasStaffPermission('payroll') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow get: if hasStaffPermission('payroll') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance') || (
+        hasStaffPermission('my-payslips') &&
+        isValidId(payrollId) &&
+        'employeeEmail' in resource.data &&
+        resource.data.employeeEmail == request.auth.token.email.lower()
+      );
+      allow list: if hasStaffPermission('payroll') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance') || (
+        hasStaffPermission('my-payslips') &&
+        'employeeEmail' in resource.data &&
+        resource.data.employeeEmail == request.auth.token.email.lower()
+      );
       allow create, update: if hasStaffPermission('payroll') && isValidId(payrollId) && isValidPayrollRun(request.resource.data);
       allow delete: if hasStaffPermission('payroll') && isValidId(payrollId);
 
       match /popFiles/{fileId} {
-        allow get: if hasStaffPermission('payroll') && isValidId(payrollId) && fileId == 'pop' && exists(/databases/$(database)/documents/payrollRuns/$(payrollId));
+        allow get: if isValidId(payrollId) && fileId == 'pop' && exists(/databases/$(database)/documents/payrollRuns/$(payrollId)) && (
+          hasStaffPermission('payroll') || (
+            hasStaffPermission('my-payslips') &&
+            'employeeEmail' in get(/databases/$(database)/documents/payrollRuns/$(payrollId)).data &&
+            get(/databases/$(database)/documents/payrollRuns/$(payrollId)).data.employeeEmail == request.auth.token.email.lower()
+          )
+        );
         allow list: if false;
         allow create, update: if hasStaffPermission('payroll') && isValidId(payrollId) && fileId == 'pop' && isValidPayrollPopFile(request.resource.data, payrollId) && existsAfter(/databases/$(database)/documents/payrollRuns/$(payrollId));
         allow delete: if hasStaffPermission('payroll') && isValidId(payrollId) && fileId == 'pop';

@@ -370,6 +370,7 @@ export type AdminTab =
   | 'expenses'
   | 'assets'
   | 'payroll'
+  | 'my-payslips'
   | 'tax-compliance'
   | 'specials'
   | 'combos'
@@ -500,6 +501,7 @@ export interface PayrollRun {
   payPeriod: string;
   employeeId: string;
   employeeName: string;
+  employeeEmail?: string;
   employeeRole: EmployeeRole;
   employeeIdNumber?: string;
   branchScope: FinanceScope;
@@ -637,17 +639,22 @@ export interface PosSale {
   createdAtMs: number;
 }
 
+export type CustomerBranchId = BranchId | 'mhlaleni';
+
 export interface ShopCustomer {
   id: string;
   fullName: string;
   whatsappNumber: string;
-  preferredBranch: BranchId;
+  preferredBranch: CustomerBranchId;
   whatsappOptIn: boolean;
   totalPurchases: number;
   totalSpent: number;
   lastPurchasedPerfume: string;
   lastPurchaseAtMs: number;
   lastMessagedAtMs: number;
+  gender?: string;
+  location?: string;
+  inukaId?: string;
   notes: string;
   createdAtMs: number;
   updatedAtMs: number;

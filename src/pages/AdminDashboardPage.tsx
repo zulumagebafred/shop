@@ -15,6 +15,7 @@ import {
   Edit3,
   Eye,
   EyeOff,
+  FileText,
   Flame,
   Gift,
   History,
@@ -66,6 +67,9 @@ const AdminCustomersPanel = lazy(() =>
 );
 const AdminExpensesPanel = lazy(() =>
   import('../components/AdminExpensesPanel').then((m) => ({ default: m.AdminExpensesPanel }))
+);
+const AdminMyPayslipsPanel = lazy(() =>
+  import('../components/AdminMyPayslipsPanel').then((m) => ({ default: m.AdminMyPayslipsPanel }))
 );
 const AdminPayrollPanel = lazy(() =>
   import('../components/AdminPayrollPanel').then((m) => ({ default: m.AdminPayrollPanel }))
@@ -203,6 +207,10 @@ const ADMIN_TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   payroll: {
     title: 'Payroll & Staff',
     subtitle: 'Run monthly salaries with Eswatini PAYE & ENPF deductions and printable payslips.',
+  },
+  'my-payslips': {
+    title: 'My Payslips',
+    subtitle: 'View, print, and download your own AuraHut Co. payslips and Proof of Payment.',
   },
   'tax-compliance': {
     title: 'Tax Return & Checks',
@@ -450,6 +458,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     hampersLoading,
     companyAssets,
     shopCustomers,
+    myPayslips,
     snapshotStatus,
     setAdminConsoleActive,
     publishCatalogueSnapshot,
@@ -1121,6 +1130,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             count: companyAssets.length,
           },
           { id: 'payroll', label: 'Payroll & Staff', shortLabel: 'Payroll', icon: Users },
+          {
+            id: 'my-payslips',
+            label: 'My Payslips',
+            shortLabel: 'Payslips',
+            icon: FileText,
+            count: myPayslips.length > 0 ? myPayslips.length : undefined,
+          },
           { id: 'tax-compliance', label: 'Tax Return & Checks', shortLabel: 'Tax & Checks', icon: Calculator },
         ],
       },
@@ -3561,6 +3577,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 {activeTab !== 'reports' &&
                   activeTab !== 'access' &&
+                  activeTab !== 'my-payslips' &&
                   (effectiveCanAccessTab('perfumes') ||
                     effectiveCanAccessTab('specials') ||
                     effectiveCanAccessTab('coupons') ||
@@ -3723,6 +3740,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 )}
                 {activeTab === 'payroll' && effectiveCanAccessTab('payroll') && (
                   <AdminPayrollPanel onNotify={onNotify} />
+                )}
+                {activeTab === 'my-payslips' && effectiveCanAccessTab('my-payslips') && (
+                  <AdminMyPayslipsPanel
+                    onNotify={onNotify}
+                    previewLabel={activePreview?.label}
+                  />
                 )}
                 {activeTab === 'tax-compliance' && effectiveCanAccessTab('tax-compliance') && (
                   <AdminTaxCompliancePanel

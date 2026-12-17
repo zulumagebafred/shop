@@ -10,6 +10,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
   'expenses',
   'assets',
   'payroll',
+  'my-payslips',
   'tax-compliance',
   'specials',
   'combos',
@@ -93,6 +94,12 @@ export const ADMIN_TAB_PERMISSIONS: readonly AdminTabPermissionMeta[] = [
     shortDescription: 'View staff salaries, run PAYE/ENPF payroll, and upload payment proofs.',
     group: 'Finance & Team',
     sensitive: true,
+  },
+  {
+    id: 'my-payslips',
+    label: 'My Payslips (Read-Only)',
+    shortDescription: 'View and download only their own payslips and POP — cannot run payroll or view other staff.',
+    group: 'Finance & Team',
   },
   {
     id: 'tax-compliance',
@@ -186,6 +193,7 @@ export const ADMIN_ROLE_PRESETS: Record<AdminRole, AdminRolePreset> = {
       'customers',
       'perfumes',
       'stock-purchases',
+      'my-payslips',
       'specials',
       'combos',
       'hampers',
@@ -198,8 +206,8 @@ export const ADMIN_ROLE_PRESETS: Record<AdminRole, AdminRolePreset> = {
     label: 'Sales Teller',
     badgeLabel: 'Teller',
     description:
-      'Front-counter POS register, live branch stock lookup, and customer WhatsApp list only. All finance, payroll, reports, and settings are hidden.',
-    defaultTabs: ['pos', 'customers'],
+      'Front-counter POS register, live branch stock lookup, customer WhatsApp list, and their own read-only payslips. Running payroll, finance, reports, and settings stay hidden.',
+    defaultTabs: ['pos', 'customers', 'my-payslips'],
   },
 };
 
@@ -213,21 +221,27 @@ export interface QuickPermissionTemplate {
 export const QUICK_PERMISSION_TEMPLATES: readonly QuickPermissionTemplate[] = [
   {
     id: 'teller-basic',
-    label: 'Counter Teller (POS + Customers)',
+    label: 'Counter Teller (POS + Customers + My Payslips)',
+    role: 'teller',
+    tabs: ['pos', 'customers', 'my-payslips'],
+  },
+  {
+    id: 'teller-pos-only',
+    label: 'Counter Teller (POS + Customers Only)',
     role: 'teller',
     tabs: ['pos', 'customers'],
   },
   {
     id: 'teller-catalogue',
-    label: 'Senior Teller (+ Perfumes)',
+    label: 'Senior Teller (+ Perfumes + My Payslips)',
     role: 'teller',
-    tabs: ['pos', 'customers', 'perfumes'],
+    tabs: ['pos', 'customers', 'perfumes', 'my-payslips'],
   },
   {
     id: 'stock-clerk',
     label: 'Stock Clerk (POS + Perfumes + Restocks)',
     role: 'teller',
-    tabs: ['pos', 'perfumes', 'stock-purchases'],
+    tabs: ['pos', 'perfumes', 'stock-purchases', 'my-payslips'],
   },
   {
     id: 'store-manager',

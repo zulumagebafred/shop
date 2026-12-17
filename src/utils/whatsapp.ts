@@ -348,6 +348,41 @@ export function formatWhatsAppDisplay(rawPhone: string): string {
   return `+${digits}`;
 }
 
+/**
+ * Checks whether a customer phone number is WhatsApp-capable
+ * (valid Eswatini mobile 2687xxxxxxx or international mobile >= 10 digits,
+ * excluding blank values, short/incomplete numbers, and Eswatini landlines 2682xxxxxxx).
+ */
+export function hasWhatsAppNumber(rawPhone: string): boolean {
+  const digits = normalizeWhatsAppDigits(rawPhone);
+  if (digits.length < 10 || digits.length > 15) return false;
+  if (digits.startsWith('268') && digits.length === 11 && digits[3] === '2') {
+    return false;
+  }
+  return true;
+}
+
+export function getWhatsAppUnavailableReason(rawPhone: string): string {
+  const digits = normalizeWhatsAppDigits(rawPhone);
+  if (!digits) return 'No phone number';
+  if (digits.startsWith('268') && digits.length === 11 && digits[3] === '2') {
+    return 'Landline (no WhatsApp)';
+  }
+  if (digits.length < 10) return 'Incomplete number';
+  return 'Invalid format';
+}
+
+export function formatCustomerBranchLabel(
+  branch: ShopCustomer['preferredBranch'],
+  options?: { includeClosedTag?: boolean }
+): string {
+  if (branch === 'mbabane') return 'Mbabane';
+  if (branch === 'mhlaleni') {
+    return options?.includeClosedTag === false ? 'Mhlaleni' : 'Mhlaleni (Closed)';
+  }
+  return 'Manzini';
+}
+
 export function buildPersonalizedCustomerMessage(
   template: string,
   customer: Pick<ShopCustomer, 'fullName' | 'preferredBranch' | 'lastPurchasedPerfume'>,
@@ -355,7 +390,12 @@ export function buildPersonalizedCustomerMessage(
 ): string {
   const fullName = (customer.fullName || 'Valued Customer').trim();
   const firstName = fullName.split(/\s+/)[0] || fullName;
-  const branchLabel = customer.preferredBranch === 'mbabane' ? 'Mbabane' : 'Manzini';
+  const branchLabel =
+    customer.preferredBranch === 'mbabane'
+      ? 'Mbabane'
+      : customer.preferredBranch === 'mhlaleni'
+        ? 'Mhlaleni'
+        : 'Manzini';
   const perfumeLabel = (customer.lastPurchasedPerfume || 'your fragrance').trim();
   const specialTitle = (options?.specialTitle || 'this week’s fragrance specials').trim();
   const promoCode = (options?.promoCode || '').trim();

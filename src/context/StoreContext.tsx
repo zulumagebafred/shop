@@ -77,6 +77,7 @@ import {
   ComboDeal,
   CompanyAsset,
   Coupon,
+  CustomerBranchId,
   EmployeePayoutMethod,
   EmployeeRecord,
   EmployeeRole,
@@ -133,7 +134,7 @@ import {
 } from '../utils/adminPermissions';
 import { normalizeInukaMemberCode } from '../utils/inuka';
 import { calculateEswatiniPayrollBreakdown } from '../utils/eswatiniPayroll';
-import { normalizeWhatsAppDigits } from '../utils/whatsapp';
+import { hasWhatsAppNumber, normalizeWhatsAppDigits } from '../utils/whatsapp';
 import {
   DEFAULT_WEEKLY_FIVE_ML_SPECIAL,
   getWeekWindowBounds,
@@ -320,6 +321,8 @@ interface StoreContextValue {
   businessExpenses: BusinessExpense[];
   employees: EmployeeRecord[];
   payrollRuns: PayrollRun[];
+  myPayslips: PayrollRun[];
+  myPayslipsLoading: boolean;
   stockPurchases: StockPurchase[];
   supplyItems: SupplyItem[];
   stockTransfers: StockTransfer[];
@@ -517,13 +520,27 @@ interface StoreContextValue {
     input: {
       fullName: string;
       whatsappNumber: string;
-      preferredBranch: BranchId;
+      preferredBranch: CustomerBranchId;
       whatsappOptIn: boolean;
       notes: string;
       lastPurchasedPerfume?: string;
+      gender?: string;
+      location?: string;
+      inukaId?: string;
     },
     existingId?: string
   ) => Promise<string>;
+  importShopCustomers: (
+    customers: ShopCustomer[],
+    options?: {
+      mode?: 'merge' | 'overwrite';
+      sourceLabel?: string;
+    }
+  ) => Promise<{
+    importedCount: number;
+    updatedCount: number;
+    deletedCount: number;
+  }>;
   deleteShopCustomer: (customerId: string) => Promise<void>;
   markCustomerMessaged: (customerId: string) => Promise<void>;
   recordWhatsAppCampaign: (input: {
@@ -1419,6 +1436,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [businessExpenses, setBusinessExpenses] = useState<BusinessExpense[]>([]);
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
+  const [myPayslipsRaw, setMyPayslipsRaw] = useState<PayrollRun[]>([]);
+  const [myPayslipsLoading, setMyPayslipsLoading] = useState(false);
+  const syncedPayrollEmailsRef = useRef<Set<string>>(new Set());
   const payrollPopCacheRef = useRef<Map<string, PayrollPopFile>>(new Map());
   const [stockPurchases, setStockPurchases] = useState<StockPurchase[]>([]);
   const [supplyItems, setSupplyItems] = useState<SupplyItem[]>([]);
@@ -2806,6 +2826,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     canAccessAdminTab('customers') || canAccessAdminTab('pos');
   const canReadWhatsappCampaigns = canAccessAdminTab('customers');
   const canReadTaxCompliance = canAccessAdminTab('tax-compliance');
+  const canReadMyPayslips = canAccessAdminTab('my-payslips');
+  const canWritePayroll = canAccessAdminTab('payroll');
 
   useEffect(() => {
     if (!authReady || !isOwner || !adminConsoleActive) {
@@ -3109,6 +3131,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             payPeriod: String(d.payPeriod ?? ''),
             employeeId: String(d.employeeId ?? ''),
             employeeName: String(d.employeeName ?? ''),
+            employeeEmail:
+              typeof d.employeeEmail === 'string' && d.employeeEmail.trim()
+                ? d.employeeEmail.trim().toLowerCase()
+                : undefined,
             employeeRole: (d.employeeRole as EmployeeRole) || 'Sales Teller',
             employeeIdNumber: String(d.employeeIdNumber ?? ''),
             branchScope,
@@ -3390,21 +3416,34 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     if (canReadCustomers) {
       trackListener(
         onSnapshot(
-          query(collection(db, 'shopCustomers'), limit(800)),
+          query(collection(db, 'shopCustomers'), limit(3000)),
       (snapshot) => {
         const items: ShopCustomer[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
+          const gender = typeof d.gender === 'string' && d.gender.trim() ? d.gender.trim() : undefined;
+          const location =
+            typeof d.location === 'string' && d.location.trim() ? d.location.trim() : undefined;
+          const inukaId =
+            typeof d.inukaId === 'string' && d.inukaId.trim() ? d.inukaId.trim() : undefined;
           return {
             id: docSnap.id,
             fullName: String(d.fullName ?? ''),
             whatsappNumber: String(d.whatsappNumber ?? ''),
-            preferredBranch: d.preferredBranch === 'mbabane' ? 'mbabane' : 'manzini',
+            preferredBranch:
+              d.preferredBranch === 'mbabane'
+                ? 'mbabane'
+                : d.preferredBranch === 'mhlaleni'
+                  ? 'mhlaleni'
+                  : 'manzini',
             whatsappOptIn: d.whatsappOptIn !== false,
             totalPurchases: Math.max(0, Math.floor(Number(d.totalPurchases ?? 0))),
             totalSpent: Math.max(0, Number(d.totalSpent ?? 0)),
             lastPurchasedPerfume: String(d.lastPurchasedPerfume ?? ''),
             lastPurchaseAtMs: Number(d.lastPurchaseAtMs ?? 0),
             lastMessagedAtMs: Number(d.lastMessagedAtMs ?? 0),
+            ...(gender ? { gender } : {}),
+            ...(location ? { location } : {}),
+            ...(inukaId ? { inukaId } : {}),
             notes: String(d.notes ?? ''),
             createdAtMs: Number(d.createdAtMs ?? Date.now()),
             updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
@@ -3565,6 +3604,194 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     canReadWhatsappCampaigns,
     canReadTaxCompliance,
   ]);
+
+  // 4c. Self-Service "My Payslips" Scoped Listener (only runs when user has my-payslips without full payroll read)
+  useEffect(() => {
+    const cleanEmail = (user?.email ?? '').trim().toLowerCase();
+    if (
+      !authReady ||
+      !isOwner ||
+      !adminConsoleActive ||
+      !canReadMyPayslips ||
+      !cleanEmail ||
+      canReadPayroll
+    ) {
+      setMyPayslipsRaw([]);
+      setMyPayslipsLoading(false);
+      return;
+    }
+
+    setMyPayslipsLoading(true);
+    const unsub = onSnapshot(
+      query(
+        collection(db, 'payrollRuns'),
+        where('employeeEmail', '==', cleanEmail),
+        limit(120)
+      ),
+      (snapshot) => {
+        const items: PayrollRun[] = snapshot.docs.map((docSnap) => {
+          const d = docSnap.data();
+          const branchScope: FinanceScope =
+            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+              ? d.branchScope
+              : 'shared';
+          const pm = d.paymentMethod;
+          const paymentMethod: EmployeePayoutMethod =
+            pm === 'momo' || pm === 'eft' ? pm : 'cash';
+          const rawCovers = Array.isArray(d.covers) ? d.covers : [];
+          const covers: PayrollCoverItem[] = rawCovers
+            .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+            .map((item, idx) => ({
+              id: String(item.id ?? `cov-${idx}`),
+              name: String(item.name ?? 'Staff Cover'),
+              employeeShare: Math.max(0, Number(item.employeeShare ?? 0)),
+              employerShare: Math.max(0, Number(item.employerShare ?? 0)),
+            }));
+          const basePay = Number(d.basePay ?? 0);
+          const commissionBonus = Number(d.commissionBonus ?? 0);
+          const overtimeAllowance = Number(d.overtimeAllowance ?? 0);
+          const payeAmount = Number(d.payeAmount ?? 0);
+          const enpfEmployee = Number(d.enpfEmployee ?? 0);
+          const enpfEmployer = Number(d.enpfEmployer ?? 0);
+          const coverEmployeeTotal =
+            typeof d.coverEmployeeTotal === 'number'
+              ? d.coverEmployeeTotal
+              : covers.reduce((acc, c) => acc + c.employeeShare, 0);
+          const coverEmployerTotal =
+            typeof d.coverEmployerTotal === 'number'
+              ? d.coverEmployerTotal
+              : covers.reduce((acc, c) => acc + c.employerShare, 0);
+          const deductions = Number(d.deductions ?? 0);
+          const otherDeductions =
+            typeof d.otherDeductions === 'number'
+              ? d.otherDeductions
+              : Math.max(0, deductions - (payeAmount + enpfEmployee + coverEmployeeTotal));
+          return {
+            id: docSnap.id,
+            payPeriod: String(d.payPeriod ?? ''),
+            employeeId: String(d.employeeId ?? ''),
+            employeeName: String(d.employeeName ?? ''),
+            employeeEmail:
+              typeof d.employeeEmail === 'string' && d.employeeEmail.trim()
+                ? d.employeeEmail.trim().toLowerCase()
+                : cleanEmail,
+            employeeRole: (d.employeeRole as EmployeeRole) || 'Sales Teller',
+            employeeIdNumber: String(d.employeeIdNumber ?? ''),
+            branchScope,
+            basePay,
+            commissionBonus,
+            overtimeAllowance,
+            payeAmount,
+            enpfEmployee,
+            enpfEmployer,
+            covers,
+            coverEmployeeTotal,
+            coverEmployerTotal,
+            otherDeductions,
+            payeAuto: d.payeAuto !== false,
+            enpfAuto: d.enpfAuto !== false,
+            deductions,
+            netPay: Number(d.netPay ?? 0),
+            paymentMethod,
+            payoutAccount: String(d.payoutAccount ?? ''),
+            paymentReference: String(d.paymentReference ?? ''),
+            popFileName:
+              typeof d.popFileName === 'string' && d.popFileName ? d.popFileName : undefined,
+            popFileType:
+              typeof d.popFileType === 'string' && d.popFileType ? d.popFileType : undefined,
+            popFileSize:
+              typeof d.popFileSize === 'number' && d.popFileSize > 0 ? d.popFileSize : undefined,
+            popUploadedAtMs:
+              typeof d.popUploadedAtMs === 'number' && d.popUploadedAtMs > 0
+                ? d.popUploadedAtMs
+                : undefined,
+            status: d.status === 'paid' ? 'paid' : 'draft',
+            paidDate: String(d.paidDate ?? ''),
+            notes: String(d.notes ?? ''),
+            loggedAsExpense: Boolean(d.loggedAsExpense),
+            actorEmail: String(d.actorEmail ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? Date.now()),
+          };
+        });
+        items.sort(
+          (a, b) =>
+            (b.payPeriod || '').localeCompare(a.payPeriod || '') || b.createdAtMs - a.createdAtMs
+        );
+        setMyPayslipsRaw(items);
+        setMyPayslipsLoading(false);
+      },
+      (error) => {
+        setMyPayslipsLoading(false);
+        try {
+          handleFirestoreError(error, OperationType.LIST, 'payrollRuns');
+        } catch {
+          // Diagnostic error logged
+        }
+      }
+    );
+
+    return () => unsub();
+  }, [authReady, isOwner, adminConsoleActive, canReadMyPayslips, canReadPayroll, user?.email]);
+
+  const myPayslips = useMemo<PayrollRun[]>(() => {
+    const cleanEmail = (user?.email ?? '').trim().toLowerCase();
+    if (!cleanEmail) return [];
+    if (!canReadPayroll) return myPayslipsRaw;
+    const empEmailById = new Map<string, string>();
+    for (const emp of employees) {
+      const em = (emp.email ?? '').trim().toLowerCase();
+      if (em) empEmailById.set(emp.id, em);
+    }
+    return payrollRuns
+      .filter((run) => {
+        const direct = (run.employeeEmail ?? '').trim().toLowerCase();
+        const linked = empEmailById.get(run.employeeId) ?? '';
+        return direct === cleanEmail || linked === cleanEmail;
+      })
+      .sort(
+        (a, b) =>
+          (b.payPeriod || '').localeCompare(a.payPeriod || '') || b.createdAtMs - a.createdAtMs
+      );
+  }, [user?.email, canReadPayroll, myPayslipsRaw, employees, payrollRuns]);
+
+  // 4d. Silent one-time backfill: stamp lowercase employeeEmail onto legacy payrollRuns so staff can view their own payslips
+  useEffect(() => {
+    if (!isOwner || !canWritePayroll || !user?.uid) return;
+    if (employees.length === 0 || payrollRuns.length === 0) return;
+
+    const empEmailById = new Map<string, string>();
+    for (const emp of employees) {
+      const em = (emp.email ?? '').trim().toLowerCase();
+      if (em) empEmailById.set(emp.id, em);
+    }
+    if (empEmailById.size === 0) return;
+
+    const pending = payrollRuns
+      .filter((run) => {
+        const targetEmail = empEmailById.get(run.employeeId);
+        if (!targetEmail) return false;
+        const current = (run.employeeEmail ?? '').trim().toLowerCase();
+        if (current === targetEmail) return false;
+        return !syncedPayrollEmailsRef.current.has(`${run.id}:${targetEmail}`);
+      })
+      .slice(0, 40);
+
+    if (pending.length === 0) return;
+
+    const batch = writeBatch(db);
+    for (const run of pending) {
+      const targetEmail = empEmailById.get(run.employeeId)!;
+      syncedPayrollEmailsRef.current.add(`${run.id}:${targetEmail}`);
+      batch.update(doc(db, 'payrollRuns', run.id), {
+        employeeEmail: targetEmail,
+        ownerUid: user.uid,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    void batch.commit().catch(() => {
+      // Non-blocking background sync
+    });
+  }, [isOwner, canWritePayroll, user?.uid, employees, payrollRuns]);
 
   // 5. Lazy On-Demand Loader for Secondary Collections (Combos, Layering Ideas, Hampers)
   const ensureSecondaryLoaded = useCallback(
@@ -6557,6 +6784,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             .map((i) => `${i.productName} (${i.size})`)
             .join(', ')
             .slice(0, 200);
+          const resolvedInukaId = sanitizeText(
+            cleanMemberCode || existingCust?.inukaId || '',
+            60
+          );
           await setDoc(doc(db, 'shopCustomers', targetId), {
             fullName: cleanCustName,
             whatsappNumber: cleanCustDigits.slice(0, 32),
@@ -6567,6 +6798,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             lastPurchasedPerfume: boughtSummary,
             lastPurchaseAtMs: nowMs,
             lastMessagedAtMs: existingCust?.lastMessagedAtMs ?? 0,
+            ...(existingCust?.gender ? { gender: sanitizeText(existingCust.gender, 30) } : {}),
+            ...(existingCust?.location ? { location: sanitizeText(existingCust.location, 120) } : {}),
+            ...(resolvedInukaId ? { inukaId: resolvedInukaId } : {}),
             notes: existingCust?.notes ?? cleanNote.slice(0, 400),
             ownerUid,
             createdAtMs: existingCust?.createdAtMs ?? nowMs,
@@ -7077,10 +7311,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       input: {
         fullName: string;
         whatsappNumber: string;
-        preferredBranch: BranchId;
+        preferredBranch: CustomerBranchId;
         whatsappOptIn: boolean;
         notes: string;
         lastPurchasedPerfume?: string;
+        gender?: string;
+        location?: string;
+        inukaId?: string;
       },
       existingId?: string
     ): Promise<string> => {
@@ -7088,16 +7325,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       const fullName = sanitizeText(input.fullName, 120);
       if (!fullName) throw new Error('Customer name is required.');
       const normalizedDigits = normalizeWhatsAppDigits(input.whatsappNumber);
-      if (normalizedDigits.length < 6) {
+      if (!existingId && normalizedDigits.length < 6) {
         throw new Error('Enter a valid WhatsApp phone number (e.g. 76123456 or +268 7612 3456).');
       }
-      const existingByPhone = !existingId
-        ? shopCustomers.find((c) => normalizeWhatsAppDigits(c.whatsappNumber) === normalizedDigits)
-        : undefined;
-      const targetId = existingId ?? existingByPhone?.id ?? `cust-${normalizedDigits.slice(0, 24)}`;
+      if (existingId && input.whatsappNumber.trim().length > 0 && normalizedDigits.length < 6) {
+        throw new Error('Enter a valid WhatsApp phone number (e.g. 76123456 or +268 7612 3456).');
+      }
+      const existingByPhone =
+        !existingId && normalizedDigits.length >= 6
+          ? shopCustomers.find((c) => normalizeWhatsAppDigits(c.whatsappNumber) === normalizedDigits)
+          : undefined;
+      const targetId =
+        existingId ??
+        existingByPhone?.id ??
+        (normalizedDigits.length >= 6
+          ? `cust-${normalizedDigits.slice(0, 24)}`
+          : `cust-${Date.now().toString(36)}`);
       const existing =
         (existingId ? shopCustomers.find((c) => c.id === existingId) : existingByPhone) ?? undefined;
       const nowMs = Date.now();
+      const cleanGender = sanitizeText(input.gender ?? existing?.gender ?? '', 30);
+      const cleanLocation = sanitizeText(input.location ?? existing?.location ?? '', 120);
+      const cleanInukaId = sanitizeText(input.inukaId ?? existing?.inukaId ?? '', 60);
 
       try {
         await setDoc(doc(db, 'shopCustomers', targetId), {
@@ -7113,6 +7362,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           ),
           lastPurchaseAtMs: existing?.lastPurchaseAtMs ?? 0,
           lastMessagedAtMs: existing?.lastMessagedAtMs ?? 0,
+          ...(cleanGender ? { gender: cleanGender } : {}),
+          ...(cleanLocation ? { location: cleanLocation } : {}),
+          ...(cleanInukaId ? { inukaId: cleanInukaId } : {}),
           notes: sanitizeText(input.notes, 400),
           ownerUid,
           createdAtMs: existing?.createdAtMs ?? nowMs,
@@ -7124,8 +7376,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           action: existing ? 'update' : 'create',
           section: 'customers',
           targetId,
-          targetLabel: `${fullName} (+${normalizedDigits})`,
-          summary: `${existing ? 'Updated' : 'Saved'} shop customer "${fullName}" (+${normalizedDigits})`,
+          targetLabel: normalizedDigits ? `${fullName} (+${normalizedDigits})` : fullName,
+          summary: `${existing ? 'Updated' : 'Saved'} shop customer "${fullName}"${normalizedDigits ? ` (+${normalizedDigits})` : ''}`,
           changes: [`Branch: ${input.preferredBranch}`, `WhatsApp Opt-In: ${input.whatsappOptIn ? 'Yes' : 'No'}`],
         }).catch(() => {});
         return targetId;
@@ -7138,6 +7390,233 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     },
     [requireOwnerUid, shopCustomers, writeAuditLog]
+  );
+
+  const importShopCustomers = useCallback(
+    async (
+      customers: ShopCustomer[],
+      options?: {
+        mode?: 'merge' | 'overwrite';
+        sourceLabel?: string;
+      }
+    ): Promise<{
+      importedCount: number;
+      updatedCount: number;
+      deletedCount: number;
+    }> => {
+      const ownerUid = requireOwnerUid();
+      if (!Array.isArray(customers) || customers.length === 0) {
+        throw new Error('No customers found to import.');
+      }
+
+      const mode = options?.mode === 'overwrite' ? 'overwrite' : 'merge';
+      const sourceLabel = sanitizeText(
+        options?.sourceLabel ?? 'arabian-perfume-hut (Customers)',
+        120
+      );
+      const nowMs = Date.now();
+
+      try {
+        const existingSnap = await getDocs(collection(db, 'shopCustomers'));
+        const existingById = new Map<string, ShopCustomer>();
+        const existingByPhone = new Map<string, ShopCustomer>();
+
+        for (const docSnap of existingSnap.docs) {
+          const d = docSnap.data();
+          const item: ShopCustomer = {
+            id: docSnap.id,
+            fullName: String(d.fullName ?? ''),
+            whatsappNumber: String(d.whatsappNumber ?? ''),
+            preferredBranch:
+              d.preferredBranch === 'mbabane'
+                ? 'mbabane'
+                : d.preferredBranch === 'mhlaleni'
+                  ? 'mhlaleni'
+                  : 'manzini',
+            whatsappOptIn: d.whatsappOptIn !== false,
+            totalPurchases: Math.max(0, Math.floor(Number(d.totalPurchases ?? 0))),
+            totalSpent: Math.max(0, Number(d.totalSpent ?? 0)),
+            lastPurchasedPerfume: String(d.lastPurchasedPerfume ?? ''),
+            lastPurchaseAtMs: Number(d.lastPurchaseAtMs ?? 0),
+            lastMessagedAtMs: Number(d.lastMessagedAtMs ?? 0),
+            ...(typeof d.gender === 'string' && d.gender.trim() ? { gender: d.gender.trim() } : {}),
+            ...(typeof d.location === 'string' && d.location.trim()
+              ? { location: d.location.trim() }
+              : {}),
+            ...(typeof d.inukaId === 'string' && d.inukaId.trim()
+              ? { inukaId: d.inukaId.trim() }
+              : {}),
+            notes: String(d.notes ?? ''),
+            createdAtMs: Number(d.createdAtMs ?? nowMs),
+            updatedAtMs: Number(d.updatedAtMs ?? nowMs),
+          };
+          existingById.set(item.id, item);
+          const normPhone = normalizeWhatsAppDigits(item.whatsappNumber);
+          if (normPhone.length >= 6 && !existingByPhone.has(normPhone)) {
+            existingByPhone.set(normPhone, item);
+          }
+        }
+
+        const preparedRecords: Array<{
+          id: string;
+          isUpdate: boolean;
+          payload: Record<string, unknown>;
+        }> = [];
+        const incomingTargetIds = new Set<string>();
+
+        for (let i = 0; i < customers.length; i += 1) {
+          const raw = customers[i];
+          const cleanName = sanitizeText(raw.fullName, 120) || `Customer #${i + 1}`;
+          const normalizedPhone = normalizeWhatsAppDigits(raw.whatsappNumber).slice(0, 32);
+          const cleanId =
+            String(raw.id ?? '')
+              .trim()
+              .replace(/[^a-zA-Z0-9_-]/g, '-')
+              .replace(/-+/g, '-')
+              .replace(/^-|-$/g, '')
+              .slice(0, 128) ||
+            (normalizedPhone.length >= 6
+              ? `cust-${normalizedPhone.slice(0, 24)}`
+              : `aph-cust-${i + 1}`);
+
+          const matchedExisting =
+            mode === 'merge'
+              ? existingById.get(cleanId) ??
+                (normalizedPhone.length >= 6 ? existingByPhone.get(normalizedPhone) : undefined)
+              : undefined;
+
+          const targetId = matchedExisting?.id ?? cleanId;
+          if (incomingTargetIds.has(targetId)) continue;
+          incomingTargetIds.add(targetId);
+
+          const cleanBranch: CustomerBranchId =
+            raw.preferredBranch === 'mbabane'
+              ? 'mbabane'
+              : raw.preferredBranch === 'mhlaleni'
+                ? 'mhlaleni'
+                : 'manzini';
+          const cleanTotalSpent = Math.min(
+            100000000,
+            Math.max(0, Math.round(Number(raw.totalSpent ?? 0) * 100) / 100)
+          );
+          const cleanTotalPurchases = Math.min(
+            100000,
+            Math.max(0, Math.floor(Number(raw.totalPurchases ?? (cleanTotalSpent > 0 ? 1 : 0))))
+          );
+          const cleanGender = sanitizeText(raw.gender ?? matchedExisting?.gender ?? '', 30);
+          const cleanLocation = sanitizeText(raw.location ?? matchedExisting?.location ?? '', 120);
+          const cleanInukaId = sanitizeText(raw.inukaId ?? matchedExisting?.inukaId ?? '', 60);
+          const cleanLastPerfume = sanitizeText(
+            matchedExisting?.lastPurchasedPerfume || raw.lastPurchasedPerfume || '',
+            200
+          );
+          const cleanNotes = sanitizeText(
+            matchedExisting?.notes || raw.notes || '',
+            400
+          );
+          const cleanCreatedAtMs = matchedExisting
+            ? Math.min(matchedExisting.createdAtMs, Number(raw.createdAtMs ?? nowMs))
+            : Number(raw.createdAtMs ?? nowMs);
+          const cleanUpdatedAtMs = Math.max(
+            matchedExisting?.updatedAtMs ?? 0,
+            Number(raw.updatedAtMs ?? nowMs)
+          );
+          const cleanLastPurchaseAtMs = Math.max(
+            matchedExisting?.lastPurchaseAtMs ?? 0,
+            Number(raw.lastPurchaseAtMs ?? 0)
+          );
+          const cleanLastMessagedAtMs = Math.max(
+            matchedExisting?.lastMessagedAtMs ?? 0,
+            Number(raw.lastMessagedAtMs ?? 0)
+          );
+
+          preparedRecords.push({
+            id: targetId,
+            isUpdate: Boolean(matchedExisting),
+            payload: {
+              fullName: cleanName,
+              whatsappNumber: normalizedPhone,
+              preferredBranch: cleanBranch,
+              whatsappOptIn: matchedExisting
+                ? matchedExisting.whatsappOptIn
+                : Boolean(raw.whatsappOptIn && hasWhatsAppNumber(normalizedPhone)),
+              totalPurchases: matchedExisting
+                ? Math.max(matchedExisting.totalPurchases, cleanTotalPurchases)
+                : cleanTotalPurchases,
+              totalSpent: matchedExisting
+                ? Math.max(matchedExisting.totalSpent, cleanTotalSpent)
+                : cleanTotalSpent,
+              lastPurchasedPerfume: cleanLastPerfume,
+              lastPurchaseAtMs: cleanLastPurchaseAtMs,
+              lastMessagedAtMs: cleanLastMessagedAtMs,
+              ...(cleanGender ? { gender: cleanGender } : {}),
+              ...(cleanLocation ? { location: cleanLocation } : {}),
+              ...(cleanInukaId ? { inukaId: cleanInukaId } : {}),
+              notes: cleanNotes,
+              ownerUid,
+              createdAtMs: Number.isFinite(cleanCreatedAtMs) ? cleanCreatedAtMs : nowMs,
+              updatedAtMs: Number.isFinite(cleanUpdatedAtMs) ? cleanUpdatedAtMs : nowMs,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+          });
+        }
+
+        let deletedCount = 0;
+        if (mode === 'overwrite') {
+          const docsToDelete = existingSnap.docs.filter((d) => !incomingTargetIds.has(d.id));
+          const DELETE_CHUNK = 350;
+          for (let i = 0; i < docsToDelete.length; i += DELETE_CHUNK) {
+            const chunk = docsToDelete.slice(i, i + DELETE_CHUNK);
+            const delBatch = writeBatch(db);
+            for (const d of chunk) {
+              delBatch.delete(doc(db, 'shopCustomers', d.id));
+            }
+            await delBatch.commit();
+          }
+          deletedCount = docsToDelete.length;
+        }
+
+        const WRITE_CHUNK = 300;
+        for (let i = 0; i < preparedRecords.length; i += WRITE_CHUNK) {
+          const chunk = preparedRecords.slice(i, i + WRITE_CHUNK);
+          const batch = writeBatch(db);
+          for (const rec of chunk) {
+            batch.set(doc(db, 'shopCustomers', rec.id), rec.payload);
+          }
+          await batch.commit();
+        }
+
+        const updatedCount = preparedRecords.filter((r) => r.isUpdate).length;
+        const importedCount = preparedRecords.length - updatedCount;
+
+        void writeAuditLog({
+          action: 'import',
+          section: 'customers',
+          targetId: 'customers-arabian-import',
+          targetLabel: `${sourceLabel} (${preparedRecords.length} customers)`,
+          summary:
+            mode === 'overwrite'
+              ? `Replaced customer directory from ${sourceLabel}: removed ${deletedCount} old records and imported ${preparedRecords.length} customers.`
+              : `Imported customers from ${sourceLabel}: ${importedCount} added, ${updatedCount} merged/updated.`,
+          changes: [
+            `Mode: ${mode === 'overwrite' ? 'Overwrite All' : 'Merge & Update'}`,
+            `New customers added: ${importedCount}`,
+            `Existing customers updated: ${updatedCount}`,
+            ...(deletedCount > 0 ? [`Previous records removed: ${deletedCount}`] : []),
+          ],
+        }).catch(() => {});
+
+        return {
+          importedCount,
+          updatedCount,
+          deletedCount,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'shopCustomers');
+      }
+    },
+    [requireOwnerUid, writeAuditLog]
   );
 
   const deleteShopCustomer = useCallback(
@@ -7178,6 +7657,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           lastPurchasedPerfume: existing.lastPurchasedPerfume,
           lastPurchaseAtMs: existing.lastPurchaseAtMs,
           lastMessagedAtMs: nowMs,
+          ...(existing.gender ? { gender: existing.gender } : {}),
+          ...(existing.location ? { location: existing.location } : {}),
+          ...(existing.inukaId ? { inukaId: existing.inukaId } : {}),
           notes: existing.notes,
           ownerUid,
           createdAtMs: existing.createdAtMs,
@@ -7395,13 +7877,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         }));
       const nowMs = Date.now();
 
+      const cleanEmail = sanitizeText(input.email, 160).toLowerCase();
+
       try {
-        await setDoc(doc(db, 'employees', id), {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'employees', id), {
           fullName,
           role: input.role,
           branchScope: input.branchScope,
           phone: sanitizeText(input.phone, 40),
-          email: sanitizeText(input.email, 160),
+          email: cleanEmail,
           idNumber: sanitizeText(input.idNumber ?? '', 40),
           baseSalary,
           commissionRatePercent,
@@ -7419,6 +7904,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
+
+        // Keep existing payrollRuns in sync with this employee's lowercase email for My Payslips access
+        if (existingId && cleanEmail) {
+          const linkedRuns = payrollRuns.filter(
+            (r) =>
+              r.employeeId === existingId &&
+              (r.employeeEmail ?? '').trim().toLowerCase() !== cleanEmail
+          );
+          for (const run of linkedRuns.slice(0, 50)) {
+            batch.update(doc(db, 'payrollRuns', run.id), {
+              employeeEmail: cleanEmail,
+              ownerUid,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        await batch.commit();
         void writeAuditLog({
           action: existingId ? 'update' : 'create',
           section: 'payroll',
@@ -7432,7 +7935,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `employees/${id}`);
       }
     },
-    [employees, requireOwnerUid, writeAuditLog]
+    [employees, payrollRuns, requireOwnerUid, writeAuditLog]
   );
 
   const deleteEmployee = useCallback(
@@ -7486,6 +7989,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           payPeriod: cleanPeriod,
           employeeId: emp.id,
           employeeName: emp.fullName,
+          employeeEmail: sanitizeText(emp.email ?? '', 160).toLowerCase(),
           employeeRole: emp.role,
           employeeIdNumber: sanitizeText(emp.idNumber ?? '', 40),
           branchScope: emp.branchScope,
@@ -7599,6 +8103,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       const id =
         existingId ?? `pay-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
       const existing = existingId ? payrollRuns.find((r) => r.id === existingId) : undefined;
+      const linkedEmp = employees.find((e) => e.id === input.employeeId);
+      const resolvedEmployeeEmail = sanitizeText(
+        linkedEmp?.email || existing?.employeeEmail || '',
+        160
+      ).toLowerCase();
       const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
 
       try {
@@ -7606,6 +8115,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           payPeriod: sanitizeText(input.payPeriod, 10) || new Date().toISOString().slice(0, 7),
           employeeId: sanitizeText(input.employeeId, 128),
           employeeName: sanitizeText(input.employeeName, 120),
+          employeeEmail: resolvedEmployeeEmail,
           employeeRole: input.employeeRole,
           employeeIdNumber: sanitizeText(input.employeeIdNumber ?? existing?.employeeIdNumber ?? '', 40),
           branchScope: input.branchScope,
@@ -7649,7 +8159,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, `payrollRuns/${id}`);
       }
     },
-    [payrollRuns, requireOwnerUid]
+    [employees, payrollRuns, requireOwnerUid]
   );
 
   const markPayrollPaid = useCallback(
@@ -7677,6 +8187,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           payPeriod: entry.payPeriod,
           employeeId: entry.employeeId,
           employeeName: entry.employeeName,
+          employeeEmail: sanitizeText(
+            entry.employeeEmail ||
+              employees.find((e) => e.id === entry.employeeId)?.email ||
+              '',
+            160
+          ).toLowerCase(),
           employeeRole: entry.employeeRole,
           employeeIdNumber: entry.employeeIdNumber ?? '',
           branchScope: entry.branchScope,
@@ -7753,7 +8269,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         handleFirestoreError(error, OperationType.UPDATE, `payrollRuns/${payrollId}`);
       }
     },
-    [payrollRuns, requireOwnerUid, writeAuditLog]
+    [employees, payrollRuns, requireOwnerUid, writeAuditLog]
   );
 
   const uploadPayrollPop = useCallback(
@@ -8952,6 +9468,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       businessExpenses,
       employees,
       payrollRuns,
+      myPayslips,
+      myPayslipsLoading,
       stockPurchases,
       supplyItems,
       stockTransfers,
@@ -9029,6 +9547,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveCompanyAsset,
       deleteCompanyAsset,
       saveShopCustomer,
+      importShopCustomers,
       deleteShopCustomer,
       markCustomerMessaged,
       recordWhatsAppCampaign,
@@ -9119,6 +9638,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       businessExpenses,
       employees,
       payrollRuns,
+      myPayslips,
+      myPayslipsLoading,
       stockPurchases,
       supplyItems,
       stockTransfers,
@@ -9195,6 +9716,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveCompanyAsset,
       deleteCompanyAsset,
       saveShopCustomer,
+      importShopCustomers,
       deleteShopCustomer,
       markCustomerMessaged,
       recordWhatsAppCampaign,

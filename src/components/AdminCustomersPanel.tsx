@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Database,
   Download,
   Edit3,
   History,
@@ -20,20 +21,36 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
-import { BranchId, ShopCustomer, WhatsAppCampaignType } from '../types/fragrance';
+import { CustomerBranchId, ShopCustomer, WhatsAppCampaignType } from '../types/fragrance';
 import {
   buildPersonalizedCustomerMessage,
   createWhatsAppUrl,
+  formatCustomerBranchLabel,
   formatWhatsAppDisplay,
+  getWhatsAppUnavailableReason,
+  hasWhatsAppNumber,
   normalizeWhatsAppDigits,
   openExternalUrl,
 } from '../utils/whatsapp';
+
+const ArabianCustomersImportModal = lazy(() =>
+  import('./ArabianCustomersImportModal').then((m) => ({
+    default: m.ArabianCustomersImportModal,
+  }))
+);
 
 interface AdminCustomersPanelProps {
   onNotify: (title: string, subtitle: string) => void;
 }
 
-type AudiencePreset = 'opted-in' | 'manzini' | 'mbabane' | 'recent-7d' | 'recent-30d' | 'repeat';
+type AudiencePreset =
+  | 'opted-in'
+  | 'manzini'
+  | 'mbabane'
+  | 'mhlaleni'
+  | 'recent-7d'
+  | 'recent-30d'
+  | 'repeat';
 
 interface TemplatePreset {
   type: WhatsAppCampaignType;
@@ -85,21 +102,30 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     campaign,
     operationsLoading,
     saveShopCustomer,
+    importShopCustomers,
     deleteShopCustomer,
     markCustomerMessaged,
     recordWhatsAppCampaign,
   } = useStore();
 
-  // Directory filters & editor
+  // Directory filters, pagination & editor
   const [directorySearch, setDirectorySearch] = useState('');
-  const [directoryBranch, setDirectoryBranch] = useState<'all' | BranchId>('all');
+  const [directoryBranch, setDirectoryBranch] = useState<'all' | CustomerBranchId>('all');
+  const [directoryWhatsAppFilter, setDirectoryWhatsAppFilter] = useState<
+    'all' | 'has-wa' | 'no-wa'
+  >('all');
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [cName, setCName] = useState('');
   const [cPhone, setCPhone] = useState('');
-  const [cBranch, setCBranch] = useState<BranchId>('manzini');
+  const [cBranch, setCBranch] = useState<CustomerBranchId>('manzini');
   const [cOptIn, setCOptIn] = useState(true);
   const [cPerfume, setCPerfume] = useState('');
+  const [cGender, setCGender] = useState('');
+  const [cLocation, setCLocation] = useState('');
+  const [cInukaId, setCInukaId] = useState('');
   const [cNotes, setCNotes] = useState('');
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [customerError, setCustomerError] = useState<string | null>(null);
@@ -129,26 +155,62 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
   const thirtyDaysAgo = nowMs - 30 * 86400000;
 
   const stats = useMemo(() => {
-    const optedIn = shopCustomers.filter((c) => c.whatsappOptIn).length;
-    const repeatBuyers = shopCustomers.filter((c) => c.totalPurchases >= 2).length;
-    const messagedThisWeek = shopCustomers.filter(
-      (c) => c.lastMessagedAtMs > 0 && c.lastMessagedAtMs >= sevenDaysAgo
-    ).length;
+    const branches: Record<
+      CustomerBranchId,
+      { total: number; withWhatsApp: number; withoutWhatsApp: number }
+    > = {
+      manzini: { total: 0, withWhatsApp: 0, withoutWhatsApp: 0 },
+      mbabane: { total: 0, withWhatsApp: 0, withoutWhatsApp: 0 },
+      mhlaleni: { total: 0, withWhatsApp: 0, withoutWhatsApp: 0 },
+    };
+    let withWhatsApp = 0;
+    let withoutWhatsApp = 0;
+    let optedIn = 0;
+    let repeatBuyers = 0;
+    let messagedThisWeek = 0;
+
+    for (const c of shopCustomers) {
+      const hasWA = hasWhatsAppNumber(c.whatsappNumber);
+      const bKey: CustomerBranchId =
+        c.preferredBranch === 'mbabane'
+          ? 'mbabane'
+          : c.preferredBranch === 'mhlaleni'
+            ? 'mhlaleni'
+            : 'manzini';
+      branches[bKey].total += 1;
+      if (hasWA) {
+        withWhatsApp += 1;
+        branches[bKey].withWhatsApp += 1;
+        if (c.whatsappOptIn) optedIn += 1;
+      } else {
+        withoutWhatsApp += 1;
+        branches[bKey].withoutWhatsApp += 1;
+      }
+      if (c.totalPurchases >= 2) repeatBuyers += 1;
+      if (c.lastMessagedAtMs > 0 && c.lastMessagedAtMs >= sevenDaysAgo) {
+        messagedThisWeek += 1;
+      }
+    }
+
     return {
       total: shopCustomers.length,
+      withWhatsApp,
+      withoutWhatsApp,
       optedIn,
       repeatBuyers,
       messagedThisWeek,
+      branches,
     };
   }, [shopCustomers, sevenDaysAgo]);
 
-  // Audience candidates
+  // Audience candidates (WhatsApp-capable customers only)
   const audienceCandidates = useMemo(() => {
     return shopCustomers.filter((c) => {
-      if (!normalizeWhatsAppDigits(c.whatsappNumber)) return false;
+      if (!hasWhatsAppNumber(c.whatsappNumber)) return false;
       if (audiencePreset === 'opted-in') return c.whatsappOptIn;
       if (audiencePreset === 'manzini') return c.whatsappOptIn && c.preferredBranch === 'manzini';
       if (audiencePreset === 'mbabane') return c.whatsappOptIn && c.preferredBranch === 'mbabane';
+      if (audiencePreset === 'mhlaleni') return c.whatsappOptIn && c.preferredBranch === 'mhlaleni';
       if (audiencePreset === 'recent-7d') {
         return c.whatsappOptIn && c.lastPurchaseAtMs >= sevenDaysAgo;
       }
@@ -186,15 +248,32 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     const q = directorySearch.trim().toLowerCase();
     return shopCustomers.filter((c) => {
       if (directoryBranch !== 'all' && c.preferredBranch !== directoryBranch) return false;
+      const hasWA = hasWhatsAppNumber(c.whatsappNumber);
+      if (directoryWhatsAppFilter === 'has-wa' && !hasWA) return false;
+      if (directoryWhatsAppFilter === 'no-wa' && hasWA) return false;
       if (!q) return true;
       return (
         c.fullName.toLowerCase().includes(q) ||
         c.whatsappNumber.toLowerCase().includes(q) ||
         c.lastPurchasedPerfume.toLowerCase().includes(q) ||
+        (c.location ?? '').toLowerCase().includes(q) ||
+        (c.inukaId ?? '').toLowerCase().includes(q) ||
+        (c.gender ?? '').toLowerCase().includes(q) ||
         c.notes.toLowerCase().includes(q)
       );
     });
-  }, [shopCustomers, directorySearch, directoryBranch]);
+  }, [shopCustomers, directorySearch, directoryBranch, directoryWhatsAppFilter]);
+
+  const DIRECTORY_PAGE_SIZE = 50;
+  const totalDirectoryPages = Math.max(
+    1,
+    Math.ceil(filteredCustomers.length / DIRECTORY_PAGE_SIZE)
+  );
+  const safeDirectoryPage = Math.min(directoryPage, totalDirectoryPages);
+  const paginatedCustomers = useMemo(() => {
+    const start = (safeDirectoryPage - 1) * DIRECTORY_PAGE_SIZE;
+    return filteredCustomers.slice(start, start + DIRECTORY_PAGE_SIZE);
+  }, [filteredCustomers, safeDirectoryPage]);
 
   const openCreateCustomer = () => {
     setEditingCustomerId(null);
@@ -203,6 +282,9 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     setCBranch('manzini');
     setCOptIn(true);
     setCPerfume('');
+    setCGender('');
+    setCLocation('');
+    setCInukaId('');
     setCNotes('');
     setCustomerError(null);
     setEditorOpen(true);
@@ -211,10 +293,13 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
   const openEditCustomer = (customer: ShopCustomer) => {
     setEditingCustomerId(customer.id);
     setCName(customer.fullName);
-    setCPhone(formatWhatsAppDisplay(customer.whatsappNumber));
+    setCPhone(customer.whatsappNumber ? formatWhatsAppDisplay(customer.whatsappNumber) : '');
     setCBranch(customer.preferredBranch);
     setCOptIn(customer.whatsappOptIn);
     setCPerfume(customer.lastPurchasedPerfume);
+    setCGender(customer.gender ?? '');
+    setCLocation(customer.location ?? '');
+    setCInukaId(customer.inukaId ?? '');
     setCNotes(customer.notes);
     setCustomerError(null);
     setEditorOpen(true);
@@ -228,7 +313,11 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
       return;
     }
     const digits = normalizeWhatsAppDigits(cPhone);
-    if (digits.length < 8) {
+    if (!editingCustomerId && digits.length < 8) {
+      setCustomerError('Please enter a valid 8-digit Eswatini or international WhatsApp number.');
+      return;
+    }
+    if (editingCustomerId && cPhone.trim().length > 0 && digits.length < 8) {
       setCustomerError('Please enter a valid 8-digit Eswatini or international WhatsApp number.');
       return;
     }
@@ -243,12 +332,17 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
           whatsappOptIn: cOptIn,
           notes: cNotes.trim(),
           lastPurchasedPerfume: cPerfume.trim(),
+          gender: cGender.trim(),
+          location: cLocation.trim(),
+          inukaId: cInukaId.trim(),
         },
         editingCustomerId ?? undefined
       );
       onNotify(
         editingCustomerId ? 'Customer Updated' : 'Customer Saved',
-        `${cName.trim()} (${formatWhatsAppDisplay(digits)}) saved.`
+        digits
+          ? `${cName.trim()} (${formatWhatsAppDisplay(digits)}) saved.`
+          : `${cName.trim()} saved.`
       );
       setEditorOpen(false);
     } catch (err) {
@@ -336,7 +430,11 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     const headers = [
       'Full Name',
       'WhatsApp Number',
+      'WhatsApp Status',
       'Branch',
+      'Location',
+      'Gender',
+      'Inuka ID',
       'Opted In',
       'Purchases',
       'Total Spent',
@@ -345,8 +443,12 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     ];
     const rows = filteredCustomers.map((c) => [
       c.fullName,
-      formatWhatsAppDisplay(c.whatsappNumber),
-      c.preferredBranch === 'mbabane' ? 'Mbabane' : 'Manzini',
+      c.whatsappNumber ? formatWhatsAppDisplay(c.whatsappNumber) : '',
+      hasWhatsAppNumber(c.whatsappNumber) ? 'Has WhatsApp' : 'No WhatsApp',
+      formatCustomerBranchLabel(c.preferredBranch),
+      c.location || '',
+      c.gender || '',
+      c.inukaId || '',
       c.whatsappOptIn ? 'Yes' : 'No',
       String(c.totalPurchases),
       String(c.totalSpent),
@@ -414,6 +516,14 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
+            onClick={() => setImportModalOpen(true)}
+            className="px-3.5 py-2.5 rounded-xl border border-[#0A0A0A] bg-[#FAFAFB] hover:bg-[#0A0A0A] hover:text-white text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5 transition-colors"
+          >
+            <Database className="w-3.5 h-3.5" />
+            <span>Import from Arabian Hut</span>
+          </button>
+          <button
+            type="button"
             onClick={handleExportCustomersCsv}
             disabled={filteredCustomers.length === 0}
             className="px-3.5 py-2.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5 disabled:opacity-50"
@@ -432,33 +542,75 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* KPI Strip: Total, Has WhatsApp, No WhatsApp, Messaged */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4">
+        <button
+          type="button"
+          onClick={() => {
+            setDirectoryBranch('all');
+            setDirectoryWhatsAppFilter('all');
+            setDirectoryPage(1);
+          }}
+          className={`text-left bg-white border rounded-2xl p-4 transition-colors ${
+            directoryBranch === 'all' && directoryWhatsAppFilter === 'all'
+              ? 'border-[#0A0A0A]'
+              : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
+          }`}
+        >
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
-            Saved Customers
+            Total Customers
           </p>
           <p className="mt-1 text-2xl font-bold text-[#0A0A0A] tabular-nums">{stats.total}</p>
-          <p className="mt-0.5 text-[11px] text-[#525252]">With WhatsApp numbers</p>
-        </div>
+          <p className="mt-0.5 text-[11px] text-[#525252]">
+            {stats.repeatBuyers} repeat buyer(s)
+          </p>
+        </button>
 
-        <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
-            WhatsApp Opted-In
+        <button
+          type="button"
+          onClick={() => {
+            setDirectoryWhatsAppFilter(directoryWhatsAppFilter === 'has-wa' ? 'all' : 'has-wa');
+            setDirectoryPage(1);
+          }}
+          className={`text-left rounded-2xl p-4 border transition-colors ${
+            directoryWhatsAppFilter === 'has-wa'
+              ? 'bg-[#F0FDF4] border-[#15803D] ring-1 ring-[#15803D]'
+              : 'bg-white border-[#E5E5E5] hover:border-[#15803D]'
+          }`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#166534]">
+            Has WhatsApp
           </p>
-          <p className="mt-1 text-2xl font-bold text-[#15803D] tabular-nums">{stats.optedIn}</p>
-          <p className="mt-0.5 text-[11px] text-[#525252]">Ready for promos & updates</p>
-        </div>
+          <p className="mt-1 text-2xl font-bold text-[#15803D] tabular-nums">
+            {stats.withWhatsApp}
+          </p>
+          <p className="mt-0.5 text-[11px] text-[#525252] tabular-nums">
+            {stats.optedIn} opted-in · tap to filter
+          </p>
+        </button>
 
-        <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
-            Repeat Buyers (2+)
+        <button
+          type="button"
+          onClick={() => {
+            setDirectoryWhatsAppFilter(directoryWhatsAppFilter === 'no-wa' ? 'all' : 'no-wa');
+            setDirectoryPage(1);
+          }}
+          className={`text-left rounded-2xl p-4 border transition-colors ${
+            directoryWhatsAppFilter === 'no-wa'
+              ? 'bg-[#FFFBEB] border-[#D97706] ring-1 ring-[#D97706]'
+              : 'bg-white border-[#E5E5E5] hover:border-[#D97706]'
+          }`}
+        >
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#92400E]">
+            No WhatsApp
           </p>
-          <p className="mt-1 text-2xl font-bold text-[#0A0A0A] tabular-nums">
-            {stats.repeatBuyers}
+          <p className="mt-1 text-2xl font-bold text-[#B45309] tabular-nums">
+            {stats.withoutWhatsApp}
           </p>
-          <p className="mt-0.5 text-[11px] text-[#525252]">Loyal returning clients</p>
-        </div>
+          <p className="mt-0.5 text-[11px] text-[#525252]">
+            Missing, landline, or invalid · tap to filter
+          </p>
+        </button>
 
         <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-[#737373]">
@@ -469,6 +621,85 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
           </p>
           <p className="mt-0.5 text-[11px] text-[#525252]">Personal outreach sent</p>
         </div>
+      </div>
+
+      {/* Per-Branch Customer Breakdown (Manzini, Mbabane & Closed Mhlaleni) */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        {(
+          [
+            {
+              id: 'manzini' as const,
+              title: 'Manzini Branch',
+              subtitle: 'Active store',
+              data: stats.branches.manzini,
+            },
+            {
+              id: 'mbabane' as const,
+              title: 'Mbabane Branch',
+              subtitle: 'Active store',
+              data: stats.branches.mbabane,
+            },
+            {
+              id: 'mhlaleni' as const,
+              title: 'Mhlaleni Branch (Closed)',
+              subtitle: 'Former branch contacts',
+              data: stats.branches.mhlaleni,
+            },
+          ] as const
+        ).map((branch) => {
+          const active = directoryBranch === branch.id;
+          return (
+            <button
+              key={branch.id}
+              type="button"
+              onClick={() => {
+                setDirectoryBranch(active ? 'all' : branch.id);
+                setDirectoryPage(1);
+              }}
+              className={`text-left rounded-2xl p-4 border transition-colors ${
+                active
+                  ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                  : branch.id === 'mhlaleni'
+                    ? 'bg-[#FAFAFB] border-[#D4D4D4] hover:border-[#0A0A0A]'
+                    : 'bg-white border-[#E5E5E5] hover:border-[#0A0A0A]'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p
+                    className={`text-xs font-bold uppercase tracking-wider ${
+                      active
+                        ? 'text-white'
+                        : branch.id === 'mhlaleni'
+                          ? 'text-[#B45309]'
+                          : 'text-[#0A0A0A]'
+                    }`}
+                  >
+                    {branch.title}
+                  </p>
+                  <p className={`text-[11px] mt-0.5 ${active ? 'text-white/70' : 'text-[#737373]'}`}>
+                    {branch.subtitle}
+                  </p>
+                </div>
+                <span
+                  className={`text-2xl font-bold tabular-nums ${
+                    active ? 'text-white' : 'text-[#0A0A0A]'
+                  }`}
+                >
+                  {branch.data.total}
+                </span>
+              </div>
+              <div className="mt-3 pt-2.5 border-t border-current/10 flex items-center justify-between text-xs tabular-nums">
+                <span className={active ? 'text-[#86EFAC] font-semibold' : 'text-[#15803D] font-semibold'}>
+                  {branch.data.withWhatsApp} with WhatsApp
+                </span>
+                <span className={active ? 'text-[#FDE68A] font-semibold' : 'text-[#B45309] font-semibold'}>
+                  {branch.data.withoutWhatsApp} without
+                </span>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* Add / Edit Customer Form */}
@@ -513,11 +744,11 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
 
             <div className="space-y-1">
               <label className="block text-[11px] font-bold uppercase tracking-wider text-[#525252]">
-                WhatsApp Number *
+                WhatsApp Number {!editingCustomerId && '*'}
               </label>
               <input
                 type="tel"
-                required
+                required={!editingCustomerId}
                 value={cPhone}
                 onChange={(e) => setCPhone(e.target.value)}
                 placeholder="e.g. 7612 3456 or +268 7612 3456"
@@ -531,12 +762,54 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
               </label>
               <select
                 value={cBranch}
-                onChange={(e) => setCBranch(e.target.value as BranchId)}
+                onChange={(e) => setCBranch(e.target.value as CustomerBranchId)}
                 className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
               >
                 <option value="manzini">Manzini</option>
                 <option value="mbabane">Mbabane</option>
+                <option value="mhlaleni">Mhlaleni (Closed)</option>
               </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#525252]">
+                Location / Area
+              </label>
+              <input
+                type="text"
+                value={cLocation}
+                onChange={(e) => setCLocation(e.target.value)}
+                placeholder="e.g. Thembelihle, Fairview"
+                className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#525252]">
+                Gender
+              </label>
+              <select
+                value={cGender}
+                onChange={(e) => setCGender(e.target.value)}
+                className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
+              >
+                <option value="">Not specified</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#525252]">
+                Inuka Member ID
+              </label>
+              <input
+                type="text"
+                value={cInukaId}
+                onChange={(e) => setCInukaId(e.target.value)}
+                placeholder="Optional Inuka ID"
+                className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
+              />
             </div>
 
             <div className="space-y-1">
@@ -774,12 +1047,13 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
                 }}
                 className="w-full sm:w-auto px-3.5 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
               >
-                <option value="opted-in">All WhatsApp Opted-In Customers</option>
+                <option value="opted-in">All WhatsApp Opted-In Customers ({stats.optedIn})</option>
                 <option value="recent-7d">Bought in the Last 7 Days (Thank-You List)</option>
                 <option value="recent-30d">Bought in the Last 30 Days</option>
                 <option value="repeat">Repeat Customers (2+ Purchases)</option>
-                <option value="manzini">Manzini Customers Only</option>
-                <option value="mbabane">Mbabane Customers Only</option>
+                <option value="manzini">Manzini Customers ({stats.branches.manzini.withWhatsApp} WA)</option>
+                <option value="mbabane">Mbabane Customers ({stats.branches.mbabane.withWhatsApp} WA)</option>
+                <option value="mhlaleni">Mhlaleni Closed Branch ({stats.branches.mhlaleni.withWhatsApp} WA)</option>
               </select>
 
               {audienceCandidates.length === 0 ? (
@@ -820,7 +1094,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
                           </span>
                         </span>
                         <span className="flex items-center gap-2 shrink-0 text-[11px] text-[#525252]">
-                          <span>{c.preferredBranch === 'mbabane' ? 'Mbabane' : 'Manzini'}</span>
+                          <span>{formatCustomerBranchLabel(c.preferredBranch)}</span>
                           {sentNow && (
                             <span className="text-[#15803D] font-bold">Sent</span>
                           )}
@@ -862,7 +1136,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
                     </div>
                     <p className="text-xs text-[#525252] tabular-nums">
                       {formatWhatsAppDisplay(currentRecipient.whatsappNumber)} ·{' '}
-                      {currentRecipient.preferredBranch === 'mbabane' ? 'Mbabane' : 'Manzini'}
+                      {formatCustomerBranchLabel(currentRecipient.preferredBranch)}
                     </p>
                     {currentRecipient.lastPurchasedPerfume && (
                       <p className="text-[11px] text-[#737373]">
@@ -976,20 +1250,43 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
               <input
                 type="text"
                 value={directorySearch}
-                onChange={(e) => setDirectorySearch(e.target.value)}
-                placeholder="Search name, phone or perfume..."
+                onChange={(e) => {
+                  setDirectorySearch(e.target.value);
+                  setDirectoryPage(1);
+                }}
+                placeholder="Search name, phone, location, Inuka ID..."
                 className="w-full pl-9 pr-3 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
               />
             </div>
 
             <select
               value={directoryBranch}
-              onChange={(e) => setDirectoryBranch(e.target.value as 'all' | BranchId)}
+              onChange={(e) => {
+                setDirectoryBranch(e.target.value as 'all' | CustomerBranchId);
+                setDirectoryPage(1);
+              }}
               className="px-3 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
             >
-              <option value="all">All Branches</option>
-              <option value="manzini">Manzini</option>
-              <option value="mbabane">Mbabane</option>
+              <option value="all">All Branches ({stats.total})</option>
+              <option value="manzini">Manzini ({stats.branches.manzini.total})</option>
+              <option value="mbabane">Mbabane ({stats.branches.mbabane.total})</option>
+              <option value="mhlaleni">
+                Mhlaleni Closed ({stats.branches.mhlaleni.total})
+              </option>
+            </select>
+
+            <select
+              value={directoryWhatsAppFilter}
+              onChange={(e) => {
+                setDirectoryWhatsAppFilter(e.target.value as 'all' | 'has-wa' | 'no-wa');
+                setDirectoryPage(1);
+              }}
+              aria-label="Filter directory by WhatsApp availability"
+              className="px-3 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-semibold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+            >
+              <option value="all">All WhatsApp Status</option>
+              <option value="has-wa">Has WhatsApp ({stats.withWhatsApp})</option>
+              <option value="no-wa">No WhatsApp ({stats.withoutWhatsApp})</option>
             </select>
           </div>
         </div>
@@ -999,105 +1296,187 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
         ) : filteredCustomers.length === 0 ? (
           <div className="p-10 text-center space-y-2">
             <UserCheck className="w-7 h-7 mx-auto text-[#737373]" />
-            <p className="text-sm font-bold text-[#0A0A0A]">No Customers Saved Yet</p>
+            <p className="text-sm font-bold text-[#0A0A0A]">No Customers Found</p>
             <p className="text-xs text-[#525252] max-w-md mx-auto">
-              Add customers here or enter their name and WhatsApp number when recording a sale in
-              POS & Store Stock.
+              Try clearing your filters, import contacts from Arabian Perfume Hut, or add a customer
+              above.
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-[#E5E5E5] bg-[#FAFAFB] text-[10px] font-bold uppercase tracking-wider text-[#737373]">
-                  <th className="py-3 px-4">Customer</th>
-                  <th className="py-3 px-3">WhatsApp</th>
-                  <th className="py-3 px-3">Branch · Opt-In</th>
-                  <th className="py-3 px-3 text-right">Orders</th>
-                  <th className="py-3 px-3 text-right">Total Spent</th>
-                  <th className="py-3 px-3">Last Perfume</th>
-                  <th className="py-3 px-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E5E5]">
-                {filteredCustomers.map((c) => (
-                  <tr key={c.id} className="hover:bg-[#FAFAFB]">
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-[#0A0A0A]">{c.fullName}</p>
-                      {c.notes && <p className="text-[11px] text-[#737373]">{c.notes}</p>}
-                    </td>
-                    <td className="py-3 px-3 tabular-nums font-medium text-[#0A0A0A]">
-                      {formatWhatsAppDisplay(c.whatsappNumber)}
-                    </td>
-                    <td className="py-3 px-3 text-[#525252]">
-                      {c.preferredBranch === 'mbabane' ? 'Mbabane' : 'Manzini'} ·{' '}
-                      <span
-                        className={
-                          c.whatsappOptIn
-                            ? 'text-[#15803D] font-semibold'
-                            : 'text-[#737373]'
-                        }
-                      >
-                        {c.whatsappOptIn ? 'Opted In' : 'Paused'}
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums">{c.totalPurchases}</td>
-                    <td className="py-3 px-3 text-right font-semibold tabular-nums">
-                      {formatPrice(c.totalSpent)}
-                    </td>
-                    <td className="py-3 px-3 text-[#525252]">
-                      {c.lastPurchasedPerfume || '—'}
-                      {c.lastMessagedAtMs > 0 && (
-                        <span className="block text-[10px] text-[#737373]">
-                          Messaged {new Date(c.lastMessagedAtMs).toLocaleDateString()}
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleQuickThankYou(c)}
-                          title="Send Thank-You WhatsApp"
-                          className="px-2.5 py-1.5 rounded-lg bg-[#DCFCE7] hover:bg-[#BBF7D0] text-[#166534] font-bold inline-flex items-center gap-1"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>Thank You</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openEditCustomer(c)}
-                          aria-label={`Edit ${c.fullName}`}
-                          className="p-1.5 rounded-lg border border-[#D4D4D4] text-[#525252] hover:text-[#0A0A0A]"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        {confirmDeleteId === c.id ? (
-                          <button
-                            type="button"
-                            disabled={deletingId === c.id}
-                            onClick={() => handleDeleteCustomer(c.id)}
-                            className="px-2 py-1 rounded-lg bg-[#DC2626] text-white font-bold"
-                          >
-                            {deletingId === c.id ? '...' : 'Confirm'}
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(c.id)}
-                            aria-label={`Delete ${c.fullName}`}
-                            className="p-1.5 rounded-lg border border-[#D4D4D4] text-[#737373] hover:text-[#DC2626]"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </td>
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[#E5E5E5] bg-[#FAFAFB] text-[10px] font-bold uppercase tracking-wider text-[#737373]">
+                    <th className="py-3 px-4">Customer</th>
+                    <th className="py-3 px-3">WhatsApp Status</th>
+                    <th className="py-3 px-3">Branch · Location</th>
+                    <th className="py-3 px-3 text-right">Orders</th>
+                    <th className="py-3 px-3 text-right">Total Spent</th>
+                    <th className="py-3 px-3">Last Perfume</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#E5E5E5]">
+                  {paginatedCustomers.map((c) => {
+                    const hasWA = hasWhatsAppNumber(c.whatsappNumber);
+                    return (
+                      <tr key={c.id} className="hover:bg-[#FAFAFB]">
+                        <td className="py-3 px-4">
+                          <p className="font-bold text-[#0A0A0A]">{c.fullName}</p>
+                          {(c.gender || c.inukaId) && (
+                            <p className="text-[11px] text-[#525252]">
+                              {[c.gender, c.inukaId ? `Inuka: ${c.inukaId}` : '']
+                                .filter(Boolean)
+                                .join(' · ')}
+                            </p>
+                          )}
+                          {c.notes && <p className="text-[11px] text-[#737373]">{c.notes}</p>}
+                        </td>
+                        <td className="py-3 px-3">
+                          {hasWA ? (
+                            <div>
+                              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#15803D]">
+                                Has WhatsApp
+                              </span>
+                              <span className="block tabular-nums font-medium text-[#0A0A0A]">
+                                {formatWhatsAppDisplay(c.whatsappNumber)}
+                              </span>
+                            </div>
+                          ) : (
+                            <div>
+                              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
+                                No WhatsApp
+                              </span>
+                              <span className="block text-[11px] text-[#737373] tabular-nums">
+                                {c.whatsappNumber
+                                  ? `${formatWhatsAppDisplay(c.whatsappNumber)} · ${getWhatsAppUnavailableReason(c.whatsappNumber)}`
+                                  : getWhatsAppUnavailableReason(c.whatsappNumber)}
+                              </span>
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-[#525252]">
+                          <div>
+                            <span
+                              className={
+                                c.preferredBranch === 'mhlaleni'
+                                  ? 'text-[#B45309] font-semibold'
+                                  : 'text-[#0A0A0A] font-medium'
+                              }
+                            >
+                              {formatCustomerBranchLabel(c.preferredBranch)}
+                            </span>{' '}
+                            ·{' '}
+                            <span
+                              className={
+                                hasWA && c.whatsappOptIn
+                                  ? 'text-[#15803D] font-semibold'
+                                  : 'text-[#737373]'
+                              }
+                            >
+                              {hasWA ? (c.whatsappOptIn ? 'Opted In' : 'Paused') : 'No WA'}
+                            </span>
+                          </div>
+                          {c.location && (
+                            <span className="block text-[11px] text-[#737373]">{c.location}</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums">{c.totalPurchases}</td>
+                        <td className="py-3 px-3 text-right font-semibold tabular-nums">
+                          {formatPrice(c.totalSpent)}
+                        </td>
+                        <td className="py-3 px-3 text-[#525252]">
+                          {c.lastPurchasedPerfume || '—'}
+                          {c.lastMessagedAtMs > 0 && (
+                            <span className="block text-[10px] text-[#737373]">
+                              Messaged {new Date(c.lastMessagedAtMs).toLocaleDateString()}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={!hasWA}
+                              onClick={() => handleQuickThankYou(c)}
+                              title={hasWA ? 'Send Thank-You WhatsApp' : 'No WhatsApp number'}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#DCFCE7] hover:bg-[#BBF7D0] disabled:opacity-40 text-[#166534] font-bold inline-flex items-center gap-1"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>Thank You</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEditCustomer(c)}
+                              aria-label={`Edit ${c.fullName}`}
+                              className="p-1.5 rounded-lg border border-[#D4D4D4] text-[#525252] hover:text-[#0A0A0A]"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            {confirmDeleteId === c.id ? (
+                              <button
+                                type="button"
+                                disabled={deletingId === c.id}
+                                onClick={() => handleDeleteCustomer(c.id)}
+                                className="px-2 py-1 rounded-lg bg-[#DC2626] text-white font-bold"
+                              >
+                                {deletingId === c.id ? '...' : 'Confirm'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(c.id)}
+                                aria-label={`Delete ${c.fullName}`}
+                                className="p-1.5 rounded-lg border border-[#D4D4D4] text-[#737373] hover:text-[#DC2626]"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {totalDirectoryPages > 1 && (
+              <div className="px-4 py-3 border-t border-[#E5E5E5] bg-[#FAFAFB] flex items-center justify-between gap-3 text-xs">
+                <span className="text-[#525252] tabular-nums">
+                  Showing {(safeDirectoryPage - 1) * DIRECTORY_PAGE_SIZE + 1}–
+                  {Math.min(safeDirectoryPage * DIRECTORY_PAGE_SIZE, filteredCustomers.length)} of{' '}
+                  {filteredCustomers.length} customers
+                </span>
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={safeDirectoryPage <= 1}
+                    onClick={() => setDirectoryPage((p) => Math.max(1, p - 1))}
+                    className="px-3 py-1.5 rounded-lg border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] disabled:opacity-40 font-semibold inline-flex items-center gap-1"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Prev</span>
+                  </button>
+                  <span className="px-2 font-bold text-[#0A0A0A] tabular-nums">
+                    {safeDirectoryPage} / {totalDirectoryPages}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={safeDirectoryPage >= totalDirectoryPages}
+                    onClick={() =>
+                      setDirectoryPage((p) => Math.min(totalDirectoryPages, p + 1))
+                    }
+                    className="px-3 py-1.5 rounded-lg border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] disabled:opacity-40 font-semibold inline-flex items-center gap-1"
+                  >
+                    <span>Next</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -1131,6 +1510,17 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
           </div>
         </div>
       )}
+      <Suspense fallback={null}>
+        {importModalOpen && (
+          <ArabianCustomersImportModal
+            open={importModalOpen}
+            existingCount={shopCustomers.length}
+            onClose={() => setImportModalOpen(false)}
+            onImport={importShopCustomers}
+            onNotify={onNotify}
+          />
+        )}
+      </Suspense>
     </div>
   );
 };
