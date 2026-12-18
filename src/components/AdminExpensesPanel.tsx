@@ -1,8 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
+  Database,
   Download,
   Edit3,
+  ExternalLink,
+  FileImage,
   Lock,
   Plus,
   Receipt,
@@ -16,10 +19,12 @@ import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import {
   BusinessExpense,
+  ExpenseBranchScope,
   ExpenseCategory,
   FinancePaymentMethod,
-  FinanceScope,
 } from '../types/fragrance';
+import { formatExpenseBranchLabel } from '../utils/arabianExpensesImport';
+import { ArabianExpensesImportModal } from './ArabianExpensesImportModal';
 
 interface AdminExpensesPanelProps {
   onNotify: (title: string, subtitle: string) => void;
@@ -48,6 +53,7 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
     businessExpenses,
     yearClosures,
     saveBusinessExpense,
+    importBusinessExpenses,
     deleteBusinessExpense,
     confirmYearExpenses,
     reopenYearExpenses,
@@ -58,7 +64,7 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('Rent & Utilities');
   const [amountInput, setAmountInput] = useState('');
-  const [branchScope, setBranchScope] = useState<FinanceScope>('manzini');
+  const [branchScope, setBranchScope] = useState<ExpenseBranchScope>('manzini');
   const [paymentMethod, setPaymentMethod] = useState<FinancePaymentMethod>('cash');
   const [vendor, setVendor] = useState('');
   const [reference, setReference] = useState('');
@@ -66,10 +72,14 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Import & POP Preview Modal State
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [viewingPopExpense, setViewingPopExpense] = useState<BusinessExpense | null>(null);
+
   // Filter State
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState<'all' | ExpenseCategory>('all');
-  const [filterScope, setFilterScope] = useState<'all' | FinanceScope>('all');
+  const [filterScope, setFilterScope] = useState<'all' | ExpenseBranchScope>('all');
   const [filterMonth, setFilterMonth] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
@@ -627,11 +637,12 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
               </label>
               <select
                 value={branchScope}
-                onChange={(e) => setBranchScope(e.target.value as FinanceScope)}
+                onChange={(e) => setBranchScope(e.target.value as ExpenseBranchScope)}
                 className="w-full px-3 py-2.5 bg-white border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:border-[#0A0A0A]"
               >
                 <option value="manzini">Manzini</option>
                 <option value="mbabane">Mbabane</option>
+                <option value="mhlaleni">Mhlaleni (Closed)</option>
                 <option value="shared">Shared / HQ</option>
               </select>
             </div>
@@ -743,14 +754,24 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
                   {filteredExpenses.length} of {businessExpenses.length} expenses
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={handleExportCsv}
-                className="px-3 py-1.5 rounded-xl border border-[#D4D4D4] hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Export CSV</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setImportModalOpen(true)}
+                  className="px-3 py-1.5 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Database className="w-3.5 h-3.5 text-[#FACC15]" />
+                  <span>Import from Arabian Hut</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="px-3 py-1.5 rounded-xl border border-[#D4D4D4] hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export CSV</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -781,14 +802,15 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
 
               <select
                 value={filterScope}
-                onChange={(e) => setFilterScope(e.target.value as 'all' | FinanceScope)}
+                onChange={(e) => setFilterScope(e.target.value as 'all' | ExpenseBranchScope)}
                 aria-label="Filter by shop"
                 className="px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
               >
                 <option value="all">All Shops</option>
                 <option value="manzini">Manzini</option>
                 <option value="mbabane">Mbabane</option>
-                <option value="shared">Shared</option>
+                <option value="mhlaleni">Mhlaleni (Closed)</option>
+                <option value="shared">Shared / HQ</option>
               </select>
 
               <input
@@ -833,11 +855,13 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
                         )}
                       </div>
                       <p className="text-xs text-[#525252]">
-                        {exp.branchScope === 'manzini'
-                          ? 'Manzini'
-                          : exp.branchScope === 'mbabane'
-                            ? 'Mbabane'
-                            : 'Shared'}
+                        <span
+                          className={
+                            exp.branchScope === 'mhlaleni' ? 'font-semibold text-[#B45309]' : ''
+                          }
+                        >
+                          {formatExpenseBranchLabel(exp.branchScope)}
+                        </span>
                         {' · '}
                         {exp.paymentMethod.toUpperCase()}
                         {' · '}
@@ -848,10 +872,22 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
                       {exp.notes && <p className="text-[11px] text-[#737373]">{exp.notes}</p>}
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                    <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
                       <span className="text-sm font-bold text-[#0A0A0A] tabular-nums">
                         {formatPrice(exp.amount)}
                       </span>
+
+                      {exp.popUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setViewingPopExpense(exp)}
+                          title="View Proof of Payment"
+                          className="px-2.5 py-1 rounded-lg bg-[#F0FDF4] border border-[#BBF7D0] text-[#166534] hover:bg-[#DCFCE7] text-[11px] font-semibold inline-flex items-center gap-1"
+                        >
+                          <FileImage className="w-3.5 h-3.5" />
+                          <span>POP</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -914,6 +950,79 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
           )}
         </div>
       </div>
+
+      {/* Arabian Perfume Hut Expenses Import Modal */}
+      <ArabianExpensesImportModal
+        open={importModalOpen}
+        existingCount={businessExpenses.length}
+        onClose={() => setImportModalOpen(false)}
+        onImport={importBusinessExpenses}
+        onNotify={onNotify}
+      />
+
+      {/* In-App Proof of Payment Viewer Modal */}
+      {viewingPopExpense && viewingPopExpense.popUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setViewingPopExpense(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Proof of Payment Receipt"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#E5E5E5] rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl"
+          >
+            <div className="px-5 py-3.5 bg-[#0A0A0A] text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold truncate">{viewingPopExpense.title}</h3>
+                <p className="text-[11px] text-white/70">
+                  {formatPrice(viewingPopExpense.amount)} · {viewingPopExpense.expenseDate} ·{' '}
+                  {formatExpenseBranchLabel(viewingPopExpense.branchScope)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPopExpense(null)}
+                aria-label="Close receipt viewer"
+                className="p-1.5 text-white/70 hover:text-white rounded-full"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1 bg-[#F6F6F7] flex flex-col items-center justify-center gap-3">
+              <img
+                src={viewingPopExpense.popUrl}
+                alt={`Proof of payment for ${viewingPopExpense.title}`}
+                className="max-h-[64vh] w-auto object-contain rounded-xl border border-[#E5E5E5] bg-white"
+              />
+              {viewingPopExpense.notes && (
+                <p className="text-xs text-[#525252] text-center max-w-lg">
+                  {viewingPopExpense.notes}
+                </p>
+              )}
+            </div>
+            <div className="px-5 py-3 bg-white border-t border-[#E5E5E5] flex items-center justify-between gap-2">
+              <a
+                href={viewingPopExpense.popUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-full border border-[#D4D4D4] hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open Original File</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setViewingPopExpense(null)}
+                className="px-4 py-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

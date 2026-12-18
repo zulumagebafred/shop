@@ -283,9 +283,9 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // POS & Online Sales Ledger — POS/reports/tax read, POS + online checkout create, POS update/delete
+    // POS & Online Sales Ledger — POS/customers/reports/tax read, POS + online checkout create, POS update/delete
     match /posSales/{saleId} {
-      allow get, list: if hasStaffPermission('pos') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow get, list: if hasStaffPermission('pos') || hasStaffPermission('customers') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
       allow create: if isValidId(saleId) && (
         isAdmin() ||
         hasStaffPermission('pos') ||
@@ -310,6 +310,10 @@ service cloud.firestore {
     // Finance & Business Operations — strict owner-only access with payload validation
     function isValidFinanceScope(scope) {
       return scope in ['manzini', 'mbabane', 'shared'];
+    }
+
+    function isValidExpenseScope(scope) {
+      return scope in ['manzini', 'mbabane', 'mhlaleni', 'shared'];
     }
 
     function isValidBankAccount(data) {
@@ -361,7 +365,7 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'title', 'category', 'amount', 'branchScope', 'paymentMethod',
-          'vendor', 'reference', 'expenseDate', 'notes', 'payrollRunId', 'stockPurchaseId',
+          'vendor', 'reference', 'expenseDate', 'notes', 'popUrl', 'payrollRunId', 'stockPurchaseId',
           'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
@@ -371,12 +375,13 @@ service cloud.firestore {
           'Bank Fees & Tax', 'Equipment & Repairs', 'Other'
         ] &&
         data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
-        isValidFinanceScope(data.branchScope) &&
+        isValidExpenseScope(data.branchScope) &&
         data.paymentMethod in ['cash', 'momo', 'card', 'eft'] &&
         data.vendor is string && data.vendor.size() <= 120 &&
         data.reference is string && data.reference.size() <= 100 &&
         data.expenseDate is string && data.expenseDate.size() >= 4 && data.expenseDate.size() <= 20 &&
         data.notes is string && data.notes.size() <= 400 &&
+        (!('popUrl' in data) || (data.popUrl is string && data.popUrl.size() <= 600)) &&
         (!('payrollRunId' in data) || (data.payrollRunId is string && data.payrollRunId.size() <= 128)) &&
         (!('stockPurchaseId' in data) || (data.stockPurchaseId is string && data.stockPurchaseId.size() <= 128)) &&
         data.actorEmail is string && data.actorEmail.size() <= 160 &&
@@ -393,7 +398,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'fullName', 'role', 'branchScope', 'phone', 'email', 'idNumber',
           'baseSalary', 'commissionRatePercent', 'payeEnabled', 'enpfEnabled', 'isSeniorCitizen', 'covers',
-          'payoutMethod', 'payoutAccount',
+          'payoutMethod', 'bankName', 'payoutAccount',
           'active', 'hiredDate', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
         ]) &&
         data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
@@ -409,6 +414,7 @@ service cloud.firestore {
         (!('isSeniorCitizen' in data) || data.isSeniorCitizen is bool) &&
         (!('covers' in data) || (data.covers is list && data.covers.size() <= 12)) &&
         data.payoutMethod in ['cash', 'momo', 'eft'] &&
+        (!('bankName' in data) || (data.bankName is string && data.bankName.size() <= 100)) &&
         data.payoutAccount is string && data.payoutAccount.size() <= 140 &&
         data.active is bool &&
         data.hiredDate is string && data.hiredDate.size() <= 20 &&

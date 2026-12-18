@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
-import { BranchId, ExpenseCategory, FinanceScope } from '../types/fragrance';
+import { BranchId, ExpenseBranchScope, ExpenseCategory, FinanceScope } from '../types/fragrance';
 import { isInukaFragrance, isPosSaleItemInuka } from '../utils/inuka';
 import {
   DonutSlice,
@@ -114,7 +114,10 @@ function getPayPeriodParts(payPeriod: string, fallbackMs: number) {
   return getDateYearMonth(undefined, fallbackMs);
 }
 
-function matchesScopeFilter(scope: FinanceScope, branchFilter: 'all' | BranchId): boolean {
+function matchesScopeFilter(
+  scope: FinanceScope | ExpenseBranchScope,
+  branchFilter: 'all' | BranchId
+): boolean {
   if (branchFilter === 'all') return true;
   return scope === branchFilter;
 }

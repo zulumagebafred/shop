@@ -439,17 +439,20 @@ export type ExpenseCategory =
   | 'Equipment & Repairs'
   | 'Other';
 
+export type ExpenseBranchScope = FinanceScope | 'mhlaleni';
+
 export interface BusinessExpense {
   id: string;
   title: string;
   category: ExpenseCategory;
   amount: number;
-  branchScope: FinanceScope;
+  branchScope: ExpenseBranchScope;
   paymentMethod: FinancePaymentMethod;
   vendor: string;
   reference: string;
   expenseDate: string;
   notes: string;
+  popUrl?: string;
   payrollRunId?: string;
   stockPurchaseId?: string;
   actorEmail: string;
@@ -488,6 +491,7 @@ export interface EmployeeRecord {
   isSeniorCitizen?: boolean;
   covers: PayrollCoverItem[];
   payoutMethod: EmployeePayoutMethod;
+  bankName?: string;
   payoutAccount: string;
   active: boolean;
   hiredDate: string;
@@ -623,9 +627,11 @@ export interface PosSaleItem {
   priceTier?: InukaPriceTier;
 }
 
+export type SaleBranchId = BranchId | 'mhlaleni';
+
 export interface PosSale {
   id: string;
-  branchId: BranchId;
+  branchId: SaleBranchId;
   source: PosSaleSource;
   paymentMethod: PosPaymentMethod;
   status: PosSaleStatus;
@@ -636,6 +642,10 @@ export interface PosSale {
   customerName?: string;
   customerPhone?: string;
   customerNote: string;
+  popUrl?: string;
+  paymentRef?: string;
+  salePV?: number;
+  isAgent?: boolean;
   actorEmail: string;
   createdAtMs: number;
 }

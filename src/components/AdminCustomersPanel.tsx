@@ -11,9 +11,11 @@ import {
   Database,
   Download,
   Edit3,
+  FileText,
   History,
   MessageCircle,
   Plus,
+  RefreshCw,
   Search,
   Send,
   Sparkles,
@@ -25,6 +27,10 @@ import {
 import { formatPrice } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import { CustomerBranchId, ShopCustomer, WhatsAppCampaignType } from '../types/fragrance';
+import {
+  buildCustomerSalesMatchMap,
+  enrichCustomerWithSalesMatch,
+} from '../utils/customerSalesMatch';
 import {
   buildPersonalizedCustomerMessage,
   createWhatsAppUrl,
@@ -39,6 +45,12 @@ import {
 const ArabianCustomersImportModal = lazy(() =>
   import('./ArabianCustomersImportModal').then((m) => ({
     default: m.ArabianCustomersImportModal,
+  }))
+);
+
+const CustomerStatementModal = lazy(() =>
+  import('./CustomerStatementModal').then((m) => ({
+    default: m.CustomerStatementModal,
   }))
 );
 
@@ -111,11 +123,13 @@ const PLACEHOLDER_TOKENS = [
 export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNotify }) => {
   const {
     shopCustomers,
+    posSales,
     whatsappCampaigns,
     campaign,
     operationsLoading,
     saveShopCustomer,
     importShopCustomers,
+    syncCustomersFromSales,
     deleteShopCustomer,
     markCustomerMessaged,
     recordWhatsAppCampaign,
@@ -132,6 +146,9 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
   const [directorySort, setDirectorySort] = useState<DirectorySortOption>('recent');
   const [directoryPage, setDirectoryPage] = useState(1);
   const [importModalOpen, setImportModalOpen] = useState(false);
+  const [statementCustomer, setStatementCustomer] = useState<ShopCustomer | null>(null);
+  const [syncingFromSales, setSyncingFromSales] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<{ written: number; total: number } | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [cName, setCName] = useState('');
@@ -170,6 +187,33 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
   const sevenDaysAgo = nowMs - 7 * 86400000;
   const thirtyDaysAgo = nowMs - 30 * 86400000;
 
+  // Match each customer live against POS + imported historical sales for Last Perfume & order stats
+  const {
+    enrichedCustomers,
+    matchedSalesByCustomerId,
+    matchedCustomerCount,
+    pendingSyncCount,
+  } = useMemo(() => {
+    const matchMap = buildCustomerSalesMatchMap(shopCustomers, posSales);
+    const list: ShopCustomer[] = [];
+    let pending = 0;
+
+    for (const customer of shopCustomers) {
+      const result = enrichCustomerWithSalesMatch(customer, matchMap.get(customer.id));
+      list.push(result.customer);
+      if (result.needsSync) {
+        pending += 1;
+      }
+    }
+
+    return {
+      enrichedCustomers: list,
+      matchedSalesByCustomerId: matchMap,
+      matchedCustomerCount: matchMap.size,
+      pendingSyncCount: pending,
+    };
+  }, [shopCustomers, posSales]);
+
   const stats = useMemo(() => {
     const branches: Record<
       CustomerBranchId,
@@ -187,7 +231,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     let noPurchases = 0;
     let messagedThisWeek = 0;
 
-    for (const c of shopCustomers) {
+    for (const c of enrichedCustomers) {
       const hasWA = hasWhatsAppNumber(c.whatsappNumber);
       const bKey: CustomerBranchId =
         c.preferredBranch === 'mbabane'
@@ -213,7 +257,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     }
 
     return {
-      total: shopCustomers.length,
+      total: enrichedCustomers.length,
       withWhatsApp,
       withoutWhatsApp,
       optedIn,
@@ -223,11 +267,11 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
       messagedThisWeek,
       branches,
     };
-  }, [shopCustomers, sevenDaysAgo]);
+  }, [enrichedCustomers, sevenDaysAgo]);
 
   // Audience candidates (WhatsApp-capable customers only)
   const audienceCandidates = useMemo(() => {
-    return shopCustomers.filter((c) => {
+    return enrichedCustomers.filter((c) => {
       if (!hasWhatsAppNumber(c.whatsappNumber)) return false;
       if (audiencePreset === 'opted-in') return c.whatsappOptIn;
       if (audiencePreset === 'manzini') return c.whatsappOptIn && c.preferredBranch === 'manzini';
@@ -242,7 +286,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
       if (audiencePreset === 'repeat') return c.whatsappOptIn && c.totalPurchases >= 2;
       return true;
     });
-  }, [shopCustomers, audiencePreset, sevenDaysAgo, thirtyDaysAgo]);
+  }, [enrichedCustomers, audiencePreset, sevenDaysAgo, thirtyDaysAgo]);
 
   const activeQueue = useMemo(
     () => audienceCandidates.filter((c) => !excludedIds[c.id]),
@@ -268,7 +312,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
   // Filtered & Sorted Customer Directory
   const filteredCustomers = useMemo(() => {
     const q = directorySearch.trim().toLowerCase();
-    const matched = shopCustomers.filter((c) => {
+    const matched = enrichedCustomers.filter((c) => {
       if (directoryBranch !== 'all' && c.preferredBranch !== directoryBranch) return false;
       const hasWA = hasWhatsAppNumber(c.whatsappNumber);
       if (directoryWhatsAppFilter === 'has-wa' && !hasWA) return false;
@@ -326,7 +370,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
       );
     });
   }, [
-    shopCustomers,
+    enrichedCustomers,
     directorySearch,
     directoryBranch,
     directoryWhatsAppFilter,
@@ -458,6 +502,36 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
       onNotify('Delete Failed', err instanceof Error ? err.message : 'Could not delete customer.');
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleSyncCustomersFromSales = async () => {
+    if (syncingFromSales) return;
+    setSyncingFromSales(true);
+    setSyncProgress(null);
+    try {
+      const result = await syncCustomersFromSales({
+        onProgress: (written, total) => setSyncProgress({ written, total }),
+      });
+      if (result.updatedCount === 0) {
+        onNotify(
+          'Already Up to Date',
+          `All ${result.matchedCount} customer(s) matched to sales already have their latest perfume saved.`
+        );
+      } else {
+        onNotify(
+          'Last Perfumes Saved',
+          `Updated ${result.updatedCount} customer profile(s) from ${posSales.length.toLocaleString()} sales records.`
+        );
+      }
+    } catch (err) {
+      onNotify(
+        'Sync Failed',
+        err instanceof Error ? err.message : 'Could not save matched perfumes to customers.'
+      );
+    } finally {
+      setSyncingFromSales(false);
+      setSyncProgress(null);
     }
   };
 
@@ -1337,22 +1411,48 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
       <div className="bg-white border border-[#E5E5E5] rounded-2xl overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-[#E5E5E5] flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Users className="w-4 h-4 text-[#0A0A0A]" />
               <h3 className="text-sm font-bold uppercase tracking-wider text-[#0A0A0A]">
                 Customer Directory ({filteredCustomers.length})
               </h3>
+              {matchedCustomerCount > 0 && (
+                <span className="text-[11px] font-medium text-[#525252] tabular-nums">
+                  · {matchedCustomerCount.toLocaleString()} matched to sales
+                </span>
+              )}
             </div>
 
-            {hasActiveDirectoryControls && (
-              <button
-                type="button"
-                onClick={resetDirectoryControls}
-                className="text-xs font-semibold text-[#525252] hover:text-[#0A0A0A] underline underline-offset-2"
-              >
-                Reset filters
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {pendingSyncCount > 0 && (
+                <button
+                  type="button"
+                  disabled={syncingFromSales}
+                  onClick={handleSyncCustomersFromSales}
+                  className="px-3 py-1.5 rounded-xl bg-[#0A0A0A] hover:bg-[#262626] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors tabular-nums"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-[#FACC15] ${syncingFromSales ? 'animate-spin' : ''}`}
+                  />
+                  <span>
+                    {syncingFromSales && syncProgress
+                      ? `Saving ${syncProgress.written}/${syncProgress.total}...`
+                      : syncingFromSales
+                        ? 'Saving...'
+                        : `Save Matched Perfumes (${pendingSyncCount})`}
+                  </span>
+                </button>
+              )}
+              {hasActiveDirectoryControls && (
+                <button
+                  type="button"
+                  onClick={resetDirectoryControls}
+                  className="text-xs font-semibold text-[#525252] hover:text-[#0A0A0A] underline underline-offset-2"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -1365,7 +1465,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
                   setDirectorySearch(e.target.value);
                   setDirectoryPage(1);
                 }}
-                placeholder="Search name, phone, location, Inuka ID..."
+                placeholder="Search name, phone, perfume, location, Inuka ID..."
                 className="w-full pl-9 pr-3 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
               />
             </div>
@@ -1568,16 +1668,51 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
                         <td className="py-3 px-3 text-right font-semibold tabular-nums">
                           {formatPrice(c.totalSpent)}
                         </td>
-                        <td className="py-3 px-3 text-[#525252]">
-                          {c.lastPurchasedPerfume || '—'}
-                          {c.lastMessagedAtMs > 0 && (
-                            <span className="block text-[10px] text-[#737373]">
-                              Messaged {new Date(c.lastMessagedAtMs).toLocaleDateString()}
-                            </span>
-                          )}
+                        <td className="py-3 px-3 text-[#525252] max-w-[260px]">
+                          {(() => {
+                            const matchedSale = matchedSalesByCustomerId.get(c.id);
+                            const lastDateMs = matchedSale?.lastPurchaseAtMs || c.lastPurchaseAtMs;
+                            return (
+                              <>
+                                <span
+                                  className={
+                                    c.lastPurchasedPerfume
+                                      ? 'font-medium text-[#0A0A0A] block leading-snug'
+                                      : 'text-[#A3A3A3]'
+                                  }
+                                >
+                                  {c.lastPurchasedPerfume || '—'}
+                                </span>
+                                {c.lastPurchasedPerfume && lastDateMs > 0 && (
+                                  <span className="block text-[10px] text-[#737373] tabular-nums mt-0.5">
+                                    Bought{' '}
+                                    {new Date(lastDateMs).toLocaleDateString('en-ZA', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })}
+                                  </span>
+                                )}
+                                {c.lastMessagedAtMs > 0 && (
+                                  <span className="block text-[10px] text-[#737373]">
+                                    Messaged {new Date(c.lastMessagedAtMs).toLocaleDateString()}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setStatementCustomer(c)}
+                              title={`View and download PDF statement for ${c.fullName}`}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#0A0A0A] hover:bg-[#262626] text-white font-bold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <FileText className="w-3.5 h-3.5 text-[#FACC15]" />
+                              <span>PDF</span>
+                            </button>
                             <button
                               type="button"
                               disabled={!hasWA}
@@ -1699,6 +1834,14 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
             existingCount={shopCustomers.length}
             onClose={() => setImportModalOpen(false)}
             onImport={importShopCustomers}
+            onNotify={onNotify}
+          />
+        )}
+        {statementCustomer && (
+          <CustomerStatementModal
+            customer={statementCustomer}
+            posSales={posSales}
+            onClose={() => setStatementCustomer(null)}
             onNotify={onNotify}
           />
         )}

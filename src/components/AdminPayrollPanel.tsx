@@ -387,6 +387,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
   const [empSeniorCitizen, setEmpSeniorCitizen] = useState(false);
   const [empCovers, setEmpCovers] = useState<PayrollCoverItem[]>([]);
   const [empPayoutMethod, setEmpPayoutMethod] = useState<EmployeePayoutMethod>('momo');
+  const [empBankName, setEmpBankName] = useState('');
   const [empPayoutAccount, setEmpPayoutAccount] = useState('');
   const [empActive, setEmpActive] = useState(true);
   const [empHiredDate, setEmpHiredDate] = useState(getTodayDateString());
@@ -707,6 +708,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
     setEmpSeniorCitizen(false);
     setEmpCovers([]);
     setEmpPayoutMethod('momo');
+    setEmpBankName('');
     setEmpPayoutAccount('');
     setEmpActive(true);
     setEmpHiredDate(getTodayDateString());
@@ -727,6 +729,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
     setEmpSeniorCitizen(Boolean(emp.isSeniorCitizen));
     setEmpCovers((emp.covers ?? []).map((c) => ({ ...c })));
     setEmpPayoutMethod(emp.payoutMethod);
+    setEmpBankName(emp.bankName || '');
     setEmpPayoutAccount(emp.payoutAccount);
     setEmpActive(emp.active);
     setEmpHiredDate(emp.hiredDate || getTodayDateString());
@@ -756,6 +759,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
           isSeniorCitizen: empSeniorCitizen,
           covers: empCovers,
           payoutMethod: empPayoutMethod,
+          bankName: empBankName.trim(),
           payoutAccount: empPayoutAccount.trim(),
           active: empActive,
           hiredDate: empHiredDate || getTodayDateString(),
@@ -1015,6 +1019,12 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
             <p className="font-semibold text-[#0A0A0A] mt-0.5">
               {formatPayoutMethodLabel(run.paymentMethod)}
             </p>
+            {(() => {
+              const empBank = employees.find((e) => e.id === run.employeeId)?.bankName?.trim();
+              return empBank ? (
+                <p className="text-[11px] font-medium text-[#525252]">{empBank}</p>
+              ) : null;
+            })()}
             {run.payoutAccount && (
               <p className="text-[11px] text-[#525252] tabular-nums">{run.payoutAccount}</p>
             )}
@@ -2016,16 +2026,42 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
 
               <div>
                 <label className="block text-xs font-semibold text-[#0A0A0A] mb-1.5">
-                  MoMo / Account Number
+                  Bank Name
                 </label>
                 <input
                   type="text"
-                  value={empPayoutAccount}
-                  onChange={(e) => setEmpPayoutAccount(e.target.value)}
-                  placeholder="e.g. 7600 1234"
+                  list="eswatini-staff-banks"
+                  maxLength={100}
+                  value={empBankName}
+                  onChange={(e) => setEmpBankName(e.target.value)}
+                  placeholder="e.g. FNB Eswatini, Nedbank, Standard Bank"
                   className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
                 />
+                <datalist id="eswatini-staff-banks">
+                  <option value="FNB Eswatini" />
+                  <option value="Standard Bank Eswatini" />
+                  <option value="Nedbank Eswatini" />
+                  <option value="EswatiniBank" />
+                  <option value="Eswatini Building Society (SBS)" />
+                  <option value="MTN MoMo" />
+                </datalist>
               </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#0A0A0A] mb-1.5">
+                MoMo / Account Number
+              </label>
+              <input
+                type="text"
+                maxLength={140}
+                value={empPayoutAccount}
+                onChange={(e) => setEmpPayoutAccount(e.target.value)}
+                placeholder={
+                  empPayoutMethod === 'eft' ? 'e.g. 6280 1234 567' : 'e.g. 7600 1234'
+                }
+                className="w-full px-3.5 py-2.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-sm focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2136,6 +2172,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
                       </p>
                       <p className="text-[11px] text-[#737373]">
                         {formatPayoutMethodLabel(emp.payoutMethod)}
+                        {emp.bankName ? ` · ${emp.bankName}` : ''}
                         {emp.payoutAccount ? ` (${emp.payoutAccount})` : ''}
                         {emp.phone ? ` · ${emp.phone}` : ''}
                         {emp.idNumber ? ` · ID ${emp.idNumber}` : ''}

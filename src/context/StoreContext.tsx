@@ -24,6 +24,7 @@ import {
 import {
   DocumentData,
   QueryDocumentSnapshot,
+  Timestamp,
   collection,
   deleteDoc,
   doc,
@@ -83,6 +84,7 @@ import {
   EmployeeRecord,
   EmployeeRole,
   ExclusiveFiveMlItem,
+  ExpenseBranchScope,
   ExpenseCategory,
   FinancePaymentMethod,
   FinanceScope,
@@ -107,6 +109,7 @@ import {
   ReferralPayoutMethod,
   ReferralSale,
   ReferralSaleStatus,
+  SaleBranchId,
   SizeOption,
   ShopCustomer,
   SpecialCampaign,
@@ -136,6 +139,10 @@ import {
 import { normalizeInukaMemberCode } from '../utils/inuka';
 import { calculateEswatiniPayrollBreakdown } from '../utils/eswatiniPayroll';
 import { hasWhatsAppNumber, normalizeWhatsAppDigits } from '../utils/whatsapp';
+import {
+  buildCustomerSalesMatchMap,
+  enrichCustomerWithSalesMatch,
+} from '../utils/customerSalesMatch';
 import {
   DEFAULT_WEEKLY_FIVE_ML_SPECIAL,
   getWeekWindowBounds,
@@ -467,6 +474,18 @@ interface StoreContextValue {
     customerNote?: string;
   }) => Promise<void>;
   updatePosSaleStatus: (saleId: string, status: PosSaleStatus) => Promise<void>;
+  importPosSales: (
+    sales: PosSale[],
+    options?: {
+      mode?: 'merge' | 'overwrite';
+      sourceLabel?: string;
+      onProgress?: (written: number, total: number) => void;
+    }
+  ) => Promise<{
+    importedCount: number;
+    updatedCount: number;
+    deletedCount: number;
+  }>;
 
   // Banking, Expenses, Employees, Payroll & Stock Purchases
   saveBankAccount: (
@@ -497,15 +516,27 @@ interface StoreContextValue {
       title: string;
       category: ExpenseCategory;
       amount: number;
-      branchScope: FinanceScope;
+      branchScope: ExpenseBranchScope;
       paymentMethod: FinancePaymentMethod;
       vendor: string;
       reference: string;
       expenseDate: string;
       notes: string;
+      popUrl?: string;
     },
     existingId?: string
   ) => Promise<string>;
+  importBusinessExpenses: (
+    expenses: BusinessExpense[],
+    options?: {
+      mode?: 'merge' | 'overwrite';
+      sourceLabel?: string;
+    }
+  ) => Promise<{
+    importedCount: number;
+    updatedCount: number;
+    deletedCount: number;
+  }>;
   deleteBusinessExpense: (expenseId: string) => Promise<void>;
   confirmYearExpenses: (year: number, note?: string) => Promise<void>;
   reopenYearExpenses: (year: number, note?: string) => Promise<void>;
@@ -549,6 +580,12 @@ interface StoreContextValue {
     importedCount: number;
     updatedCount: number;
     deletedCount: number;
+  }>;
+  syncCustomersFromSales: (options?: {
+    onProgress?: (written: number, total: number) => void;
+  }) => Promise<{
+    matchedCount: number;
+    updatedCount: number;
   }>;
   deleteShopCustomer: (customerId: string) => Promise<void>;
   markCustomerMessaged: (customerId: string) => Promise<void>;
@@ -598,6 +635,7 @@ interface StoreContextValue {
       isSeniorCitizen?: boolean;
       covers: PayrollCoverItem[];
       payoutMethod: EmployeePayoutMethod;
+      bankName?: string;
       payoutAccount: string;
       active: boolean;
       hiredDate: string;
@@ -2229,6 +2267,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const canReadReferrals = canAccessAdminTab('referrals') || canAccessAdminTab('reports');
   const canReadPosSales =
     canAccessAdminTab('pos') ||
+    canAccessAdminTab('customers') ||
     canAccessAdminTab('reports') ||
     canAccessAdminTab('tax-compliance');
   const canReadAudit = canAccessAdminTab('audit');
@@ -2484,16 +2523,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
 
     setPosSalesLoading(true);
     const unsub = onSnapshot(
-      query(collection(db, 'posSales')),
+      query(collection(db, 'posSales'), limit(15000)),
       (snapshot) => {
         const items: PosSale[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
           const rawCreated = d.createdAt as { toMillis?: () => number } | undefined;
           const createdAtMs =
-            rawCreated && typeof rawCreated.toMillis === 'function'
-              ? rawCreated.toMillis()
-              : typeof d.createdAtMs === 'number'
-                ? d.createdAtMs
+            typeof d.createdAtMs === 'number' &&
+            Number.isFinite(d.createdAtMs) &&
+            d.createdAtMs > 0
+              ? d.createdAtMs
+              : rawCreated && typeof rawCreated.toMillis === 'function'
+                ? rawCreated.toMillis()
                 : Date.now();
           const rawItems = Array.isArray(d.items) ? d.items : [];
           const mappedItems: PosSaleItem[] = rawItems.map((it: Record<string, unknown>) => {
@@ -2518,13 +2559,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           const st = d.status;
           const status: PosSaleStatus =
             st === 'pending' || st === 'cancelled' ? st : 'completed';
+          const branchId: SaleBranchId =
+            d.branchId === 'mbabane'
+              ? 'mbabane'
+              : d.branchId === 'mhlaleni'
+                ? 'mhlaleni'
+                : 'manzini';
           const rawMemberCode = typeof d.inukaMemberCode === 'string' ? d.inukaMemberCode.trim() : '';
           const rawCustId = typeof d.customerId === 'string' ? d.customerId.trim() : '';
           const rawCustName = typeof d.customerName === 'string' ? d.customerName.trim() : '';
           const rawCustPhone = typeof d.customerPhone === 'string' ? d.customerPhone.trim() : '';
+          const rawPopUrl =
+            typeof d.popUrl === 'string' && d.popUrl.trim().startsWith('https://')
+              ? d.popUrl.trim()
+              : '';
+          const rawPaymentRef = typeof d.paymentRef === 'string' ? d.paymentRef.trim() : '';
+          const rawSalePV = Number(d.salePV);
           return {
             id: docSnap.id,
-            branchId: d.branchId === 'mbabane' ? 'mbabane' : 'manzini',
+            branchId,
             source: d.source === 'online' ? 'online' : 'in-store',
             paymentMethod,
             status,
@@ -2535,6 +2588,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             ...(rawCustName ? { customerName: rawCustName } : {}),
             ...(rawCustPhone ? { customerPhone: rawCustPhone } : {}),
             customerNote: String(d.customerNote ?? ''),
+            ...(rawPopUrl ? { popUrl: rawPopUrl } : {}),
+            ...(rawPaymentRef ? { paymentRef: rawPaymentRef } : {}),
+            ...(Number.isFinite(rawSalePV) && rawSalePV > 0 ? { salePV: rawSalePV } : {}),
+            ...(typeof d.isAgent === 'boolean' && d.isAgent ? { isAgent: true } : {}),
             actorEmail: String(d.actorEmail ?? ''),
             createdAtMs,
           };
@@ -3031,12 +3088,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     if (canReadExpenses) {
       trackListener(
         onSnapshot(
-          query(collection(db, 'businessExpenses'), limit(500)),
+          query(collection(db, 'businessExpenses'), limit(5000)),
       (snapshot) => {
         const items: BusinessExpense[] = snapshot.docs.map((docSnap) => {
           const d = docSnap.data();
-          const branchScope: FinanceScope =
-            d.branchScope === 'manzini' || d.branchScope === 'mbabane'
+          const branchScope: ExpenseBranchScope =
+            d.branchScope === 'manzini' ||
+            d.branchScope === 'mbabane' ||
+            d.branchScope === 'mhlaleni'
               ? d.branchScope
               : 'shared';
           const pm = d.paymentMethod;
@@ -3053,6 +3112,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             reference: String(d.reference ?? ''),
             expenseDate: String(d.expenseDate ?? ''),
             notes: String(d.notes ?? ''),
+            popUrl: typeof d.popUrl === 'string' && d.popUrl.trim() ? d.popUrl.trim() : undefined,
             payrollRunId: typeof d.payrollRunId === 'string' ? d.payrollRunId : undefined,
             stockPurchaseId: typeof d.stockPurchaseId === 'string' ? d.stockPurchaseId : undefined,
             actorEmail: String(d.actorEmail ?? ''),
@@ -3113,6 +3173,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             isSeniorCitizen: Boolean(d.isSeniorCitizen),
             covers,
             payoutMethod,
+            bankName: String(d.bankName ?? ''),
             payoutAccount: String(d.payoutAccount ?? ''),
             active: d.active !== false,
             hiredDate: String(d.hiredDate ?? ''),
@@ -6924,11 +6985,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           { status, updatedAt: serverTimestamp() },
           { merge: true }
         );
-        if (prev && prev.status !== 'cancelled' && status === 'cancelled') {
-          await applyStockDeltaLocallyAndRemote(prev.branchId, prev.items, 1);
+        const shouldAdjustLiveStock =
+          Boolean(prev) &&
+          !saleId.startsWith('aph-sale-') &&
+          (prev!.branchId === 'manzini' || prev!.branchId === 'mbabane');
+        if (shouldAdjustLiveStock && prev && prev.status !== 'cancelled' && status === 'cancelled') {
+          await applyStockDeltaLocallyAndRemote(prev.branchId as BranchId, prev.items, 1);
           scheduleDebouncedSnapshotPublish(1500);
-        } else if (prev && prev.status === 'cancelled' && status === 'completed') {
-          await applyStockDeltaLocallyAndRemote(prev.branchId, prev.items, -1);
+        } else if (shouldAdjustLiveStock && prev && prev.status === 'cancelled' && status === 'completed') {
+          await applyStockDeltaLocallyAndRemote(prev.branchId as BranchId, prev.items, -1);
           scheduleDebouncedSnapshotPublish(1500);
         }
       } catch (error) {
@@ -6936,6 +7001,270 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     },
     [applyStockDeltaLocallyAndRemote, posSales, requireOwnerUid, scheduleDebouncedSnapshotPublish]
+  );
+
+  const importPosSales = useCallback(
+    async (
+      incomingSales: PosSale[],
+      options?: {
+        mode?: 'merge' | 'overwrite';
+        sourceLabel?: string;
+        onProgress?: (written: number, total: number) => void;
+      }
+    ): Promise<{
+      importedCount: number;
+      updatedCount: number;
+      deletedCount: number;
+    }> => {
+      const ownerUid = requireOwnerUid();
+      if (!Array.isArray(incomingSales) || incomingSales.length === 0) {
+        throw new Error('No sales found to import.');
+      }
+
+      const mode = options?.mode === 'overwrite' ? 'overwrite' : 'merge';
+      const sourceLabel = sanitizeText(
+        options?.sourceLabel ?? 'arabian-perfume-hut (Sales)',
+        120
+      );
+      const nowMs = Date.now();
+      const fallbackActorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+
+      try {
+        const existingSnap = await getDocs(collection(db, 'posSales'));
+        const existingIds = new Set<string>(existingSnap.docs.map((d) => d.id));
+
+        const preparedRecords: Array<{
+          id: string;
+          isUpdate: boolean;
+          payload: Record<string, unknown>;
+        }> = [];
+        const incomingTargetIds = new Set<string>();
+
+        for (let i = 0; i < incomingSales.length; i += 1) {
+          const raw = incomingSales[i];
+          const cleanId =
+            String(raw.id ?? '')
+              .trim()
+              .replace(/[^a-zA-Z0-9_-]/g, '-')
+              .replace(/-+/g, '-')
+              .replace(/^-|-$/g, '')
+              .slice(0, 120) || `aph-sale-${nowMs.toString(36)}-${i + 1}`;
+
+          if (incomingTargetIds.has(cleanId)) continue;
+          incomingTargetIds.add(cleanId);
+
+          const branchId: SaleBranchId =
+            raw.branchId === 'mbabane'
+              ? 'mbabane'
+              : raw.branchId === 'mhlaleni'
+                ? 'mhlaleni'
+                : 'manzini';
+          const paymentMethod: PosPaymentMethod =
+            raw.paymentMethod === 'momo' ||
+            raw.paymentMethod === 'card' ||
+            raw.paymentMethod === 'eft'
+              ? raw.paymentMethod
+              : 'cash';
+          const status: PosSaleStatus =
+            raw.status === 'cancelled' || raw.status === 'pending'
+              ? raw.status
+              : 'completed';
+          const cleanItems: PosSaleItem[] = (Array.isArray(raw.items) ? raw.items : [])
+            .slice(0, 80)
+            .map((it, idx) => ({
+              productId: sanitizeText(it.productId || `aph-item-${idx + 1}`, 120),
+              productName: sanitizeText(it.productName || `Item #${idx + 1}`, 140),
+              size: sanitizeText(it.size || 'Standard', 32),
+              quantity: Math.max(1, Math.floor(Number(it.quantity || 1))),
+              unitPrice: Math.max(0, Math.round(Number(it.unitPrice || 0) * 100) / 100),
+              lineTotal: Math.max(0, Math.round(Number(it.lineTotal || 0) * 100) / 100),
+              ...(it.isInuka !== undefined ? { isInuka: Boolean(it.isInuka) } : {}),
+              ...(it.priceTier === 'inuka-member-stock' || it.priceTier === 'retail'
+                ? { priceTier: it.priceTier }
+                : {}),
+            }));
+
+          const totalAmount = Math.max(0, Math.round(Number(raw.totalAmount || 0) * 100) / 100);
+          if (cleanItems.length === 0 && totalAmount <= 0) continue;
+
+          const createdAtMs =
+            Number.isFinite(Number(raw.createdAtMs)) && Number(raw.createdAtMs) > 0
+              ? Math.round(Number(raw.createdAtMs))
+              : nowMs;
+          const cleanMemberCode = normalizeInukaMemberCode(raw.inukaMemberCode ?? '');
+          const cleanCustId = sanitizeText(raw.customerId ?? '', 120);
+          const cleanCustName = sanitizeText(raw.customerName ?? '', 120);
+          const cleanCustPhone = normalizeWhatsAppDigits(raw.customerPhone ?? '').slice(0, 32);
+          const cleanNote = sanitizeText(raw.customerNote ?? '', 200);
+          const cleanPopUrl =
+            typeof raw.popUrl === 'string' && raw.popUrl.trim().startsWith('https://')
+              ? raw.popUrl.trim().slice(0, 600)
+              : '';
+          const cleanPaymentRef = sanitizeText(raw.paymentRef ?? '', 100);
+          const cleanSalePV =
+            Number.isFinite(Number(raw.salePV)) && Number(raw.salePV) > 0
+              ? Math.round(Number(raw.salePV) * 100) / 100
+              : 0;
+          const actorEmail =
+            sanitizeText(raw.actorEmail || fallbackActorEmail, 160) || fallbackActorEmail;
+
+          preparedRecords.push({
+            id: cleanId,
+            isUpdate: existingIds.has(cleanId),
+            payload: {
+              branchId,
+              source: raw.source === 'online' ? 'online' : 'in-store',
+              paymentMethod,
+              status,
+              items: cleanItems,
+              totalAmount,
+              ...(cleanMemberCode ? { inukaMemberCode: cleanMemberCode } : {}),
+              ...(cleanCustId ? { customerId: cleanCustId } : {}),
+              ...(cleanCustName ? { customerName: cleanCustName } : {}),
+              ...(cleanCustPhone ? { customerPhone: cleanCustPhone } : {}),
+              customerNote: cleanNote,
+              ...(cleanPopUrl ? { popUrl: cleanPopUrl } : {}),
+              ...(cleanPaymentRef ? { paymentRef: cleanPaymentRef } : {}),
+              ...(cleanSalePV > 0 ? { salePV: cleanSalePV } : {}),
+              ...(raw.isAgent ? { isAgent: true } : {}),
+              actorEmail,
+              ownerUid,
+              createdAtMs,
+              createdAt: Timestamp.fromMillis(createdAtMs),
+              updatedAt: serverTimestamp(),
+            },
+          });
+        }
+
+        if (preparedRecords.length === 0) {
+          throw new Error('No valid sales records found to import.');
+        }
+
+        let deletedCount = 0;
+        if (mode === 'overwrite') {
+          const docsToDelete = existingSnap.docs.filter((d) => !incomingTargetIds.has(d.id));
+          const DELETE_CHUNK = 350;
+          for (let i = 0; i < docsToDelete.length; i += DELETE_CHUNK) {
+            const chunk = docsToDelete.slice(i, i + DELETE_CHUNK);
+            const delBatch = writeBatch(db);
+            for (const d of chunk) {
+              delBatch.delete(doc(db, 'posSales', d.id));
+            }
+            await delBatch.commit();
+          }
+          deletedCount = docsToDelete.length;
+        }
+
+        const WRITE_CHUNK = 250;
+        let writtenSoFar = 0;
+        for (let i = 0; i < preparedRecords.length; i += WRITE_CHUNK) {
+          const chunk = preparedRecords.slice(i, i + WRITE_CHUNK);
+          const batch = writeBatch(db);
+          for (const rec of chunk) {
+            batch.set(doc(db, 'posSales', rec.id), rec.payload);
+          }
+          await batch.commit();
+          writtenSoFar += chunk.length;
+          options?.onProgress?.(writtenSoFar, preparedRecords.length);
+        }
+
+        const updatedCount = preparedRecords.filter((r) => r.isUpdate).length;
+        const importedCount = preparedRecords.length - updatedCount;
+
+        // Best-effort auto-sync of matching customers' lastPurchasedPerfume & order stats
+        try {
+          if (shopCustomers.length > 0) {
+            const combinedSalesMap = new Map<string, PosSale>();
+            if (mode !== 'overwrite') {
+              for (const existing of posSales) {
+                combinedSalesMap.set(existing.id, existing);
+              }
+            }
+            for (const incoming of incomingSales) {
+              combinedSalesMap.set(incoming.id, incoming);
+            }
+            const matchMap = buildCustomerSalesMatchMap(
+              shopCustomers,
+              Array.from(combinedSalesMap.values())
+            );
+            const customersToUpdate: ShopCustomer[] = [];
+            for (const customer of shopCustomers) {
+              const enriched = enrichCustomerWithSalesMatch(customer, matchMap.get(customer.id));
+              if (enriched.needsSync) {
+                customersToUpdate.push(enriched.customer);
+              }
+            }
+            const CUST_CHUNK = 250;
+            for (let i = 0; i < customersToUpdate.length; i += CUST_CHUNK) {
+              const chunk = customersToUpdate.slice(i, i + CUST_CHUNK);
+              const custBatch = writeBatch(db);
+              for (const cust of chunk) {
+                const cleanName = sanitizeText(cust.fullName, 120) || 'Customer';
+                const cleanPhone = normalizeWhatsAppDigits(cust.whatsappNumber).slice(0, 32);
+                const cleanBranch: CustomerBranchId =
+                  cust.preferredBranch === 'mbabane'
+                    ? 'mbabane'
+                    : cust.preferredBranch === 'mhlaleni'
+                      ? 'mhlaleni'
+                      : 'manzini';
+                const cleanGender = sanitizeText(cust.gender ?? '', 30);
+                const cleanLocation = sanitizeText(cust.location ?? '', 120);
+                const cleanInukaId = sanitizeText(cust.inukaId ?? '', 60);
+                custBatch.set(doc(db, 'shopCustomers', cust.id), {
+                  fullName: cleanName,
+                  whatsappNumber: cleanPhone,
+                  preferredBranch: cleanBranch,
+                  whatsappOptIn: Boolean(cust.whatsappOptIn),
+                  totalPurchases: Math.min(100000, Math.max(0, Math.floor(cust.totalPurchases || 0))),
+                  totalSpent: Math.min(100000000, Math.max(0, Math.round((cust.totalSpent || 0) * 100) / 100)),
+                  lastPurchasedPerfume: sanitizeText(cust.lastPurchasedPerfume, 200),
+                  lastPurchaseAtMs: Number(cust.lastPurchaseAtMs || 0),
+                  lastMessagedAtMs: Number(cust.lastMessagedAtMs || 0),
+                  ...(cleanGender ? { gender: cleanGender } : {}),
+                  ...(cleanLocation ? { location: cleanLocation } : {}),
+                  ...(cleanInukaId ? { inukaId: cleanInukaId } : {}),
+                  notes: sanitizeText(cust.notes, 400),
+                  ownerUid,
+                  createdAtMs: Number(cust.createdAtMs || nowMs),
+                  updatedAtMs: nowMs,
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+              }
+              await custBatch.commit();
+            }
+          }
+        } catch {
+          // Non-blocking: sales import already succeeded
+        }
+
+        void writeAuditLog({
+          action: 'import',
+          section: 'pos',
+          targetId: 'sales-arabian-import',
+          targetLabel: `${sourceLabel} (${preparedRecords.length} sales)`,
+          summary:
+            mode === 'overwrite'
+              ? `Replaced sales ledger from ${sourceLabel}: removed ${deletedCount} previous records and imported ${preparedRecords.length} sales.`
+              : `Imported sales history from ${sourceLabel}: ${importedCount} added, ${updatedCount} updated (live stock unchanged).`,
+          changes: [
+            `Mode: ${mode === 'overwrite' ? 'Overwrite All' : 'Merge & Update'}`,
+            `New sales added: ${importedCount}`,
+            `Existing sales updated: ${updatedCount}`,
+            ...(deletedCount > 0 ? [`Previous records removed: ${deletedCount}`] : []),
+          ],
+        }).catch(() => {});
+
+        return {
+          importedCount,
+          updatedCount,
+          deletedCount,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'posSales');
+      }
+    },
+    [posSales, requireOwnerUid, shopCustomers, writeAuditLog]
   );
 
   const saveBankAccount = useCallback(
@@ -7096,12 +7425,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         title: string;
         category: ExpenseCategory;
         amount: number;
-        branchScope: FinanceScope;
+        branchScope: ExpenseBranchScope;
         paymentMethod: FinancePaymentMethod;
         vendor: string;
         reference: string;
         expenseDate: string;
         notes: string;
+        popUrl?: string;
       },
       existingId?: string
     ): Promise<string> => {
@@ -7126,6 +7456,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         );
       }
 
+      const rawPopUrl = input.popUrl !== undefined ? input.popUrl : existing?.popUrl;
+      const cleanPopUrl =
+        typeof rawPopUrl === 'string' && rawPopUrl.trim().startsWith('https://')
+          ? rawPopUrl.trim().slice(0, 600)
+          : '';
+
       try {
         await setDoc(doc(db, 'businessExpenses', id), {
           title,
@@ -7137,6 +7473,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           reference: sanitizeText(input.reference, 100),
           expenseDate,
           notes: sanitizeText(input.notes, 400),
+          ...(cleanPopUrl ? { popUrl: cleanPopUrl } : {}),
           ...(existing?.payrollRunId ? { payrollRunId: existing.payrollRunId } : {}),
           ...(existing?.stockPurchaseId ? { stockPurchaseId: existing.stockPurchaseId } : {}),
           actorEmail,
@@ -7158,6 +7495,207 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     },
     [businessExpenses, isExpenseYearLocked, requireOwnerUid, writeAuditLog]
+  );
+
+  const importBusinessExpenses = useCallback(
+    async (
+      incomingExpenses: BusinessExpense[],
+      options?: {
+        mode?: 'merge' | 'overwrite';
+        sourceLabel?: string;
+      }
+    ): Promise<{
+      importedCount: number;
+      updatedCount: number;
+      deletedCount: number;
+    }> => {
+      const ownerUid = requireOwnerUid();
+      if (!Array.isArray(incomingExpenses) || incomingExpenses.length === 0) {
+        throw new Error('No business expenses found to import.');
+      }
+
+      const mode = options?.mode === 'overwrite' ? 'overwrite' : 'merge';
+      const sourceLabel = sanitizeText(
+        options?.sourceLabel ?? 'arabian-perfume-hut (Expenses)',
+        120
+      );
+      const nowMs = Date.now();
+      const fallbackActorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+
+      // Verify none of the incoming expense years are locked by Year-End Confirmation
+      const lockedYears = new Set<number>();
+      for (const exp of incomingExpenses) {
+        const lockedYr = isExpenseYearLocked(exp.expenseDate);
+        if (lockedYr !== null) lockedYears.add(lockedYr);
+      }
+      if (lockedYears.size > 0) {
+        const yearsList = Array.from(lockedYears).sort().join(', ');
+        throw new Error(
+          `Cannot import expenses into finalised year(s): ${yearsList}. Reopen those year(s) under Year-End Confirmation first.`
+        );
+      }
+
+      const VALID_CATEGORIES = new Set<ExpenseCategory>([
+        'Rent & Utilities',
+        'Stock Restock',
+        'Salaries & Payroll',
+        'Marketing & Influencers',
+        'Delivery & Fuel',
+        'Packaging & Bottles',
+        'Bank Fees & Tax',
+        'Equipment & Repairs',
+        'Other',
+      ]);
+
+      try {
+        const existingSnap = await getDocs(collection(db, 'businessExpenses'));
+        const existingIds = new Set<string>(existingSnap.docs.map((d) => d.id));
+
+        if (mode === 'overwrite') {
+          for (const d of existingSnap.docs) {
+            const lockedYr = isExpenseYearLocked(String(d.data().expenseDate ?? ''));
+            if (lockedYr !== null) {
+              throw new Error(
+                `Cannot overwrite all expenses because ${lockedYr} is finalised and locked. Use Merge mode or reopen ${lockedYr} first.`
+              );
+            }
+          }
+        }
+
+        const preparedRecords: Array<{
+          id: string;
+          isUpdate: boolean;
+          payload: Record<string, unknown>;
+        }> = [];
+        const incomingTargetIds = new Set<string>();
+
+        for (let i = 0; i < incomingExpenses.length; i += 1) {
+          const raw = incomingExpenses[i];
+          const amount = Math.round(Number(raw.amount) * 100) / 100;
+          if (!Number.isFinite(amount) || amount <= 0 || amount > 100000000) continue;
+
+          const cleanId =
+            String(raw.id ?? '')
+              .trim()
+              .replace(/[^a-zA-Z0-9_-]/g, '-')
+              .replace(/-+/g, '-')
+              .replace(/^-|-$/g, '')
+              .slice(0, 120) || `aph-exp-${nowMs.toString(36)}-${i + 1}`;
+
+          if (incomingTargetIds.has(cleanId)) continue;
+          incomingTargetIds.add(cleanId);
+
+          const title = sanitizeText(raw.title || `Imported Expense #${i + 1}`, 140) || 'Imported Expense';
+          const category: ExpenseCategory = VALID_CATEGORIES.has(raw.category)
+            ? raw.category
+            : 'Other';
+          const branchScope: ExpenseBranchScope =
+            raw.branchScope === 'manzini' ||
+            raw.branchScope === 'mbabane' ||
+            raw.branchScope === 'mhlaleni'
+              ? raw.branchScope
+              : 'shared';
+          const paymentMethod: FinancePaymentMethod =
+            raw.paymentMethod === 'momo' ||
+            raw.paymentMethod === 'card' ||
+            raw.paymentMethod === 'eft'
+              ? raw.paymentMethod
+              : 'cash';
+          const expenseDate =
+            sanitizeText(raw.expenseDate, 20) || new Date().toISOString().slice(0, 10);
+          const cleanPopUrl =
+            typeof raw.popUrl === 'string' && raw.popUrl.trim().startsWith('https://')
+              ? raw.popUrl.trim().slice(0, 600)
+              : '';
+          const actorEmail =
+            sanitizeText(raw.actorEmail || fallbackActorEmail, 160).toLowerCase() ||
+            fallbackActorEmail;
+          const createdAtMs =
+            Number.isFinite(Number(raw.createdAtMs)) && Number(raw.createdAtMs) > 0
+              ? Math.round(Number(raw.createdAtMs))
+              : nowMs;
+
+          preparedRecords.push({
+            id: cleanId,
+            isUpdate: existingIds.has(cleanId),
+            payload: {
+              title,
+              category,
+              amount,
+              branchScope,
+              paymentMethod,
+              vendor: sanitizeText(raw.vendor ?? '', 120),
+              reference: sanitizeText(raw.reference ?? '', 100),
+              expenseDate,
+              notes: sanitizeText(raw.notes ?? '', 400),
+              ...(cleanPopUrl ? { popUrl: cleanPopUrl } : {}),
+              actorEmail,
+              ownerUid,
+              createdAtMs,
+              createdAt: serverTimestamp(),
+            },
+          });
+        }
+
+        if (preparedRecords.length === 0) {
+          throw new Error('No valid expenses (amount > 0) found to import.');
+        }
+
+        let deletedCount = 0;
+        if (mode === 'overwrite') {
+          const docsToDelete = existingSnap.docs.filter((d) => !incomingTargetIds.has(d.id));
+          const DELETE_CHUNK = 350;
+          for (let i = 0; i < docsToDelete.length; i += DELETE_CHUNK) {
+            const chunk = docsToDelete.slice(i, i + DELETE_CHUNK);
+            const delBatch = writeBatch(db);
+            for (const d of chunk) {
+              delBatch.delete(doc(db, 'businessExpenses', d.id));
+            }
+            await delBatch.commit();
+          }
+          deletedCount = docsToDelete.length;
+        }
+
+        const WRITE_CHUNK = 300;
+        for (let i = 0; i < preparedRecords.length; i += WRITE_CHUNK) {
+          const chunk = preparedRecords.slice(i, i + WRITE_CHUNK);
+          const batch = writeBatch(db);
+          for (const rec of chunk) {
+            batch.set(doc(db, 'businessExpenses', rec.id), rec.payload);
+          }
+          await batch.commit();
+        }
+
+        const updatedCount = preparedRecords.filter((r) => r.isUpdate).length;
+        const importedCount = preparedRecords.length - updatedCount;
+
+        void writeAuditLog({
+          action: 'import',
+          section: 'expenses',
+          targetId: 'expenses-arabian-import',
+          targetLabel: `${sourceLabel} (${preparedRecords.length} expenses)`,
+          summary:
+            mode === 'overwrite'
+              ? `Replaced business expenses from ${sourceLabel}: removed ${deletedCount} previous records and imported ${preparedRecords.length} expenses.`
+              : `Imported business expenses from ${sourceLabel}: ${importedCount} added, ${updatedCount} updated.`,
+          changes: [
+            `Mode: ${mode === 'overwrite' ? 'Overwrite All' : 'Merge & Update'}`,
+            `New expenses added: ${importedCount}`,
+            `Existing expenses updated: ${updatedCount}`,
+            ...(deletedCount > 0 ? [`Previous records removed: ${deletedCount}`] : []),
+          ],
+        }).catch(() => {});
+
+        return {
+          importedCount,
+          updatedCount,
+          deletedCount,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'businessExpenses');
+      }
+    },
+    [isExpenseYearLocked, requireOwnerUid, writeAuditLog]
   );
 
   const deleteBusinessExpense = useCallback(
@@ -7669,6 +8207,96 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     [requireOwnerUid, writeAuditLog]
   );
 
+  const syncCustomersFromSales = useCallback(
+    async (options?: {
+      onProgress?: (written: number, total: number) => void;
+    }): Promise<{
+      matchedCount: number;
+      updatedCount: number;
+    }> => {
+      const ownerUid = requireOwnerUid();
+      const nowMs = Date.now();
+      const matchMap = buildCustomerSalesMatchMap(shopCustomers, posSales);
+      const customersToUpdate: ShopCustomer[] = [];
+
+      for (const customer of shopCustomers) {
+        const enriched = enrichCustomerWithSalesMatch(customer, matchMap.get(customer.id));
+        if (enriched.needsSync) {
+          customersToUpdate.push(enriched.customer);
+        }
+      }
+
+      if (customersToUpdate.length === 0) {
+        return { matchedCount: matchMap.size, updatedCount: 0 };
+      }
+
+      try {
+        const WRITE_CHUNK = 250;
+        let writtenSoFar = 0;
+        for (let i = 0; i < customersToUpdate.length; i += WRITE_CHUNK) {
+          const chunk = customersToUpdate.slice(i, i + WRITE_CHUNK);
+          const batch = writeBatch(db);
+          for (const cust of chunk) {
+            const cleanName = sanitizeText(cust.fullName, 120) || 'Customer';
+            const cleanPhone = normalizeWhatsAppDigits(cust.whatsappNumber).slice(0, 32);
+            const cleanBranch: CustomerBranchId =
+              cust.preferredBranch === 'mbabane'
+                ? 'mbabane'
+                : cust.preferredBranch === 'mhlaleni'
+                  ? 'mhlaleni'
+                  : 'manzini';
+            const cleanGender = sanitizeText(cust.gender ?? '', 30);
+            const cleanLocation = sanitizeText(cust.location ?? '', 120);
+            const cleanInukaId = sanitizeText(cust.inukaId ?? '', 60);
+            batch.set(doc(db, 'shopCustomers', cust.id), {
+              fullName: cleanName,
+              whatsappNumber: cleanPhone,
+              preferredBranch: cleanBranch,
+              whatsappOptIn: Boolean(cust.whatsappOptIn),
+              totalPurchases: Math.min(100000, Math.max(0, Math.floor(cust.totalPurchases || 0))),
+              totalSpent: Math.min(100000000, Math.max(0, Math.round((cust.totalSpent || 0) * 100) / 100)),
+              lastPurchasedPerfume: sanitizeText(cust.lastPurchasedPerfume, 200),
+              lastPurchaseAtMs: Number(cust.lastPurchaseAtMs || 0),
+              lastMessagedAtMs: Number(cust.lastMessagedAtMs || 0),
+              ...(cleanGender ? { gender: cleanGender } : {}),
+              ...(cleanLocation ? { location: cleanLocation } : {}),
+              ...(cleanInukaId ? { inukaId: cleanInukaId } : {}),
+              notes: sanitizeText(cust.notes, 400),
+              ownerUid,
+              createdAtMs: Number(cust.createdAtMs || nowMs),
+              updatedAtMs: nowMs,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+          await batch.commit();
+          writtenSoFar += chunk.length;
+          options?.onProgress?.(writtenSoFar, customersToUpdate.length);
+        }
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'customers',
+          targetId: 'customers-sales-sync',
+          targetLabel: `Synced ${customersToUpdate.length} customer(s) from sales`,
+          summary: `Matched ${matchMap.size} customer(s) against POS & imported sales history and updated ${customersToUpdate.length} customer record(s) with their last perfume bought and order stats.`,
+          changes: [
+            `Customers matched to sales: ${matchMap.size}`,
+            `Customer records saved: ${customersToUpdate.length}`,
+          ],
+        }).catch(() => {});
+
+        return {
+          matchedCount: matchMap.size,
+          updatedCount: customersToUpdate.length,
+        };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'shopCustomers');
+      }
+    },
+    [posSales, requireOwnerUid, shopCustomers, writeAuditLog]
+  );
+
   const deleteShopCustomer = useCallback(
     async (customerId: string): Promise<void> => {
       requireOwnerUid();
@@ -7898,6 +8526,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         isSeniorCitizen?: boolean;
         covers: PayrollCoverItem[];
         payoutMethod: EmployeePayoutMethod;
+        bankName?: string;
         payoutAccount: string;
         active: boolean;
         hiredDate: string;
@@ -7945,6 +8574,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           isSeniorCitizen: Boolean(input.isSeniorCitizen),
           covers: cleanCovers,
           payoutMethod: input.payoutMethod,
+          bankName: sanitizeText(input.bankName ?? '', 100),
           payoutAccount: sanitizeText(input.payoutAccount, 140),
           active: Boolean(input.active),
           hiredDate: sanitizeText(input.hiredDate, 20) || new Date().toISOString().slice(0, 10),
@@ -9635,11 +10265,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       recordPosSale,
       recordOnlineOrderSale,
       updatePosSaleStatus,
+      importPosSales,
       saveBankAccount,
       deleteBankAccount,
       recordBankTransaction,
       deleteBankTransaction,
       saveBusinessExpense,
+      importBusinessExpenses,
       deleteBusinessExpense,
       confirmYearExpenses,
       reopenYearExpenses,
@@ -9647,6 +10279,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       deleteCompanyAsset,
       saveShopCustomer,
       importShopCustomers,
+      syncCustomersFromSales,
       deleteShopCustomer,
       markCustomerMessaged,
       recordWhatsAppCampaign,
@@ -9804,11 +10437,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       recordPosSale,
       recordOnlineOrderSale,
       updatePosSaleStatus,
+      importPosSales,
       saveBankAccount,
       deleteBankAccount,
       recordBankTransaction,
       deleteBankTransaction,
       saveBusinessExpense,
+      importBusinessExpenses,
       deleteBusinessExpense,
       confirmYearExpenses,
       reopenYearExpenses,
@@ -9816,6 +10451,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       deleteCompanyAsset,
       saveShopCustomer,
       importShopCustomers,
+      syncCustomersFromSales,
       deleteShopCustomer,
       markCustomerMessaged,
       recordWhatsAppCampaign,

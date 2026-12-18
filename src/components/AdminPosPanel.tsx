@@ -3,6 +3,9 @@ import {
   Banknote,
   Check,
   CreditCard,
+  Database,
+  ExternalLink,
+  FileImage,
   KeyRound,
   Lock,
   MessageCircle,
@@ -18,6 +21,7 @@ import {
   Trash2,
   TrendingUp,
   UserPlus,
+  X,
 } from 'lucide-react';
 import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
@@ -26,8 +30,11 @@ import {
   FragranceProduct,
   InukaPriceTier,
   PosPaymentMethod,
+  PosSale,
   PosSaleItem,
+  SaleBranchId,
 } from '../types/fragrance';
+import { formatSaleBranchLabel } from '../utils/arabianSalesImport';
 import { getEffectiveUnitPrice, getHighestAvailableSize } from '../utils/pricing';
 import {
   getInukaMemberStockPrice,
@@ -42,6 +49,7 @@ import {
   normalizeWhatsAppDigits,
   openExternalUrl,
 } from '../utils/whatsapp';
+import { ArabianSalesImportModal } from './ArabianSalesImportModal';
 import {
   SearchablePerfumeOption,
   SearchablePerfumeSelect,
@@ -87,6 +95,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
     recordPosSale,
     updatePerfumeBranchStock,
     updatePosSaleStatus,
+    importPosSales,
     markCustomerMessaged,
   } = useStore();
 
@@ -130,9 +139,13 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
   const [savingStockKey, setSavingStockKey] = useState<string | null>(null);
   const [draftStockValues, setDraftStockValues] = useState<Record<string, string>>({});
 
-  // Sales Ledger Filter State
-  const [ledgerBranch, setLedgerBranch] = useState<'all' | BranchId>('all');
+  // Sales Ledger Filter & Import State
+  const [ledgerBranch, setLedgerBranch] = useState<'all' | SaleBranchId>('all');
   const [ledgerSource, setLedgerSource] = useState<'all' | 'in-store' | 'online'>('all');
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [ledgerVisibleCount, setLedgerVisibleCount] = useState(50);
+  const [salesImportOpen, setSalesImportOpen] = useState(false);
+  const [viewingPopSale, setViewingPopSale] = useState<PosSale | null>(null);
   const [ledgerTimeframe, setLedgerTimeframe] = useState<'today' | 'all'>('today');
 
   const todayStartMs = useMemo(() => {
@@ -434,13 +447,22 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
   };
 
   const filteredSales = useMemo(() => {
+    const q = ledgerSearch.trim().toLowerCase();
     return posSales.filter((s) => {
       if (ledgerTimeframe === 'today' && s.createdAtMs < todayStartMs) return false;
       if (ledgerBranch !== 'all' && s.branchId !== ledgerBranch) return false;
       if (ledgerSource !== 'all' && s.source !== ledgerSource) return false;
-      return true;
+      if (!q) return true;
+      return (
+        (s.customerName ?? '').toLowerCase().includes(q) ||
+        (s.customerPhone ?? '').toLowerCase().includes(q) ||
+        s.actorEmail.toLowerCase().includes(q) ||
+        s.customerNote.toLowerCase().includes(q) ||
+        (s.paymentRef ?? '').toLowerCase().includes(q) ||
+        s.items.some((it) => it.productName.toLowerCase().includes(q))
+      );
     });
-  }, [posSales, ledgerTimeframe, ledgerBranch, ledgerSource, todayStartMs]);
+  }, [posSales, ledgerTimeframe, ledgerBranch, ledgerSource, ledgerSearch, todayStartMs]);
 
   return (
     <div className="space-y-6">
@@ -1097,19 +1119,30 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
 
       {/* 4. Today's Sales & Online Orders Ledger */}
       <section className="bg-white border border-[#E5E5E5] rounded-2xl p-4 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold text-[#0A0A0A]">
               Sales Ledger (In-Store &amp; Online)
             </h2>
             <p className="text-xs text-[#525252]">
-              Every in-store POS sale and online WhatsApp checkout order recorded per store.
+              {filteredSales.length.toLocaleString()} matching of {posSales.length.toLocaleString()} total recorded sales across stores.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSalesImportOpen(true)}
+              className="px-3.5 py-1.5 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center gap-1.5"
+            >
+              <Database className="w-3.5 h-3.5 text-[#FACC15]" />
+              <span>Import from Arabian Hut</span>
+            </button>
             <select
               value={ledgerTimeframe}
-              onChange={(e) => setLedgerTimeframe(e.target.value as 'today' | 'all')}
+              onChange={(e) => {
+                setLedgerTimeframe(e.target.value as 'today' | 'all');
+                setLedgerVisibleCount(50);
+              }}
               className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-full text-xs font-semibold text-[#0A0A0A]"
             >
               <option value="today">Today</option>
@@ -1117,16 +1150,23 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
             </select>
             <select
               value={ledgerBranch}
-              onChange={(e) => setLedgerBranch(e.target.value as 'all' | BranchId)}
+              onChange={(e) => {
+                setLedgerBranch(e.target.value as 'all' | SaleBranchId);
+                setLedgerVisibleCount(50);
+              }}
               className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-full text-xs font-semibold text-[#0A0A0A]"
             >
               <option value="all">All Stores</option>
               <option value="manzini">Manzini</option>
               <option value="mbabane">Mbabane</option>
+              <option value="mhlaleni">Mhlaleni (Closed)</option>
             </select>
             <select
               value={ledgerSource}
-              onChange={(e) => setLedgerSource(e.target.value as 'all' | 'in-store' | 'online')}
+              onChange={(e) => {
+                setLedgerSource(e.target.value as 'all' | 'in-store' | 'online');
+                setLedgerVisibleCount(50);
+              }}
               className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-full text-xs font-semibold text-[#0A0A0A]"
             >
               <option value="all">All Channels</option>
@@ -1136,19 +1176,43 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
           </div>
         </div>
 
+        <div className="relative">
+          <Search className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={ledgerSearch}
+            onChange={(e) => {
+              setLedgerSearch(e.target.value);
+              setLedgerVisibleCount(50);
+            }}
+            placeholder="Search sales by customer, phone, perfume, teller, or reference..."
+            className="w-full pl-10 pr-4 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
+          />
+        </div>
+
         {posSalesLoading ? (
           <div className="py-10 text-center text-xs text-[#737373] flex items-center justify-center gap-2">
             <RefreshCw className="w-4 h-4 animate-spin" />
             <span>Loading sales ledger...</span>
           </div>
         ) : filteredSales.length === 0 ? (
-          <div className="py-10 text-center text-xs text-[#737373] border border-dashed border-[#D4D4D4] rounded-xl">
-            No sales recorded for the selected filters yet.
+          <div className="py-10 text-center text-xs text-[#737373] border border-dashed border-[#D4D4D4] rounded-xl space-y-2">
+            <p>No sales recorded for the selected filters yet.</p>
+            {ledgerTimeframe === 'today' && posSales.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setLedgerTimeframe('all')}
+                className="px-3 py-1.5 rounded-full border border-[#D4D4D4] bg-white text-[#0A0A0A] font-semibold hover:border-[#0A0A0A]"
+              >
+                View All {posSales.length.toLocaleString()} Historical Sales
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-2.5">
-            {filteredSales.map((sale) => {
+            {filteredSales.slice(0, ledgerVisibleCount).map((sale) => {
               const isCancelled = sale.status === 'cancelled';
+              const isLegacyImported = sale.id.startsWith('aph-sale-') || sale.branchId === 'mhlaleni';
               return (
                 <div
                   key={sale.id}
@@ -1160,8 +1224,12 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-full bg-[#0A0A0A] text-white text-[10px] font-bold uppercase tracking-wider">
-                        {sale.branchId === 'mbabane' ? 'Mbabane' : 'Manzini'}
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-white text-[10px] font-bold uppercase tracking-wider ${
+                          sale.branchId === 'mhlaleni' ? 'bg-[#B45309]' : 'bg-[#0A0A0A]'
+                        }`}
+                      >
+                        {formatSaleBranchLabel(sale.branchId)}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
@@ -1178,6 +1246,11 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                       {sale.inukaMemberCode && (
                         <span className="text-[11px] font-mono font-semibold text-[#92400E]">
                           · Inuka Member: {sale.inukaMemberCode}
+                        </span>
+                      )}
+                      {sale.salePV && sale.salePV > 0 && (
+                        <span className="text-[11px] font-semibold text-[#92400E]">
+                          · {sale.salePV} PV
                         </span>
                       )}
                       <span className="text-[11px] text-[#737373]">
@@ -1204,7 +1277,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <span
                       className={`text-base font-bold tabular-nums ${
                         isCancelled ? 'line-through text-[#991B1B]' : 'text-[#0A0A0A]'
@@ -1212,6 +1285,16 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                     >
                       {formatPrice(sale.totalAmount)}
                     </span>
+                    {sale.popUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setViewingPopSale(sale)}
+                        className="px-2.5 py-1.5 rounded-full bg-[#F0FDF4] border border-[#BBF7D0] text-[#166534] hover:bg-[#DCFCE7] text-[11px] font-semibold inline-flex items-center gap-1"
+                      >
+                        <FileImage className="w-3.5 h-3.5" />
+                        <span>POP</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() =>
@@ -1222,15 +1305,102 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                       }
                       className="px-3 py-1.5 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-[11px] font-semibold text-[#0A0A0A]"
                     >
-                      {isCancelled ? 'Restore Sale' : 'Cancel & Restore Stock'}
+                      {isCancelled
+                        ? 'Restore Sale'
+                        : isLegacyImported
+                          ? 'Mark Cancelled'
+                          : 'Cancel & Restore Stock'}
                     </button>
                   </div>
                 </div>
               );
             })}
+
+            {filteredSales.length > ledgerVisibleCount && (
+              <div className="pt-2 flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setLedgerVisibleCount((c) => c + 50)}
+                  className="px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A]"
+                >
+                  Show 50 More ({(filteredSales.length - ledgerVisibleCount).toLocaleString()} remaining)
+                </button>
+              </div>
+            )}
           </div>
         )}
       </section>
+
+      {/* Arabian Perfume Hut Sales Import Modal */}
+      <ArabianSalesImportModal
+        open={salesImportOpen}
+        existingCount={posSales.length}
+        onClose={() => setSalesImportOpen(false)}
+        onImport={importPosSales}
+        onNotify={onNotify}
+      />
+
+      {/* In-App Sale Proof of Payment Viewer */}
+      {viewingPopSale && viewingPopSale.popUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setViewingPopSale(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Sale Proof of Payment"
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white border border-[#E5E5E5] rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col shadow-2xl"
+          >
+            <div className="px-5 py-3.5 bg-[#0A0A0A] text-white flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold truncate">
+                  Sale POP · {viewingPopSale.customerName || 'Walk-in Customer'}
+                </h3>
+                <p className="text-[11px] text-white/70">
+                  {formatPrice(viewingPopSale.totalAmount)} ·{' '}
+                  {new Date(viewingPopSale.createdAtMs).toLocaleString()} ·{' '}
+                  {formatSaleBranchLabel(viewingPopSale.branchId)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingPopSale(null)}
+                aria-label="Close receipt viewer"
+                className="p-1.5 text-white/70 hover:text-white rounded-full"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1 bg-[#F6F6F7] flex flex-col items-center justify-center gap-3">
+              <img
+                src={viewingPopSale.popUrl}
+                alt={`Proof of payment for sale ${viewingPopSale.id}`}
+                className="max-h-[64vh] w-auto object-contain rounded-xl border border-[#E5E5E5] bg-white"
+              />
+            </div>
+            <div className="px-5 py-3 bg-white border-t border-[#E5E5E5] flex items-center justify-between gap-2">
+              <a
+                href={viewingPopSale.popUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-full border border-[#D4D4D4] hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>Open Original File</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => setViewingPopSale(null)}
+                className="px-4 py-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
