@@ -1281,14 +1281,61 @@
         "expenseDate": { "type": "string", "maxLength": 20 },
         "notes": { "type": "string", "maxLength": 400 },
         "popUrl": { "type": "string", "maxLength": 600, "description": "Optional external Proof of Payment image or PDF URL (e.g. imported from legacy storage)" },
+        "popFileName": { "type": "string", "maxLength": 180, "description": "Original filename of the uploaded receipt or Proof of Payment" },
+        "popFileType": { "type": "string", "maxLength": 80, "description": "MIME type of the uploaded receipt/POP file (image/jpeg, image/png, image/webp, application/pdf)" },
+        "popFileSize": { "type": "number", "description": "Stored byte size of the uploaded receipt/POP file" },
+        "popUploadedAtMs": { "type": "number", "description": "Unix epoch ms when the receipt/POP file was uploaded" },
         "payrollRunId": { "type": "string", "maxLength": 128 },
         "stockPurchaseId": { "type": "string", "maxLength": 128 },
+        "statutoryTemplateId": { "type": "string", "maxLength": 128, "description": "Optional link to the StatutoryExpense template that generated this monthly expense" },
+        "statutoryPeriod": { "type": "string", "maxLength": 10, "description": "Month key (YYYY-MM) for auto-posted statutory expenses to prevent duplicates" },
         "actorEmail": { "type": "string", "maxLength": 160 },
         "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "createdAtMs": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "category", "amount", "branchScope", "paymentMethod", "expenseDate", "actorEmail", "ownerUid", "createdAtMs", "createdAt"]
+    },
+    "ExpensePopFile": {
+      "title": "ExpensePopFile",
+      "description": "Uploaded receipt or Proof of Payment (POP) image or PDF stored separately from the business expense ledger document for fast queries.",
+      "type": "object",
+      "properties": {
+        "expenseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"] },
+        "sizeBytes": { "type": "number" },
+        "dataUrl": { "type": "string", "minLength": 10, "maxLength": 950000 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["expenseId", "fileName", "mimeType", "sizeBytes", "dataUrl", "actorEmail", "ownerUid", "uploadedAtMs", "updatedAt"]
+    },
+    "StatutoryExpense": {
+      "title": "StatutoryExpense",
+      "description": "Recurring monthly statutory or fixed business expense template (such as shop rent, staff salaries, ENPF, PAYE, or utilities) that can be automatically added every month so nothing is forgotten.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "category": { "type": "string", "enum": ["Rent & Utilities", "Stock Restock", "Salaries & Payroll", "Marketing & Influencers", "Delivery & Fuel", "Packaging & Bottles", "Bank Fees & Tax", "Equipment & Repairs", "Other"] },
+        "amount": { "type": "number" },
+        "branchScope": { "type": "string", "enum": ["manzini", "mbabane", "mhlaleni", "shared"] },
+        "paymentMethod": { "type": "string", "enum": ["cash", "momo", "card", "eft"] },
+        "vendor": { "type": "string", "maxLength": 120 },
+        "dayOfMonth": { "type": "number" },
+        "active": { "type": "boolean" },
+        "autoAdd": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "ownerUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "amount", "branchScope", "paymentMethod", "vendor", "dayOfMonth", "active", "autoAdd", "notes", "actorEmail", "ownerUid", "createdAtMs", "updatedAtMs", "createdAt", "updatedAt"]
     },
     "Employee": {
       "title": "Employee",
@@ -1667,6 +1714,14 @@
     "/businessExpenses/{expenseId}": {
       "schema": { "$ref": "#/entities/BusinessExpense" },
       "description": "Owner-only business operational expense ledger."
+    },
+    "/businessExpenses/{expenseId}/popFiles/{fileId}": {
+      "schema": { "$ref": "#/entities/ExpensePopFile" },
+      "description": "Owner-only uploaded receipt or Proof of Payment file (image or PDF) attached to a business expense."
+    },
+    "/statutoryExpenses/{templateId}": {
+      "schema": { "$ref": "#/entities/StatutoryExpense" },
+      "description": "Owner-only recurring monthly statutory and fixed business expense templates (e.g. rent, salaries, ENPF, PAYE, utilities) that can auto-post every month."
     },
     "/employees/{employeeId}": {
       "schema": { "$ref": "#/entities/Employee" },

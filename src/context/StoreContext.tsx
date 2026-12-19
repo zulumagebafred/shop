@@ -86,6 +86,7 @@ import {
   ExclusiveFiveMlItem,
   ExpenseBranchScope,
   ExpenseCategory,
+  ExpensePopFile,
   FinancePaymentMethod,
   FinanceScope,
   FragranceProduct,
@@ -115,6 +116,7 @@ import {
   SpecialCampaign,
   SpecialDiscountType,
   StaffAccessRecord,
+  StatutoryExpenseTemplate,
   StockPurchase,
   StockTransfer,
   StockTransferItem,
@@ -335,6 +337,7 @@ interface StoreContextValue {
   bankAccounts: BankAccount[];
   bankTransactions: BankTransaction[];
   businessExpenses: BusinessExpense[];
+  statutoryExpenses: StatutoryExpenseTemplate[];
   employees: EmployeeRecord[];
   payrollRuns: PayrollRun[];
   myPayslips: PayrollRun[];
@@ -538,6 +541,38 @@ interface StoreContextValue {
     deletedCount: number;
   }>;
   deleteBusinessExpense: (expenseId: string) => Promise<void>;
+  uploadExpensePop: (
+    expenseId: string,
+    file: {
+      fileName: string;
+      mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+      sizeBytes: number;
+      dataUrl: string;
+    }
+  ) => Promise<void>;
+  getExpensePopFile: (expenseId: string) => Promise<ExpensePopFile | null>;
+  deleteExpensePop: (expenseId: string) => Promise<void>;
+  saveStatutoryExpense: (
+    input: {
+      title: string;
+      category: ExpenseCategory;
+      amount: number;
+      branchScope: ExpenseBranchScope;
+      paymentMethod: FinancePaymentMethod;
+      vendor: string;
+      dayOfMonth: number;
+      active: boolean;
+      autoAdd: boolean;
+      notes: string;
+    },
+    existingId?: string
+  ) => Promise<string>;
+  deleteStatutoryExpense: (templateId: string) => Promise<void>;
+  postStatutoryExpensesForMonth: (options?: {
+    periodYm?: string;
+    templateIds?: string[];
+    onlyDue?: boolean;
+  }) => Promise<{ postedCount: number; postedTitles: string[] }>;
   confirmYearExpenses: (year: number, note?: string) => Promise<void>;
   reopenYearExpenses: (year: number, note?: string) => Promise<void>;
   saveCompanyAsset: (
@@ -1481,6 +1516,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
   const [bankAccounts, setBankAccounts] = useState<BankAccount[]>([]);
   const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>([]);
   const [businessExpenses, setBusinessExpenses] = useState<BusinessExpense[]>([]);
+  const [statutoryExpenses, setStatutoryExpenses] = useState<StatutoryExpenseTemplate[]>([]);
+  const expensePopCacheRef = useRef<Map<string, ExpensePopFile>>(new Map());
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>([]);
   const [myPayslipsRaw, setMyPayslipsRaw] = useState<PayrollRun[]>([]);
@@ -2941,6 +2978,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       setBankAccounts([]);
       setBankTransactions([]);
       setBusinessExpenses([]);
+      setStatutoryExpenses([]);
       setEmployees([]);
       setPayrollRuns([]);
       setStockPurchases([]);
@@ -2977,6 +3015,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
     }
     if (!canReadExpenses) {
       setBusinessExpenses([]);
+      setStatutoryExpenses([]);
       setYearClosures([]);
     }
     if (!canReadPayroll) {
@@ -3113,8 +3152,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             expenseDate: String(d.expenseDate ?? ''),
             notes: String(d.notes ?? ''),
             popUrl: typeof d.popUrl === 'string' && d.popUrl.trim() ? d.popUrl.trim() : undefined,
+            popFileName:
+              typeof d.popFileName === 'string' && d.popFileName.trim()
+                ? d.popFileName.trim()
+                : undefined,
+            popFileType:
+              typeof d.popFileType === 'string' && d.popFileType.trim()
+                ? d.popFileType.trim()
+                : undefined,
+            popFileSize:
+              typeof d.popFileSize === 'number' && d.popFileSize > 0
+                ? d.popFileSize
+                : undefined,
+            popUploadedAtMs:
+              typeof d.popUploadedAtMs === 'number' && d.popUploadedAtMs > 0
+                ? d.popUploadedAtMs
+                : undefined,
             payrollRunId: typeof d.payrollRunId === 'string' ? d.payrollRunId : undefined,
             stockPurchaseId: typeof d.stockPurchaseId === 'string' ? d.stockPurchaseId : undefined,
+            statutoryTemplateId:
+              typeof d.statutoryTemplateId === 'string' && d.statutoryTemplateId.trim()
+                ? d.statutoryTemplateId.trim()
+                : undefined,
+            statutoryPeriod:
+              typeof d.statutoryPeriod === 'string' && d.statutoryPeriod.trim()
+                ? d.statutoryPeriod.trim()
+                : undefined,
             actorEmail: String(d.actorEmail ?? ''),
             createdAtMs: Number(d.createdAtMs ?? Date.now()),
           };
@@ -3130,6 +3193,55 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         } catch {
           // Diagnostic error logged
         }
+          }
+        )
+      );
+
+      trackListener(
+        onSnapshot(
+          query(collection(db, 'statutoryExpenses'), limit(150)),
+          (snapshot) => {
+            const items: StatutoryExpenseTemplate[] = snapshot.docs.map((docSnap) => {
+              const d = docSnap.data();
+              const branchScope: ExpenseBranchScope =
+                d.branchScope === 'manzini' ||
+                d.branchScope === 'mbabane' ||
+                d.branchScope === 'mhlaleni'
+                  ? d.branchScope
+                  : 'shared';
+              const pm = d.paymentMethod;
+              const paymentMethod: FinancePaymentMethod =
+                pm === 'momo' || pm === 'card' || pm === 'eft' ? pm : 'cash';
+              const rawDay = Math.floor(Number(d.dayOfMonth ?? 1));
+              const dayOfMonth = Number.isFinite(rawDay) ? Math.min(28, Math.max(1, rawDay)) : 1;
+              return {
+                id: docSnap.id,
+                title: String(d.title ?? ''),
+                category: (d.category as ExpenseCategory) || 'Rent & Utilities',
+                amount: Number(d.amount ?? 0),
+                branchScope,
+                paymentMethod,
+                vendor: String(d.vendor ?? ''),
+                dayOfMonth,
+                active: d.active !== false,
+                autoAdd: d.autoAdd !== false,
+                notes: String(d.notes ?? ''),
+                actorEmail: String(d.actorEmail ?? ''),
+                createdAtMs: Number(d.createdAtMs ?? Date.now()),
+                updatedAtMs: Number(d.updatedAtMs ?? Date.now()),
+              };
+            });
+            items.sort((a, b) => a.dayOfMonth - b.dayOfMonth || a.title.localeCompare(b.title));
+            setStatutoryExpenses(items);
+            markSettled();
+          },
+          (error) => {
+            markSettled();
+            try {
+              handleFirestoreError(error, OperationType.LIST, 'statutoryExpenses');
+            } catch {
+              // Diagnostic error logged
+            }
           }
         )
       );
@@ -7474,8 +7586,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           expenseDate,
           notes: sanitizeText(input.notes, 400),
           ...(cleanPopUrl ? { popUrl: cleanPopUrl } : {}),
+          ...(existing?.popFileName ? { popFileName: sanitizeText(existing.popFileName, 180) } : {}),
+          ...(existing?.popFileType ? { popFileType: sanitizeText(existing.popFileType, 80) } : {}),
+          ...(existing?.popFileSize ? { popFileSize: existing.popFileSize } : {}),
+          ...(existing?.popUploadedAtMs ? { popUploadedAtMs: existing.popUploadedAtMs } : {}),
           ...(existing?.payrollRunId ? { payrollRunId: existing.payrollRunId } : {}),
           ...(existing?.stockPurchaseId ? { stockPurchaseId: existing.stockPurchaseId } : {}),
+          ...(existing?.statutoryTemplateId
+            ? { statutoryTemplateId: sanitizeText(existing.statutoryTemplateId, 128) }
+            : {}),
+          ...(existing?.statutoryPeriod
+            ? { statutoryPeriod: sanitizeText(existing.statutoryPeriod, 10) }
+            : {}),
           actorEmail,
           ownerUid,
           createdAtMs: existing?.createdAtMs ?? Date.now(),
@@ -7711,7 +7833,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         }
       }
       try {
-        await deleteDoc(doc(db, 'businessExpenses', expenseId));
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'businessExpenses', expenseId, 'popFiles', 'pop'));
+        batch.delete(doc(db, 'businessExpenses', expenseId));
+        await batch.commit();
+        expensePopCacheRef.current.delete(expenseId);
         void writeAuditLog({
           action: 'delete',
           section: 'expenses',
@@ -7725,6 +7851,387 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     },
     [businessExpenses, isExpenseYearLocked, requireOwnerUid, writeAuditLog]
+  );
+
+  const uploadExpensePop = useCallback(
+    async (
+      expenseId: string,
+      file: {
+        fileName: string;
+        mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+        sizeBytes: number;
+        dataUrl: string;
+      }
+    ): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const entry = businessExpenses.find((e) => e.id === expenseId);
+      if (entry) {
+        const lockedYr = isExpenseYearLocked(entry.expenseDate);
+        if (lockedYr !== null) {
+          throw new Error(
+            `${lockedYr} expenses are finalised. Reopen ${lockedYr} under Year-End Confirmation before attaching receipts.`
+          );
+        }
+      }
+      const cleanName = sanitizeText(file.fileName, 180) || 'receipt-pop';
+      const allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+      if (!allowedMimes.includes(file.mimeType)) {
+        throw new Error('Only JPG, PNG, WebP images or PDF files are supported for receipts/POPs.');
+      }
+      if (!file.dataUrl || file.dataUrl.length > 940000 || file.sizeBytes <= 0 || file.sizeBytes > 700000) {
+        throw new Error('Receipt/POP file is too large. Please upload an image or a PDF under 650 KB.');
+      }
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const uploadedAtMs = Date.now();
+
+      try {
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'businessExpenses', expenseId, 'popFiles', 'pop'), {
+          expenseId,
+          fileName: cleanName,
+          mimeType: file.mimeType,
+          sizeBytes: Math.round(file.sizeBytes),
+          dataUrl: file.dataUrl,
+          actorEmail,
+          ownerUid,
+          uploadedAtMs,
+          updatedAt: serverTimestamp(),
+        });
+        batch.update(doc(db, 'businessExpenses', expenseId), {
+          popFileName: cleanName,
+          popFileType: file.mimeType,
+          popFileSize: Math.round(file.sizeBytes),
+          popUploadedAtMs: uploadedAtMs,
+          actorEmail,
+          ownerUid,
+        });
+        await batch.commit();
+
+        expensePopCacheRef.current.set(expenseId, {
+          expenseId,
+          fileName: cleanName,
+          mimeType: file.mimeType,
+          sizeBytes: Math.round(file.sizeBytes),
+          dataUrl: file.dataUrl,
+          actorEmail,
+          uploadedAtMs,
+        });
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'expenses',
+          targetId: expenseId,
+          targetLabel: entry ? `${entry.title} (${entry.expenseDate})` : expenseId,
+          summary: `Attached receipt/POP (${cleanName}) to expense "${entry?.title ?? expenseId}".`,
+          changes: [`Receipt attachment: ${cleanName} (${Math.max(1, Math.round(file.sizeBytes / 1024))} KB)`],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, `businessExpenses/${expenseId}/popFiles/pop`);
+      }
+    },
+    [businessExpenses, isExpenseYearLocked, requireOwnerUid, writeAuditLog]
+  );
+
+  const getExpensePopFile = useCallback(
+    async (expenseId: string): Promise<ExpensePopFile | null> => {
+      requireOwnerUid();
+      const cached = expensePopCacheRef.current.get(expenseId);
+      if (cached) return cached;
+      try {
+        const snap = await getDoc(doc(db, 'businessExpenses', expenseId, 'popFiles', 'pop'));
+        if (!snap.exists()) return null;
+        const d = snap.data();
+        const rawMime = String(d.mimeType ?? '');
+        const mimeType: ExpensePopFile['mimeType'] =
+          rawMime === 'image/png' || rawMime === 'image/webp' || rawMime === 'application/pdf'
+            ? rawMime
+            : 'image/jpeg';
+        const result: ExpensePopFile = {
+          expenseId,
+          fileName: String(d.fileName ?? 'receipt-pop'),
+          mimeType,
+          sizeBytes: Number(d.sizeBytes ?? 0),
+          dataUrl: String(d.dataUrl ?? ''),
+          actorEmail: String(d.actorEmail ?? ''),
+          uploadedAtMs: Number(d.uploadedAtMs ?? Date.now()),
+        };
+        expensePopCacheRef.current.set(expenseId, result);
+        return result;
+      } catch (error) {
+        handleFirestoreError(error, OperationType.GET, `businessExpenses/${expenseId}/popFiles/pop`);
+      }
+    },
+    [requireOwnerUid]
+  );
+
+  const deleteExpensePop = useCallback(
+    async (expenseId: string): Promise<void> => {
+      const ownerUid = requireOwnerUid();
+      const entry = businessExpenses.find((e) => e.id === expenseId);
+      if (entry) {
+        const lockedYr = isExpenseYearLocked(entry.expenseDate);
+        if (lockedYr !== null) {
+          throw new Error(
+            `${lockedYr} expenses are finalised. Reopen ${lockedYr} under Year-End Confirmation before removing receipts.`
+          );
+        }
+      }
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      try {
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'businessExpenses', expenseId, 'popFiles', 'pop'));
+        batch.update(doc(db, 'businessExpenses', expenseId), {
+          popFileName: '',
+          popFileType: '',
+          popFileSize: 0,
+          popUploadedAtMs: 0,
+          actorEmail,
+          ownerUid,
+        });
+        await batch.commit();
+        expensePopCacheRef.current.delete(expenseId);
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'expenses',
+          targetId: expenseId,
+          targetLabel: entry ? `${entry.title} (${entry.expenseDate})` : expenseId,
+          summary: `Removed receipt/POP attachment from expense "${entry?.title ?? expenseId}".`,
+          changes: ['Removed uploaded receipt/POP file'],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `businessExpenses/${expenseId}/popFiles/pop`);
+      }
+    },
+    [businessExpenses, isExpenseYearLocked, requireOwnerUid, writeAuditLog]
+  );
+
+  const saveStatutoryExpense = useCallback(
+    async (
+      input: {
+        title: string;
+        category: ExpenseCategory;
+        amount: number;
+        branchScope: ExpenseBranchScope;
+        paymentMethod: FinancePaymentMethod;
+        vendor: string;
+        dayOfMonth: number;
+        active: boolean;
+        autoAdd: boolean;
+        notes: string;
+      },
+      existingId?: string
+    ): Promise<string> => {
+      const ownerUid = requireOwnerUid();
+      const title = sanitizeText(input.title, 140);
+      if (!title) throw new Error('Statutory expense name is required.');
+      const amount = Math.round(Number(input.amount) * 100) / 100;
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Monthly amount must be greater than 0.');
+      }
+      const dayOfMonth = Math.min(28, Math.max(1, Math.floor(Number(input.dayOfMonth || 1))));
+      const id =
+        existingId ??
+        `stat-tpl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const existing = existingId ? statutoryExpenses.find((t) => t.id === existingId) : undefined;
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const nowMs = Date.now();
+
+      try {
+        await setDoc(doc(db, 'statutoryExpenses', id), {
+          title,
+          category: input.category,
+          amount,
+          branchScope: input.branchScope,
+          paymentMethod: input.paymentMethod,
+          vendor: sanitizeText(input.vendor, 120),
+          dayOfMonth,
+          active: Boolean(input.active),
+          autoAdd: Boolean(input.autoAdd),
+          notes: sanitizeText(input.notes, 400),
+          actorEmail,
+          ownerUid,
+          createdAtMs: existing?.createdAtMs ?? nowMs,
+          updatedAtMs: nowMs,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        void writeAuditLog({
+          action: existingId ? 'update' : 'create',
+          section: 'expenses',
+          targetId: id,
+          targetLabel: `${title} · R${amount.toFixed(2)}/mo`,
+          summary: `${existingId ? 'Updated' : 'Added'} statutory monthly expense "${title}" (R${amount.toFixed(2)} on day ${dayOfMonth})`,
+          changes: [
+            `Category: ${input.category}`,
+            `Branch: ${input.branchScope}`,
+            `Auto-add: ${input.autoAdd ? 'Enabled' : 'Manual'}`,
+          ],
+        }).catch(() => {});
+
+        return id;
+      } catch (error) {
+        handleFirestoreError(
+          error,
+          existingId ? OperationType.UPDATE : OperationType.CREATE,
+          `statutoryExpenses/${id}`
+        );
+      }
+    },
+    [requireOwnerUid, statutoryExpenses, writeAuditLog]
+  );
+
+  const deleteStatutoryExpense = useCallback(
+    async (templateId: string): Promise<void> => {
+      requireOwnerUid();
+      const existing = statutoryExpenses.find((t) => t.id === templateId);
+      try {
+        await deleteDoc(doc(db, 'statutoryExpenses', templateId));
+        void writeAuditLog({
+          action: 'delete',
+          section: 'expenses',
+          targetId: templateId,
+          targetLabel: existing?.title ?? templateId,
+          summary: `Removed statutory monthly expense template "${existing?.title ?? templateId}"`,
+          changes: [],
+        }).catch(() => {});
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, `statutoryExpenses/${templateId}`);
+      }
+    },
+    [requireOwnerUid, statutoryExpenses, writeAuditLog]
+  );
+
+  const postStatutoryExpensesForMonth = useCallback(
+    async (options?: {
+      periodYm?: string;
+      templateIds?: string[];
+      onlyDue?: boolean;
+    }): Promise<{ postedCount: number; postedTitles: string[] }> => {
+      const ownerUid = requireOwnerUid();
+      const now = new Date();
+      const defaultPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const periodYm =
+        options?.periodYm && /^\d{4}-\d{2}$/.test(options.periodYm)
+          ? options.periodYm
+          : defaultPeriod;
+
+      const lockedYr = isExpenseYearLocked(`${periodYm}-01`);
+      if (lockedYr !== null) {
+        if (options?.onlyDue) {
+          return { postedCount: 0, postedTitles: [] };
+        }
+        throw new Error(
+          `${lockedYr} expenses are finalised. Reopen ${lockedYr} under Year-End Confirmation before posting statutory expenses.`
+        );
+      }
+
+      const todayDay = now.getDate();
+      const isCurrentMonth = periodYm === defaultPeriod;
+      const allowedSet =
+        options?.templateIds && options.templateIds.length > 0
+          ? new Set(options.templateIds)
+          : null;
+
+      const [yrNum, moNum] = periodYm.split('-').map(Number);
+      const monthLabel =
+        yrNum && moNum
+          ? new Date(yrNum, moNum - 1, 1).toLocaleDateString('en-ZA', {
+              month: 'short',
+              year: 'numeric',
+            })
+          : periodYm;
+
+      const existingIds = new Set(businessExpenses.map((e) => e.id));
+      const existingTemplatePeriods = new Set(
+        businessExpenses
+          .filter((e) => e.statutoryTemplateId && e.statutoryPeriod)
+          .map((e) => `${e.statutoryTemplateId}::${e.statutoryPeriod}`)
+      );
+
+      const candidates = statutoryExpenses.filter((tpl) => {
+        if (!tpl.active || tpl.amount <= 0) return false;
+        if (allowedSet && !allowedSet.has(tpl.id)) return false;
+        if (options?.onlyDue) {
+          if (!tpl.autoAdd) return false;
+          if (isCurrentMonth && tpl.dayOfMonth > todayDay) return false;
+        }
+        const safeTplSlug = tpl.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 80);
+        const deterministicId = `stat-${safeTplSlug}-${periodYm}`;
+        if (existingIds.has(deterministicId)) return false;
+        if (existingTemplatePeriods.has(`${tpl.id}::${periodYm}`)) return false;
+        return true;
+      });
+
+      if (candidates.length === 0) {
+        return { postedCount: 0, postedTitles: [] };
+      }
+
+      const actorEmail = (auth.currentUser?.email ?? 'admin').toLowerCase().slice(0, 160);
+      const nowMs = Date.now();
+      const postedTitles: string[] = [];
+
+      try {
+        const batch = writeBatch(db);
+        candidates.forEach((tpl, idx) => {
+          const safeTplSlug = tpl.id.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 80);
+          const expId = `stat-${safeTplSlug}-${periodYm}`;
+          const safeDay = String(Math.min(28, Math.max(1, Math.floor(tpl.dayOfMonth || 1)))).padStart(
+            2,
+            '0'
+          );
+          const expenseDate = `${periodYm}-${safeDay}`;
+          const formattedTitle = sanitizeText(
+            tpl.title.toLowerCase().includes(monthLabel.toLowerCase())
+              ? tpl.title
+              : `${tpl.title} (${monthLabel})`,
+            140
+          );
+          const combinedNote = sanitizeText(
+            tpl.notes
+              ? `${tpl.notes} · Auto statutory (${periodYm})`
+              : `Auto-added monthly statutory expense (${monthLabel})`,
+            400
+          );
+
+          batch.set(doc(db, 'businessExpenses', expId), {
+            title: formattedTitle,
+            category: tpl.category,
+            amount: Math.round(tpl.amount * 100) / 100,
+            branchScope: tpl.branchScope,
+            paymentMethod: tpl.paymentMethod,
+            vendor: sanitizeText(tpl.vendor, 120),
+            reference: `STAT-${periodYm.replace('-', '')}`,
+            expenseDate,
+            notes: combinedNote,
+            statutoryTemplateId: tpl.id.slice(0, 128),
+            statutoryPeriod: periodYm,
+            actorEmail,
+            ownerUid,
+            createdAtMs: nowMs + idx,
+            createdAt: serverTimestamp(),
+          });
+          postedTitles.push(tpl.title);
+        });
+
+        await batch.commit();
+
+        void writeAuditLog({
+          action: 'create',
+          section: 'expenses',
+          targetId: `statutory-post-${periodYm}`,
+          targetLabel: `Statutory Expenses · ${monthLabel}`,
+          summary: `Posted ${postedTitles.length} monthly statutory expense(s) for ${monthLabel}: ${postedTitles.slice(0, 4).join(', ')}`,
+          changes: postedTitles.slice(0, 8),
+        }).catch(() => {});
+
+        return { postedCount: postedTitles.length, postedTitles };
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, 'businessExpenses');
+      }
+    },
+    [businessExpenses, isExpenseYearLocked, requireOwnerUid, statutoryExpenses, writeAuditLog]
   );
 
   const confirmYearExpenses = useCallback(
@@ -10195,6 +10702,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       bankAccounts,
       bankTransactions,
       businessExpenses,
+      statutoryExpenses,
       employees,
       payrollRuns,
       myPayslips,
@@ -10273,6 +10781,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveBusinessExpense,
       importBusinessExpenses,
       deleteBusinessExpense,
+      uploadExpensePop,
+      getExpensePopFile,
+      deleteExpensePop,
+      saveStatutoryExpense,
+      deleteStatutoryExpense,
+      postStatutoryExpensesForMonth,
       confirmYearExpenses,
       reopenYearExpenses,
       saveCompanyAsset,
@@ -10368,6 +10882,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       bankAccounts,
       bankTransactions,
       businessExpenses,
+      statutoryExpenses,
       employees,
       payrollRuns,
       myPayslips,
@@ -10445,6 +10960,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       saveBusinessExpense,
       importBusinessExpenses,
       deleteBusinessExpense,
+      uploadExpensePop,
+      getExpensePopFile,
+      deleteExpensePop,
+      saveStatutoryExpense,
+      deleteStatutoryExpense,
+      postStatutoryExpensesForMonth,
       confirmYearExpenses,
       reopenYearExpenses,
       saveCompanyAsset,

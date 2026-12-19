@@ -365,7 +365,9 @@ service cloud.firestore {
         ]) &&
         data.keys().hasOnly([
           'title', 'category', 'amount', 'branchScope', 'paymentMethod',
-          'vendor', 'reference', 'expenseDate', 'notes', 'popUrl', 'payrollRunId', 'stockPurchaseId',
+          'vendor', 'reference', 'expenseDate', 'notes', 'popUrl',
+          'popFileName', 'popFileType', 'popFileSize', 'popUploadedAtMs',
+          'payrollRunId', 'stockPurchaseId', 'statutoryTemplateId', 'statutoryPeriod',
           'actorEmail', 'ownerUid', 'createdAtMs', 'createdAt'
         ]) &&
         data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
@@ -382,10 +384,67 @@ service cloud.firestore {
         data.expenseDate is string && data.expenseDate.size() >= 4 && data.expenseDate.size() <= 20 &&
         data.notes is string && data.notes.size() <= 400 &&
         (!('popUrl' in data) || (data.popUrl is string && data.popUrl.size() <= 600)) &&
+        (!('popFileName' in data) || (data.popFileName is string && data.popFileName.size() <= 180)) &&
+        (!('popFileType' in data) || (data.popFileType is string && data.popFileType.size() <= 80)) &&
+        (!('popFileSize' in data) || (data.popFileSize is number && data.popFileSize >= 0 && data.popFileSize <= 1048576)) &&
+        (!('popUploadedAtMs' in data) || (data.popUploadedAtMs is number && data.popUploadedAtMs >= 0)) &&
         (!('payrollRunId' in data) || (data.payrollRunId is string && data.payrollRunId.size() <= 128)) &&
         (!('stockPurchaseId' in data) || (data.stockPurchaseId is string && data.stockPurchaseId.size() <= 128)) &&
+        (!('statutoryTemplateId' in data) || (data.statutoryTemplateId is string && data.statutoryTemplateId.size() <= 128)) &&
+        (!('statutoryPeriod' in data) || (data.statutoryPeriod is string && data.statutoryPeriod.size() <= 10)) &&
         data.actorEmail is string && data.actorEmail.size() <= 160 &&
         data.createdAtMs is number &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidExpensePopFile(data, expenseId) {
+      return data.keys().hasAll([
+          'expenseId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl',
+          'actorEmail', 'ownerUid', 'uploadedAtMs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'expenseId', 'fileName', 'mimeType', 'sizeBytes', 'dataUrl',
+          'actorEmail', 'ownerUid', 'uploadedAtMs', 'updatedAt'
+        ]) &&
+        isValidId(data.expenseId) && data.expenseId == expenseId &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
+        data.sizeBytes is number && data.sizeBytes >= 1 && data.sizeBytes <= 700000 &&
+        data.dataUrl is string && data.dataUrl.size() >= 10 && data.dataUrl.size() <= 950000 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.uploadedAtMs is number && data.uploadedAtMs >= 0 &&
+        data.updatedAt == request.time &&
+        data.ownerUid is string && data.ownerUid == request.auth.uid;
+    }
+
+    function isValidStatutoryExpense(data) {
+      return data.keys().hasAll([
+          'title', 'category', 'amount', 'branchScope', 'paymentMethod',
+          'vendor', 'dayOfMonth', 'active', 'autoAdd', 'notes',
+          'actorEmail', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'category', 'amount', 'branchScope', 'paymentMethod',
+          'vendor', 'dayOfMonth', 'active', 'autoAdd', 'notes',
+          'actorEmail', 'ownerUid', 'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.category in [
+          'Rent & Utilities', 'Stock Restock', 'Salaries & Payroll',
+          'Marketing & Influencers', 'Delivery & Fuel', 'Packaging & Bottles',
+          'Bank Fees & Tax', 'Equipment & Repairs', 'Other'
+        ] &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        isValidExpenseScope(data.branchScope) &&
+        data.paymentMethod in ['cash', 'momo', 'card', 'eft'] &&
+        data.vendor is string && data.vendor.size() <= 120 &&
+        data.dayOfMonth is number && data.dayOfMonth >= 1 && data.dayOfMonth <= 28 &&
+        data.active is bool &&
+        data.autoAdd is bool &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.actorEmail is string && data.actorEmail.size() <= 160 &&
+        data.createdAtMs is number &&
+        data.updatedAtMs is number &&
         data.ownerUid is string && data.ownerUid == request.auth.uid;
     }
 
@@ -733,6 +792,21 @@ service cloud.firestore {
       allow get, list: if hasStaffPermission('expenses') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
       allow create, update: if (hasStaffPermission('expenses') || hasStaffPermission('payroll') || hasStaffPermission('stock-purchases')) && isValidId(expenseId) && isValidBusinessExpense(request.resource.data);
       allow delete: if hasStaffPermission('expenses') && isValidId(expenseId);
+
+      match /popFiles/{fileId} {
+        allow get: if isValidId(expenseId) && fileId == 'pop' && exists(/databases/$(database)/documents/businessExpenses/$(expenseId)) && (
+          hasStaffPermission('expenses') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance')
+        );
+        allow list: if false;
+        allow create, update: if hasStaffPermission('expenses') && isValidId(expenseId) && fileId == 'pop' && isValidExpensePopFile(request.resource.data, expenseId) && existsAfter(/databases/$(database)/documents/businessExpenses/$(expenseId));
+        allow delete: if hasStaffPermission('expenses') && isValidId(expenseId) && fileId == 'pop';
+      }
+    }
+
+    match /statutoryExpenses/{templateId} {
+      allow get, list: if hasStaffPermission('expenses') || hasStaffPermission('reports') || hasStaffPermission('tax-compliance');
+      allow create, update: if hasStaffPermission('expenses') && isValidId(templateId) && isValidStatutoryExpense(request.resource.data);
+      allow delete: if hasStaffPermission('expenses') && isValidId(templateId);
     }
 
     match /employees/{employeeId} {

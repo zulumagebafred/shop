@@ -453,10 +453,43 @@ export interface BusinessExpense {
   expenseDate: string;
   notes: string;
   popUrl?: string;
+  popFileName?: string;
+  popFileType?: string;
+  popFileSize?: number;
+  popUploadedAtMs?: number;
   payrollRunId?: string;
   stockPurchaseId?: string;
+  statutoryTemplateId?: string;
+  statutoryPeriod?: string;
   actorEmail: string;
   createdAtMs: number;
+}
+
+export interface ExpensePopFile {
+  expenseId: string;
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+  sizeBytes: number;
+  dataUrl: string;
+  actorEmail: string;
+  uploadedAtMs: number;
+}
+
+export interface StatutoryExpenseTemplate {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  branchScope: ExpenseBranchScope;
+  paymentMethod: FinancePaymentMethod;
+  vendor: string;
+  dayOfMonth: number;
+  active: boolean;
+  autoAdd: boolean;
+  notes: string;
+  actorEmail: string;
+  createdAtMs: number;
+  updatedAtMs: number;
 }
 
 export type EmployeeRole =
