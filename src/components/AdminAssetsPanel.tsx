@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Box,
   Download,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
+import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import {
   AssetCategory,
   AssetCondition,
@@ -83,6 +84,7 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({ onNotify }) 
   const [searchQuery, setSearchQuery] = useState('');
   const [scopeFilter, setScopeFilter] = useState<'all' | FinanceScope>('all');
   const [categoryFilter, setCategoryFilter] = useState<'all' | AssetCategory>('all');
+  const [assetsPage, setAssetsPage] = useState(1);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const resetForm = () => {
@@ -169,6 +171,18 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({ onNotify }) 
       );
     });
   }, [companyAssets, searchQuery, scopeFilter, categoryFilter]);
+
+  useEffect(() => {
+    setAssetsPage(1);
+  }, [searchQuery, scopeFilter, categoryFilter]);
+
+  const {
+    pageItems: paginatedAssets,
+    safePage: safeAssetsPage,
+  } = useMemo(
+    () => paginateItems(filteredAssets, assetsPage, 25),
+    [filteredAssets, assetsPage]
+  );
 
   const summary = useMemo(() => {
     let totalCurrentValue = 0;
@@ -581,8 +595,9 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({ onNotify }) 
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#E5E5E5] border border-[#E5E5E5] rounded-xl overflow-hidden">
-            {filteredAssets.map((asset) => {
+          <div className="border border-[#E5E5E5] rounded-xl overflow-hidden">
+            <div className="divide-y divide-[#E5E5E5]">
+              {paginatedAssets.map((asset) => {
               const totalCurrent = asset.currentValue * asset.quantity;
               const totalCost = asset.purchaseCost * asset.quantity;
               const confirmingDelete = confirmDeleteId === asset.id;
@@ -679,6 +694,14 @@ export const AdminAssetsPanel: React.FC<AdminAssetsPanelProps> = ({ onNotify }) 
                 </div>
               );
             })}
+            </div>
+            <AdminPaginationBar
+              currentPage={safeAssetsPage}
+              totalItems={filteredAssets.length}
+              pageSize={25}
+              onPageChange={setAssetsPage}
+              itemLabel="assets"
+            />
           </div>
         )}
       </section>

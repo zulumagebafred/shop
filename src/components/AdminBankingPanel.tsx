@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
+import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import {
   BankAccount,
   BankAccountType,
@@ -82,6 +83,8 @@ export const AdminBankingPanel: React.FC<AdminBankingPanelProps> = ({ onNotify }
   const [filterAccountId, setFilterAccountId] = useState('all');
   const [filterType, setFilterType] = useState<'all' | BankTxType>('all');
   const [filterScope, setFilterScope] = useState<'all' | FinanceScope>('all');
+  const [txPage, setTxPage] = useState(1);
+  const [txPageSize, setTxPageSize] = useState(25);
   const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
 
   const currentMonthYm = useMemo(() => {
@@ -144,6 +147,18 @@ export const AdminBankingPanel: React.FC<AdminBankingPanelProps> = ({ onNotify }
       );
     });
   }, [bankTransactions, filterAccountId, filterType, filterScope, searchQuery]);
+
+  useEffect(() => {
+    setTxPage(1);
+  }, [filterAccountId, filterType, filterScope, searchQuery]);
+
+  const {
+    pageItems: paginatedTransactions,
+    safePage: safeTxPage,
+  } = useMemo(
+    () => paginateItems(filteredTransactions, txPage, txPageSize),
+    [filteredTransactions, txPage, txPageSize]
+  );
 
   const resetAccountForm = () => {
     setEditingAccountId(null);
@@ -757,8 +772,9 @@ export const AdminBankingPanel: React.FC<AdminBankingPanelProps> = ({ onNotify }
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#F0F0F0]">
-              {filteredTransactions.map((tx) => {
+            <>
+              <div className="divide-y divide-[#F0F0F0]">
+                {paginatedTransactions.map((tx) => {
                 const isWithdrawal = tx.type === 'withdrawal';
                 return (
                   <div
@@ -845,7 +861,17 @@ export const AdminBankingPanel: React.FC<AdminBankingPanelProps> = ({ onNotify }
                   </div>
                 );
               })}
-            </div>
+              </div>
+              <AdminPaginationBar
+                currentPage={safeTxPage}
+                totalItems={filteredTransactions.length}
+                pageSize={txPageSize}
+                onPageChange={setTxPage}
+                itemLabel="transactions"
+                pageSizeOptions={[25, 50, 100]}
+                onPageSizeChange={setTxPageSize}
+              />
+            </>
           )}
         </div>
       </div>

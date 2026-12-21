@@ -1212,9 +1212,32 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activeDecantIndex, setActiveDecantIndex] = useState(1);
   const [showAllDecantLineup, setShowAllDecantLineup] = useState(false);
 
+  const MAX_HERO_SLIDES = 6;
+
+  const heroSpecialPerfumes = useMemo(() => {
+    if (specialPerfumes.length <= MAX_HERO_SLIDES) return specialPerfumes;
+
+    return [...specialPerfumes]
+      .sort((a, b) => {
+        const scoreA =
+          (a.featured ? 100 : 0) +
+          (a.bestseller ? 50 : 0) +
+          (a.isNewArrival ? 20 : 0) +
+          (a.image && !a.image.includes('placeholder') ? 10 : 0);
+        const scoreB =
+          (b.featured ? 100 : 0) +
+          (b.bestseller ? 50 : 0) +
+          (b.isNewArrival ? 20 : 0) +
+          (b.image && !b.image.includes('placeholder') ? 10 : 0);
+        if (scoreB !== scoreA) return scoreB - scoreA;
+        return (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+      })
+      .slice(0, MAX_HERO_SLIDES);
+  }, [specialPerfumes]);
+
   const slideshowPerfumes = showingNewArrivals
-    ? newArrivalsPerfumes
-    : specialPerfumes;
+    ? newArrivalsPerfumes.slice(0, MAX_HERO_SLIDES)
+    : heroSpecialPerfumes;
 
   useEffect(() => {
     const priorityItems = (slideshowPerfumes.length > 0 ? slideshowPerfumes : availablePerfumes).slice(0, 6);

@@ -33,6 +33,7 @@ import {
   getBranchAvailabilityLabel,
   isAvailableAtBranch,
 } from '../utils/branches';
+import { stripSupplierAttribution } from '../utils/productDescription';
 import {
   calculateReferralBenefit,
   formatSpecialDiscountTag,
@@ -458,7 +459,8 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
 
           <p className="text-sm sm:text-base text-[#404040] leading-relaxed">
-            {product.description}
+            {stripSupplierAttribution(product.description) ||
+              `${product.name} by ${product.brand}.`}
           </p>
 
           {product.isUnboxed && (

@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { formatPrice } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
+import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import { CustomerBranchId, ShopCustomer, WhatsAppCampaignType } from '../types/fragrance';
 import {
   buildCustomerSalesMatchMap,
@@ -145,6 +146,7 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     useState<DirectoryFrequencyFilter>('all');
   const [directorySort, setDirectorySort] = useState<DirectorySortOption>('recent');
   const [directoryPage, setDirectoryPage] = useState(1);
+  const [directoryPageSize, setDirectoryPageSize] = useState(50);
   const [importModalOpen, setImportModalOpen] = useState(false);
   const [statementCustomer, setStatementCustomer] = useState<ShopCustomer | null>(null);
   const [syncingFromSales, setSyncingFromSales] = useState(false);
@@ -404,16 +406,13 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
     setDirectoryPage(1);
   };
 
-  const DIRECTORY_PAGE_SIZE = 50;
-  const totalDirectoryPages = Math.max(
-    1,
-    Math.ceil(filteredCustomers.length / DIRECTORY_PAGE_SIZE)
+  const {
+    pageItems: paginatedCustomers,
+    safePage: safeDirectoryPage,
+  } = useMemo(
+    () => paginateItems(filteredCustomers, directoryPage, directoryPageSize),
+    [filteredCustomers, directoryPage, directoryPageSize]
   );
-  const safeDirectoryPage = Math.min(directoryPage, totalDirectoryPages);
-  const paginatedCustomers = useMemo(() => {
-    const start = (safeDirectoryPage - 1) * DIRECTORY_PAGE_SIZE;
-    return filteredCustomers.slice(start, start + DIRECTORY_PAGE_SIZE);
-  }, [filteredCustomers, safeDirectoryPage]);
 
   const openCreateCustomer = () => {
     setEditingCustomerId(null);
@@ -1759,40 +1758,15 @@ export const AdminCustomersPanel: React.FC<AdminCustomersPanelProps> = ({ onNoti
               </table>
             </div>
 
-            {totalDirectoryPages > 1 && (
-              <div className="px-4 py-3 border-t border-[#E5E5E5] bg-[#FAFAFB] flex items-center justify-between gap-3 text-xs">
-                <span className="text-[#525252] tabular-nums">
-                  Showing {(safeDirectoryPage - 1) * DIRECTORY_PAGE_SIZE + 1}–
-                  {Math.min(safeDirectoryPage * DIRECTORY_PAGE_SIZE, filteredCustomers.length)} of{' '}
-                  {filteredCustomers.length} customers
-                </span>
-                <div className="inline-flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    disabled={safeDirectoryPage <= 1}
-                    onClick={() => setDirectoryPage((p) => Math.max(1, p - 1))}
-                    className="px-3 py-1.5 rounded-lg border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] disabled:opacity-40 font-semibold inline-flex items-center gap-1"
-                  >
-                    <ChevronLeft className="w-3.5 h-3.5" />
-                    <span>Prev</span>
-                  </button>
-                  <span className="px-2 font-bold text-[#0A0A0A] tabular-nums">
-                    {safeDirectoryPage} / {totalDirectoryPages}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={safeDirectoryPage >= totalDirectoryPages}
-                    onClick={() =>
-                      setDirectoryPage((p) => Math.min(totalDirectoryPages, p + 1))
-                    }
-                    className="px-3 py-1.5 rounded-lg border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] disabled:opacity-40 font-semibold inline-flex items-center gap-1"
-                  >
-                    <span>Next</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
+            <AdminPaginationBar
+              currentPage={safeDirectoryPage}
+              totalItems={filteredCustomers.length}
+              pageSize={directoryPageSize}
+              onPageChange={setDirectoryPage}
+              itemLabel="customers"
+              pageSizeOptions={[25, 50, 100]}
+              onPageSizeChange={setDirectoryPageSize}
+            />
           </>
         )}
       </div>

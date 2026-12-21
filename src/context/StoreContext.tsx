@@ -139,6 +139,7 @@ import {
   sanitizeAllowedTabs,
 } from '../utils/adminPermissions';
 import { normalizeInukaMemberCode } from '../utils/inuka';
+import { stripSupplierAttribution } from '../utils/productDescription';
 import { calculateEswatiniPayrollBreakdown } from '../utils/eswatiniPayroll';
 import { hasWhatsAppNumber, normalizeWhatsAppDigits } from '../utils/whatsapp';
 import {
@@ -405,6 +406,18 @@ interface StoreContextValue {
     specialDiscountAmount?: number,
     skipSnapshotPublish?: boolean
   ) => Promise<void>;
+  bulkSetPerfumesSpecial: (options: {
+    perfumes: readonly FragranceProduct[];
+    onSpecial: boolean;
+    specialDiscountPercent?: number;
+    specialLabel?: string;
+    specialDiscountType?: SpecialDiscountType;
+    specialDiscountAmount?: number;
+  }) => Promise<{
+    updatedCount: number;
+    skippedCount: number;
+    snapshotPublished: boolean;
+  }>;
   togglePerfumeNewArrival: (
     perfume: FragranceProduct,
     isNewArrival: boolean
@@ -997,7 +1010,7 @@ function decodeCompactPerfumes(jsonStr: string): FragranceProduct[] {
             ? 'Kiddies'
             : 'Unisex',
     concentration: String(row.cn ?? 'Eau de Parfum'),
-    description: String(row.d ?? ''),
+    description: stripSupplierAttribution(String(row.d ?? '')),
     image: String(row.im ?? ''),
     notes: {
       top: Array.isArray(row.nt?.[0]) ? row.nt[0].map(String) : [],
@@ -1130,7 +1143,7 @@ function mapPerfumeDoc(id: string, d: DocumentData): FragranceProduct {
         ? d.category
         : 'Unisex',
     concentration: String(d.concentration ?? 'Eau de Parfum'),
-    description: String(d.description ?? ''),
+    description: stripSupplierAttribution(String(d.description ?? '')),
     image: String(d.image ?? ''),
     notes: {
       top: Array.isArray(d.notes?.top) ? d.notes.top.map(String) : [],
@@ -4735,7 +4748,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         : 0;
 
       const cleanDescription = (
-        sanitizeText(input.description, 2000) ||
+        stripSupplierAttribution(sanitizeText(input.description, 2000)) ||
         `${cleanName} by ${cleanBrand} — curated Arabian fragrance.`
       ).slice(0, 2000);
 
@@ -5022,6 +5035,176 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       scheduleDebouncedSnapshotPublish,
       writeAuditLog,
     ]
+  );
+
+  const bulkSetPerfumesSpecial = useCallback(
+    async (options: {
+      perfumes: readonly FragranceProduct[];
+      onSpecial: boolean;
+      specialDiscountPercent?: number;
+      specialLabel?: string;
+      specialDiscountType?: SpecialDiscountType;
+      specialDiscountAmount?: number;
+    }): Promise<{
+      updatedCount: number;
+      skippedCount: number;
+      snapshotPublished: boolean;
+    }> => {
+      const ownerUid = requireOwnerUid();
+      const {
+        perfumes: targetList,
+        onSpecial,
+        specialDiscountPercent,
+        specialLabel,
+        specialDiscountType,
+        specialDiscountAmount,
+      } = options;
+
+      const resolvedType: SpecialDiscountType =
+        specialDiscountType === 'fixed' ? 'fixed' : 'percentage';
+      const rawDiscount = Number(specialDiscountPercent ?? 0);
+      const safeDiscount =
+        onSpecial && resolvedType === 'percentage' && Number.isFinite(rawDiscount)
+          ? Math.min(90, Math.max(0, rawDiscount))
+          : 0;
+      const rawAmount = Number(specialDiscountAmount ?? 0);
+      const safeDiscountAmount =
+        onSpecial && resolvedType === 'fixed' && Number.isFinite(rawAmount)
+          ? Math.min(50000, Math.max(0, Math.round(rawAmount * 100) / 100))
+          : 0;
+      const cleanLabel = onSpecial
+        ? sanitizeText(specialLabel ?? campaign.badgeText ?? 'Special Offer', 60)
+        : '';
+
+      const eligiblePerfumes = onSpecial
+        ? targetList.filter((p) => getSpecialTargetSizeLabel(p.sizes) !== null)
+        : [...targetList];
+      const skippedCount = targetList.length - eligiblePerfumes.length;
+
+      if (eligiblePerfumes.length === 0) {
+        return {
+          updatedCount: 0,
+          skippedCount,
+          snapshotPublished: false,
+        };
+      }
+
+      const eligibleIds = new Set(eligiblePerfumes.map((p) => p.id));
+      const previousList = livePerfumesRef.current;
+      const nextList = previousList.map((p) =>
+        eligibleIds.has(p.id)
+          ? {
+            ...p,
+            onSpecial,
+            specialDiscountType: resolvedType,
+            specialDiscountPercent: safeDiscount,
+            specialDiscountAmount: safeDiscountAmount,
+            specialLabel: cleanLabel,
+          }
+          : p
+      );
+
+      livePerfumesRef.current = nextList;
+      setLivePerfumes(nextList);
+      schedulePerfumesCacheWrite(nextList, true);
+
+      const updatePayload = {
+        onSpecial,
+        specialDiscountType: resolvedType,
+        specialDiscountPercent: safeDiscount,
+        specialDiscountAmount: safeDiscountAmount,
+        specialLabel: cleanLabel,
+        updatedAt: serverTimestamp(),
+      };
+
+      try {
+        const CHUNK_SIZE = 300;
+        for (let i = 0; i < eligiblePerfumes.length; i += CHUNK_SIZE) {
+          const chunk = eligiblePerfumes.slice(i, i + CHUNK_SIZE);
+          const batch = writeBatch(db);
+          for (const perfume of chunk) {
+            batch.update(doc(db, 'perfumes', perfume.id), updatePayload);
+          }
+          try {
+            await batch.commit();
+          } catch {
+            // Fallback per-doc in case any starter/unseeded catalogue doc doesn't exist in Firestore yet
+            for (const perfume of chunk) {
+              const docRef = doc(db, 'perfumes', perfume.id);
+              const docSnap = await getDoc(docRef);
+              if (!docSnap.exists()) {
+                await setDoc(docRef, {
+                  slug: (perfume.slug || perfume.id).slice(0, 160),
+                  isSampleListing: Boolean(perfume.isSampleListing),
+                  name: perfume.name.slice(0, 140),
+                  brand: perfume.brand.slice(0, 100),
+                  category: perfume.category,
+                  concentration: (perfume.concentration || 'Eau de Parfum').slice(0, 100),
+                  description: (perfume.description || '').slice(0, 2000),
+                  image: perfume.image.slice(0, 500),
+                  notes: {
+                    top: (perfume.notes?.top ?? []).slice(0, 10),
+                    heart: (perfume.notes?.heart ?? []).slice(0, 10),
+                    base: (perfume.notes?.base ?? []).slice(0, 10),
+                  },
+                  sizes: perfume.sizes.slice(0, 12),
+                  availability: perfume.availability,
+                  availableBranches:
+                    perfume.availability === 'Out of Stock'
+                      ? []
+                      : normalizeBranches(perfume.availableBranches ?? ['manzini', 'mbabane']),
+                  featured: Boolean(perfume.featured),
+                  bestseller: Boolean(perfume.bestseller),
+                  isUnboxed: Boolean(perfume.isUnboxed),
+                  isNewArrival: Boolean(perfume.isNewArrival),
+                  ...updatePayload,
+                  ownerUid,
+                  createdAt: serverTimestamp(),
+                });
+              } else {
+                await setDoc(docRef, updatePayload, { merge: true });
+              }
+            }
+          }
+        }
+
+        const offerSummary =
+          resolvedType === 'fixed'
+            ? `-E${safeDiscountAmount} Off`
+            : `${safeDiscount}% Off`;
+
+        void writeAuditLog({
+          action: 'update',
+          section: 'perfume',
+          targetId: 'bulk-specials',
+          targetLabel: `${eligiblePerfumes.length} Perfumes`,
+          summary: onSpecial
+            ? `Added/updated ${eligiblePerfumes.length} perfume(s) on special (${offerSummary})`
+            : `Removed ${eligiblePerfumes.length} perfume(s) from specials`,
+          changes: [
+            onSpecial
+              ? `Marked ${eligiblePerfumes.length} full-bottle perfume(s) on special (${offerSummary} · Label: ${cleanLabel || 'None'})`
+              : `Cleared special status on ${eligiblePerfumes.length} perfume(s)`,
+            ...(skippedCount > 0
+              ? [`Skipped ${skippedCount} decant-only listing(s)`]
+              : []),
+          ],
+        }).catch(() => {});
+
+        const snapRes = await publishCatalogueSnapshot(nextList);
+        return {
+          updatedCount: eligiblePerfumes.length,
+          skippedCount,
+          snapshotPublished: snapRes.ok,
+        };
+      } catch (error) {
+        livePerfumesRef.current = previousList;
+        setLivePerfumes(previousList);
+        schedulePerfumesCacheWrite(previousList, true);
+        handleFirestoreError(error, OperationType.UPDATE, 'perfumes');
+      }
+    },
+    [campaign.badgeText, publishCatalogueSnapshot, requireOwnerUid, writeAuditLog]
   );
 
   const togglePerfumeNewArrival = useCallback(
@@ -10744,6 +10927,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       savePerfume,
       deletePerfume,
       togglePerfumeSpecial,
+      bulkSetPerfumesSpecial,
       togglePerfumeNewArrival,
       importStarterCatalogue,
       overwritePerfumesCatalogue,
@@ -10923,6 +11107,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       savePerfume,
       deletePerfume,
       togglePerfumeSpecial,
+      bulkSetPerfumesSpecial,
       togglePerfumeNewArrival,
       importStarterCatalogue,
       overwritePerfumesCatalogue,

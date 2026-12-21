@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
+import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import {
   EmployeePayoutMethod,
   EmployeeRecord,
@@ -295,6 +296,7 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
   // Payroll Period & Actions State
   const [selectedPeriod, setSelectedPeriod] = useState(getCurrentPayPeriod());
   const [showAllPeriods, setShowAllPeriods] = useState(false);
+  const [runsPage, setRunsPage] = useState(1);
   const [generatingDrafts, setGeneratingDrafts] = useState(false);
   const [logExpenseOnPay, setLogExpenseOnPay] = useState(true);
   const [payingRunId, setPayingRunId] = useState<string | null>(null);
@@ -397,6 +399,18 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
   const visibleRuns = useMemo(() => {
     return payrollRuns.filter((r) => (showAllPeriods ? true : r.payPeriod === selectedPeriod));
   }, [payrollRuns, showAllPeriods, selectedPeriod]);
+
+  useEffect(() => {
+    setRunsPage(1);
+  }, [showAllPeriods, selectedPeriod]);
+
+  const {
+    pageItems: paginatedRuns,
+    safePage: safeRunsPage,
+  } = useMemo(
+    () => paginateItems(visibleRuns, runsPage, 25),
+    [visibleRuns, runsPage]
+  );
 
   const payrollStats = useMemo(() => {
     const periodRuns = payrollRuns.filter((r) => r.payPeriod === selectedPeriod);
@@ -1522,8 +1536,9 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
               )}
             </div>
           ) : (
-            <div className="divide-y divide-[#F0F0F0]">
-              {visibleRuns.map((run) => {
+            <>
+              <div className="divide-y divide-[#F0F0F0]">
+                {paginatedRuns.map((run) => {
                 const gross = run.basePay + run.commissionBonus + run.overtimeAllowance;
                 const employerTotal = (run.enpfEmployer || 0) + (run.coverEmployerTotal || 0);
                 return (
@@ -1714,7 +1729,15 @@ export const AdminPayrollPanel: React.FC<AdminPayrollPanelProps> = ({ onNotify }
                   </div>
                 );
               })}
-            </div>
+              </div>
+              <AdminPaginationBar
+                currentPage={safeRunsPage}
+                totalItems={visibleRuns.length}
+                pageSize={25}
+                onPageChange={setRunsPage}
+                itemLabel="payroll entries"
+              />
+            </>
           )}
         </div>
       ) : (

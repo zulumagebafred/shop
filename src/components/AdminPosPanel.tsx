@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
+import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import {
   BranchId,
   FragranceProduct,
@@ -143,7 +144,10 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
   const [ledgerBranch, setLedgerBranch] = useState<'all' | SaleBranchId>('all');
   const [ledgerSource, setLedgerSource] = useState<'all' | 'in-store' | 'online'>('all');
   const [ledgerSearch, setLedgerSearch] = useState('');
-  const [ledgerVisibleCount, setLedgerVisibleCount] = useState(50);
+  const [stockPage, setStockPage] = useState(1);
+  const [stockPageSize, setStockPageSize] = useState(25);
+  const [salesPage, setSalesPage] = useState(1);
+  const [salesPageSize, setSalesPageSize] = useState(25);
   const [salesImportOpen, setSalesImportOpen] = useState(false);
   const [viewingPopSale, setViewingPopSale] = useState<PosSale | null>(null);
   const [ledgerTimeframe, setLedgerTimeframe] = useState<'today' | 'all'>('today');
@@ -463,6 +467,30 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
       );
     });
   }, [posSales, ledgerTimeframe, ledgerBranch, ledgerSource, ledgerSearch, todayStartMs]);
+
+  useEffect(() => {
+    setStockPage(1);
+  }, [stockSearch]);
+
+  useEffect(() => {
+    setSalesPage(1);
+  }, [ledgerTimeframe, ledgerBranch, ledgerSource, ledgerSearch]);
+
+  const {
+    pageItems: paginatedStockPerfumes,
+    safePage: safeStockPage,
+  } = useMemo(
+    () => paginateItems(filteredStockPerfumes, stockPage, stockPageSize),
+    [filteredStockPerfumes, stockPage, stockPageSize]
+  );
+
+  const {
+    pageItems: paginatedSales,
+    safePage: safeSalesPage,
+  } = useMemo(
+    () => paginateItems(filteredSales, salesPage, salesPageSize),
+    [filteredSales, salesPage, salesPageSize]
+  );
 
   return (
     <div className="space-y-6">
@@ -1006,8 +1034,9 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
           />
         </div>
 
-        <div className="divide-y divide-[#E5E5E5] border border-[#E5E5E5] rounded-xl overflow-hidden max-h-[440px] overflow-y-auto">
-          {filteredStockPerfumes.slice(0, 80).map((p) => {
+        <div className="border border-[#E5E5E5] rounded-xl overflow-hidden">
+          <div className="divide-y divide-[#E5E5E5] max-h-[440px] overflow-y-auto">
+            {paginatedStockPerfumes.map((p) => {
             const refPrice = getReferenceUnitPrice(p);
             const mzQty = p.branchStock?.manzini ?? 0;
             const mbQty = p.branchStock?.mbabane ?? 0;
@@ -1114,6 +1143,16 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               </div>
             );
           })}
+          </div>
+          <AdminPaginationBar
+            currentPage={safeStockPage}
+            totalItems={filteredStockPerfumes.length}
+            pageSize={stockPageSize}
+            onPageChange={setStockPage}
+            itemLabel="perfumes"
+            pageSizeOptions={[25, 50, 100]}
+            onPageSizeChange={setStockPageSize}
+          />
         </div>
       </section>
 
@@ -1141,7 +1180,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               value={ledgerTimeframe}
               onChange={(e) => {
                 setLedgerTimeframe(e.target.value as 'today' | 'all');
-                setLedgerVisibleCount(50);
+                setSalesPage(1);
               }}
               className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-full text-xs font-semibold text-[#0A0A0A]"
             >
@@ -1152,7 +1191,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               value={ledgerBranch}
               onChange={(e) => {
                 setLedgerBranch(e.target.value as 'all' | SaleBranchId);
-                setLedgerVisibleCount(50);
+                setSalesPage(1);
               }}
               className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-full text-xs font-semibold text-[#0A0A0A]"
             >
@@ -1165,7 +1204,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               value={ledgerSource}
               onChange={(e) => {
                 setLedgerSource(e.target.value as 'all' | 'in-store' | 'online');
-                setLedgerVisibleCount(50);
+                setSalesPage(1);
               }}
               className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-full text-xs font-semibold text-[#0A0A0A]"
             >
@@ -1183,7 +1222,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
             value={ledgerSearch}
             onChange={(e) => {
               setLedgerSearch(e.target.value);
-              setLedgerVisibleCount(50);
+              setSalesPage(1);
             }}
             placeholder="Search sales by customer, phone, perfume, teller, or reference..."
             className="w-full pl-10 pr-4 py-2 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
@@ -1210,7 +1249,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
           </div>
         ) : (
           <div className="space-y-2.5">
-            {filteredSales.slice(0, ledgerVisibleCount).map((sale) => {
+            {paginatedSales.map((sale) => {
               const isCancelled = sale.status === 'cancelled';
               const isLegacyImported = sale.id.startsWith('aph-sale-') || sale.branchId === 'mhlaleni';
               return (
@@ -1316,17 +1355,16 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               );
             })}
 
-            {filteredSales.length > ledgerVisibleCount && (
-              <div className="pt-2 flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setLedgerVisibleCount((c) => c + 50)}
-                  className="px-4 py-2 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A]"
-                >
-                  Show 50 More ({(filteredSales.length - ledgerVisibleCount).toLocaleString()} remaining)
-                </button>
-              </div>
-            )}
+            <AdminPaginationBar
+              currentPage={safeSalesPage}
+              totalItems={filteredSales.length}
+              pageSize={salesPageSize}
+              onPageChange={setSalesPage}
+              itemLabel="sales"
+              pageSizeOptions={[25, 50, 100]}
+              onPageSizeChange={setSalesPageSize}
+              className="rounded-xl border border-[#E5E5E5]"
+            />
           </div>
         )}
       </section>

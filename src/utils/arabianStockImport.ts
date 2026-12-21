@@ -228,7 +228,6 @@ export function mapStockDocumentToPerfume(
   const scentInfo = asRecord(rawData.scentInfo);
   const stockItem = asRecord(rawData.stockItem);
   const stockPricing = asRecord(rawData.stockPricing);
-  const stockSupp = asRecord(rawData.stockSupp);
 
   let id = sanitizeDocId(rawDocId, index);
   if (usedIds) {
@@ -383,9 +382,12 @@ export function mapStockDocumentToPerfume(
     ? Math.round((rawRetailPrice - rawNewPrice) * 100) / 100
     : 0;
 
-  const suppName = sanitizeText(stockSupp.suppName, 80);
   const description = sanitizeText(
-    `${cleanName} by ${brand} (${mainBottleSize}).${suppName ? ` Sourced via ${suppName}.` : ' Curated Arabian fragrance stocked in Manzini & Mbabane.'}`,
+    `${cleanName} by ${brand} (${mainBottleSize}). ${
+      isInuka
+        ? 'Curated Inuka fragrance stocked in Manzini & Mbabane.'
+        : 'Curated Arabian fragrance stocked in Manzini & Mbabane.'
+    }`,
     2000
   );
 

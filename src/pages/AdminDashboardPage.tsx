@@ -47,6 +47,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AdminPaginationBar, paginateItems } from '../components/AdminPaginationBar';
 import { AdminOfflineIndicator, AdminPWAInstallButton } from '../components/AdminPWAControls';
 import { ResilientImage } from '../components/ResilientImage';
 import { SearchablePerfumeSelect } from '../components/SearchablePerfumeSelect';
@@ -464,10 +465,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     publishCatalogueSnapshot,
     ensureAllPerfumesLoaded,
     ensureSecondaryLoaded,
-    savePerfume,
-    deletePerfume,
-    togglePerfumeSpecial,
-    togglePerfumeNewArrival,
+      savePerfume,
+      deletePerfume,
+      togglePerfumeSpecial,
+      bulkSetPerfumesSpecial,
+      togglePerfumeNewArrival,
     importStarterCatalogue,
     overwritePerfumesCatalogue,
     bulkApplyAutoDecants,
@@ -759,7 +761,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [inventorySearch, setInventorySearch] = useState('');
   const [inventoryFilter, setInventoryFilter] = useState<InventoryFilter>('all');
   const [inventorySort, setInventorySort] = useState<InventorySort>('name-asc');
-  const [inventoryVisibleCount, setInventoryVisibleCount] = useState(40);
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [inventoryPageSize, setInventoryPageSize] = useState(25);
   const [confirmDeletePerfumeId, setConfirmDeletePerfumeId] = useState<string | null>(null);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [importingStarter, setImportingStarter] = useState(false);
@@ -811,14 +814,32 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [exclusiveCustomRowIds, setExclusiveCustomRowIds] = useState<Record<string, boolean>>({});
   const [savingExclusiveSpecial, setSavingExclusiveSpecial] = useState(false);
   const [applyingBulkSpecial, setApplyingBulkSpecial] = useState(false);
+  const [addingAllSpecials, setAddingAllSpecials] = useState(false);
+  const [removingAllSpecials, setRemovingAllSpecials] = useState(false);
+  const [confirmRemoveAllSpecials, setConfirmRemoveAllSpecials] = useState(false);
   const [bulkSpecialType, setBulkSpecialType] =
     useState<SpecialDiscountType>('percentage');
   const [bulkSpecialDiscount, setBulkSpecialDiscount] = useState('20');
   const [customDurationDays, setCustomDurationDays] = useState('7');
+  const [specialListSearch, setSpecialListSearch] = useState('');
+  const [specialListPage, setSpecialListPage] = useState(1);
+  const [specialListPageSize, setSpecialListPageSize] = useState(20);
   const [specialPickerSearch, setSpecialPickerSearch] = useState('');
-  const [specialPickerVisibleCount, setSpecialPickerVisibleCount] = useState(24);
+  const [specialPickerPage, setSpecialPickerPage] = useState(1);
+  const [specialPickerPageSize, setSpecialPickerPageSize] = useState(24);
+  const [newArrivalListPage, setNewArrivalListPage] = useState(1);
   const [newArrivalPickerSearch, setNewArrivalPickerSearch] = useState('');
+  const [newArrivalPickerPage, setNewArrivalPickerPage] = useState(1);
+  const [couponsPage, setCouponsPage] = useState(1);
+  const [combosPage, setCombosPage] = useState(1);
+  const [layeringPage, setLayeringPage] = useState(1);
+  const [hampersPage, setHampersPage] = useState(1);
+  const [referralsPage, setReferralsPage] = useState(1);
+  const [referralSalesPage, setReferralSalesPage] = useState(1);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditPageSize, setAuditPageSize] = useState(20);
   const deferredInventorySearch = useDeferredValue(inventorySearch);
+  const deferredSpecialListSearch = useDeferredValue(specialListSearch);
   const deferredSpecialPickerSearch = useDeferredValue(specialPickerSearch);
   const deferredNewArrivalPickerSearch = useDeferredValue(newArrivalPickerSearch);
   const [discountEdits, setDiscountEdits] = useState<
@@ -1038,6 +1059,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     [livePerfumes]
   );
 
+  const filteredSpecialPerfumes = useMemo(() => {
+    const q = deferredSpecialListSearch.trim().toLowerCase();
+    if (!q) return specialPerfumes;
+    return specialPerfumes.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q) ||
+        (p.specialLabel ?? '').toLowerCase().includes(q)
+    );
+  }, [specialPerfumes, deferredSpecialListSearch]);
+
+  useEffect(() => {
+    setSpecialListPage(1);
+  }, [deferredSpecialListSearch]);
+
+  const {
+    pageItems: paginatedSpecialPerfumes,
+    safePage: safeSpecialListPage,
+  } = useMemo(
+    () => paginateItems(filteredSpecialPerfumes, specialListPage, specialListPageSize),
+    [filteredSpecialPerfumes, specialListPage, specialListPageSize]
+  );
+
   const unboxedPerfumes = useMemo(
     () => livePerfumes.filter((p) => Boolean(p.isUnboxed)),
     [livePerfumes]
@@ -1238,12 +1283,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }, [livePerfumes, deferredSpecialPickerSearch]);
 
   useEffect(() => {
-    setSpecialPickerVisibleCount(24);
+    setSpecialPickerPage(1);
   }, [deferredSpecialPickerSearch]);
 
-  const visibleNonSpecialPerfumes = useMemo(
-    () => nonSpecialPerfumes.slice(0, specialPickerVisibleCount),
-    [nonSpecialPerfumes, specialPickerVisibleCount]
+  const {
+    pageItems: visibleNonSpecialPerfumes,
+    safePage: safeSpecialPickerPage,
+  } = useMemo(
+    () => paginateItems(nonSpecialPerfumes, specialPickerPage, specialPickerPageSize),
+    [nonSpecialPerfumes, specialPickerPage, specialPickerPageSize]
+  );
+
+  const eligibleNonSpecialPerfumes = useMemo(
+    () => nonSpecialPerfumes.filter((p) => getSpecialTargetSizeOption(p.sizes) !== null),
+    [nonSpecialPerfumes]
   );
 
   const nonNewArrivalPerfumes = useMemo(() => {
@@ -1258,6 +1311,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       );
     });
   }, [livePerfumes, deferredNewArrivalPickerSearch]);
+
+  useEffect(() => {
+    setNewArrivalPickerPage(1);
+  }, [deferredNewArrivalPickerSearch]);
+
+  const {
+    pageItems: paginatedNewArrivalPerfumes,
+    safePage: safeNewArrivalListPage,
+  } = useMemo(
+    () => paginateItems(newArrivalPerfumes, newArrivalListPage, 12),
+    [newArrivalPerfumes, newArrivalListPage]
+  );
+
+  const {
+    pageItems: paginatedNonNewArrivalPerfumes,
+    safePage: safeNewArrivalPickerPage,
+  } = useMemo(
+    () => paginateItems(nonNewArrivalPerfumes, newArrivalPickerPage, 20),
+    [nonNewArrivalPerfumes, newArrivalPickerPage]
+  );
 
   const filteredLivePerfumes = useMemo(() => {
     const q = deferredInventorySearch.trim().toLowerCase();
@@ -1311,13 +1384,56 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }, [livePerfumes, deferredInventorySearch, inventoryFilter, inventorySort]);
 
   useEffect(() => {
-    setInventoryVisibleCount(40);
+    setInventoryPage(1);
   }, [deferredInventorySearch, inventoryFilter, inventorySort]);
 
-  const visibleLivePerfumes = useMemo(
-    () => filteredLivePerfumes.slice(0, inventoryVisibleCount),
-    [filteredLivePerfumes, inventoryVisibleCount]
+  const {
+    pageItems: visibleLivePerfumes,
+    safePage: safeInventoryPage,
+  } = useMemo(
+    () => paginateItems(filteredLivePerfumes, inventoryPage, inventoryPageSize),
+    [filteredLivePerfumes, inventoryPage, inventoryPageSize]
   );
+
+  useEffect(() => {
+    setAuditPage(1);
+  }, [auditSearch, auditActorFilter, auditSectionFilter, auditActionFilter]);
+
+  const {
+    pageItems: paginatedAuditLogs,
+    safePage: safeAuditPage,
+  } = useMemo(
+    () => paginateItems(filteredAuditLogs, auditPage, auditPageSize),
+    [filteredAuditLogs, auditPage, auditPageSize]
+  );
+
+  const {
+    pageItems: paginatedCoupons,
+    safePage: safeCouponsPage,
+  } = useMemo(() => paginateItems(coupons, couponsPage, 12), [coupons, couponsPage]);
+
+  const {
+    pageItems: paginatedCombos,
+    safePage: safeCombosPage,
+  } = useMemo(() => paginateItems(liveCombos, combosPage, 12), [liveCombos, combosPage]);
+
+  const {
+    pageItems: paginatedLayeringIdeas,
+    safePage: safeLayeringPage,
+  } = useMemo(
+    () => paginateItems(liveLayeringIdeas, layeringPage, 12),
+    [liveLayeringIdeas, layeringPage]
+  );
+
+  const {
+    pageItems: paginatedHampers,
+    safePage: safeHampersPage,
+  } = useMemo(() => paginateItems(liveHampers, hampersPage, 12), [liveHampers, hampersPage]);
+
+  const {
+    pageItems: paginatedReferrals,
+    safePage: safeReferralsPage,
+  } = useMemo(() => paginateItems(referrals, referralsPage, 15), [referrals, referralsPage]);
 
   const mapFirebaseAuthError = (err: unknown, fallback: string): string => {
     const msg = err instanceof Error ? err.message : String(err);
@@ -1987,6 +2103,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   const handleApplyBulkSpecialDiscount = async () => {
+    if (specialPerfumes.length === 0) return;
     const rawNum = Number(bulkSpecialDiscount || 0);
     const safePct =
       bulkSpecialType === 'percentage'
@@ -1998,26 +2115,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         : 0;
     setApplyingBulkSpecial(true);
     try {
-      await Promise.all(
-        specialPerfumes.map((item) =>
-          togglePerfumeSpecial(
-            item,
-            true,
-            safePct,
-            campaignDraft.badgeText || item.specialLabel || 'Black Friday Special',
-            bulkSpecialType,
-            safeAmt,
-            true
-          )
-        )
-      );
-      await publishCatalogueSnapshot();
+      const result = await bulkSetPerfumesSpecial({
+        perfumes: specialPerfumes,
+        onSpecial: true,
+        specialDiscountPercent: safePct,
+        specialLabel: campaignDraft.badgeText || 'Special Offer',
+        specialDiscountType: bulkSpecialType,
+        specialDiscountAmount: safeAmt,
+      });
       setDiscountEdits({});
       onNotify(
         'Specials Updated',
         bulkSpecialType === 'fixed'
-          ? `Reduced prices by E${safeAmt} across ${specialPerfumes.length} special perfume(s).`
-          : `Applied -${safePct}% across ${specialPerfumes.length} special perfume(s).`
+          ? `Reduced prices by E${safeAmt} across ${result.updatedCount} special perfume(s).`
+          : `Applied -${safePct}% across ${result.updatedCount} special perfume(s).`
       );
     } catch (err) {
       onNotify(
@@ -2026,6 +2137,78 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       );
     } finally {
       setApplyingBulkSpecial(false);
+    }
+  };
+
+  const handleAddAllPerfumesToSpecial = async () => {
+    if (eligibleNonSpecialPerfumes.length === 0) return;
+    const rawNum = Number(bulkSpecialDiscount || 0);
+    const safePct =
+      bulkSpecialType === 'percentage'
+        ? Math.min(90, Math.max(0, Number.isFinite(rawNum) && rawNum > 0 ? rawNum : 20))
+        : 0;
+    const safeAmt =
+      bulkSpecialType === 'fixed'
+        ? Math.min(
+          50000,
+          Math.max(0, Number.isFinite(rawNum) && rawNum > 0 ? Math.round(rawNum * 100) / 100 : 100)
+        )
+        : 0;
+    const targetPerfumes = eligibleNonSpecialPerfumes;
+    const decantOnlySkipped = nonSpecialPerfumes.length - targetPerfumes.length;
+    setAddingAllSpecials(true);
+    try {
+      const result = await bulkSetPerfumesSpecial({
+        perfumes: targetPerfumes,
+        onSpecial: true,
+        specialDiscountPercent: safePct,
+        specialLabel: campaignDraft.badgeText || 'Special Offer',
+        specialDiscountType: bulkSpecialType,
+        specialDiscountAmount: safeAmt,
+      });
+      const discountLabel =
+        bulkSpecialType === 'fixed' ? `-E${safeAmt} off` : `-${safePct}% off`;
+      onNotify(
+        'Added All to Specials',
+        `Added ${result.updatedCount} perfume(s) on special (${discountLabel})${
+          decantOnlySkipped > 0 ? ` · ${decantOnlySkipped} decant-only skipped` : ''
+        }.`
+      );
+    } catch (err) {
+      onNotify(
+        'Bulk Add Failed',
+        extractReadableError(err, 'Could not add all perfumes to specials.')
+      );
+    } finally {
+      setAddingAllSpecials(false);
+    }
+  };
+
+  const handleRemoveAllPerfumesFromSpecial = async () => {
+    if (specialPerfumes.length === 0) return;
+    setRemovingAllSpecials(true);
+    try {
+      const result = await bulkSetPerfumesSpecial({
+        perfumes: specialPerfumes,
+        onSpecial: false,
+        specialDiscountPercent: 0,
+        specialLabel: '',
+        specialDiscountType: 'percentage',
+        specialDiscountAmount: 0,
+      });
+      setDiscountEdits({});
+      setConfirmRemoveAllSpecials(false);
+      onNotify(
+        'Specials Cleared',
+        `Removed ${result.updatedCount} perfume(s) from specials.`
+      );
+    } catch (err) {
+      onNotify(
+        'Bulk Remove Failed',
+        extractReadableError(err, 'Could not remove all perfumes from specials.')
+      );
+    } finally {
+      setRemovingAllSpecials(false);
     }
   };
 
@@ -4224,28 +4407,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
                     ))}
 
-                    {visibleLivePerfumes.length < filteredLivePerfumes.length && (
-                      <div className="pt-3 flex flex-wrap items-center justify-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setInventoryVisibleCount((prev) =>
-                              Math.min(prev + 40, filteredLivePerfumes.length)
-                            )
-                          }
-                          className="px-5 py-2.5 rounded-full border border-[#0A0A0A] text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors text-xs font-semibold uppercase tracking-wider tabular-nums"
-                        >
-                          Show 40 More Perfumes ({visibleLivePerfumes.length} / {filteredLivePerfumes.length} shown)
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setInventoryVisibleCount(filteredLivePerfumes.length)}
-                          className="px-4 py-2.5 rounded-full border border-[#D4D4D4] text-[#525252] hover:border-[#0A0A0A] hover:text-[#0A0A0A] transition-colors text-xs font-medium"
-                        >
-                          Show All
-                        </button>
-                      </div>
-                    )}
+                    <AdminPaginationBar
+                      currentPage={safeInventoryPage}
+                      totalItems={filteredLivePerfumes.length}
+                      pageSize={inventoryPageSize}
+                      onPageChange={setInventoryPage}
+                      itemLabel="perfumes"
+                      pageSizeOptions={[25, 50, 100]}
+                      onPageSizeChange={setInventoryPageSize}
+                      className="rounded-2xl border border-[#E5E5E5]"
+                    />
                   </div>
                 )}
               </div>
@@ -5705,7 +5876,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 </div>
                                 <button
                                   type="button"
-                                  disabled={applyingBulkSpecial}
+                                  disabled={applyingBulkSpecial || removingAllSpecials}
                                   onClick={handleApplyBulkSpecialDiscount}
                                   className="px-3.5 py-1.5 bg-[#0A0A0A] text-white disabled:opacity-50 rounded-full text-xs font-semibold whitespace-nowrap"
                                 >
@@ -5715,9 +5886,71 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       ? 'Apply -E to All'
                                       : 'Apply % to All'}
                                 </button>
+                                {confirmRemoveAllSpecials ? (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={removingAllSpecials}
+                                      onClick={() => void handleRemoveAllPerfumesFromSpecial()}
+                                      className="px-3 py-1.5 bg-[#DC2626] hover:bg-[#B91C1C] text-white disabled:opacity-50 rounded-full text-xs font-semibold whitespace-nowrap"
+                                    >
+                                      {removingAllSpecials
+                                        ? 'Removing...'
+                                        : `Confirm Remove (${specialPerfumes.length})`}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={removingAllSpecials}
+                                      onClick={() => setConfirmRemoveAllSpecials(false)}
+                                      className="px-2.5 py-1.5 border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] rounded-full text-xs font-medium text-[#525252]"
+                                    >
+                                      Cancel
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={applyingBulkSpecial || removingAllSpecials}
+                                    onClick={() => setConfirmRemoveAllSpecials(true)}
+                                    className="px-3 py-1.5 border border-[#D4D4D4] bg-white hover:border-[#DC2626] hover:text-[#DC2626] disabled:opacity-50 rounded-full text-xs font-semibold whitespace-nowrap transition-colors"
+                                  >
+                                    Remove All
+                                  </button>
+                                )}
                               </div>
                             )}
                           </div>
+
+                          {specialPerfumes.length > 0 && (
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                              <div className="relative w-full sm:w-72">
+                                <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={specialListSearch}
+                                  onChange={(e) => setSpecialListSearch(e.target.value)}
+                                  placeholder="Search perfumes on special by name, brand, category..."
+                                  aria-label="Search perfumes on special"
+                                  className="w-full pl-8 pr-8 py-2 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl text-xs text-[#0A0A0A] focus:outline-none focus:bg-white focus:border-[#0A0A0A]"
+                                />
+                                {specialListSearch && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSpecialListSearch('')}
+                                    aria-label="Clear special perfume search"
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#0A0A0A]"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                              <span className="text-xs text-[#525252] tabular-nums">
+                                {specialListSearch.trim()
+                                  ? `${filteredSpecialPerfumes.length} matching of ${specialPerfumes.length} on special`
+                                  : `${specialPerfumes.length} perfume${specialPerfumes.length === 1 ? '' : 's'} currently on special`}
+                              </span>
+                            </div>
+                          )}
 
                           {specialPerfumes.some((s) => s.availability === 'Out of Stock') && (
                             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
@@ -5731,9 +5964,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <p className="text-sm text-[#525252] py-4">
                               No perfumes are marked on special yet. Select perfumes below to add them to your Specials list.
                             </p>
+                          ) : filteredSpecialPerfumes.length === 0 ? (
+                            <div className="p-6 border border-dashed border-[#D4D4D4] rounded-2xl text-center space-y-2">
+                              <p className="text-sm font-semibold text-[#0A0A0A]">
+                                No special perfumes match &ldquo;{specialListSearch.trim()}&rdquo;
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => setSpecialListSearch('')}
+                                className="px-4 py-1.5 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A]"
+                              >
+                                Clear Search
+                              </button>
+                            </div>
                           ) : (
                             <div className="space-y-3">
-                              {specialPerfumes.map((p) => {
+                              {paginatedSpecialPerfumes.map((p) => {
                                 const savedType: SpecialDiscountType =
                                   p.specialDiscountType === 'fixed' ? 'fixed' : 'percentage';
                                 const savedValue =
@@ -5999,25 +6245,124 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </div>
                                 );
                               })}
+
+                              <AdminPaginationBar
+                                currentPage={safeSpecialListPage}
+                                totalItems={filteredSpecialPerfumes.length}
+                                pageSize={specialListPageSize}
+                                onPageChange={setSpecialListPage}
+                                itemLabel="special perfumes"
+                                pageSizeOptions={[15, 20, 50]}
+                                onPageSizeChange={setSpecialListPageSize}
+                                className="rounded-2xl border border-[#E5E5E5]"
+                              />
                             </div>
                           )}
                         </div>
 
                         {/* Add More to Specials */}
                         <div className="bg-white border border-[#E5E5E5] rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
-                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <h3 className="text-xl font-bold text-[#0A0A0A]">
-                              Add Perfumes to Specials ({nonSpecialPerfumes.length})
-                            </h3>
-                            <div className="relative w-full sm:w-56">
-                              <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
-                              <input
-                                type="text"
-                                value={specialPickerSearch}
-                                onChange={(e) => setSpecialPickerSearch(e.target.value)}
-                                placeholder="Search fragrances..."
-                                className="w-full pl-8 pr-3 py-1.5 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
-                              />
+                          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                            <div>
+                              <h3 className="text-xl font-bold text-[#0A0A0A]">
+                                Add Perfumes to Specials ({nonSpecialPerfumes.length})
+                              </h3>
+                              <p className="text-xs text-[#666666]">
+                                Add individual bottles below or add every full-bottle perfume at once using your chosen discount.
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="relative w-full sm:w-52">
+                                <Search className="w-3.5 h-3.5 text-[#737373] absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                  type="text"
+                                  value={specialPickerSearch}
+                                  onChange={(e) => setSpecialPickerSearch(e.target.value)}
+                                  placeholder="Search fragrances..."
+                                  className="w-full pl-8 pr-3 py-1.5 bg-[#F6F6F7] border border-[#E5E5E5] rounded-xl text-xs focus:outline-none focus:border-[#0A0A0A]"
+                                />
+                              </div>
+
+                              <div
+                                className="inline-flex rounded-full border border-[#D4D4D4] bg-[#F6F6F7] p-0.5 text-[11px] font-bold"
+                                role="group"
+                                aria-label="Discount mode for adding specials"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setBulkSpecialType('percentage');
+                                    if (bulkSpecialDiscount === '100') {
+                                      setBulkSpecialDiscount('20');
+                                    }
+                                  }}
+                                  className={`px-2.5 py-1 rounded-full transition-colors ${
+                                    bulkSpecialType === 'percentage'
+                                      ? 'bg-[#0A0A0A] text-white'
+                                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                                  }`}
+                                >
+                                  % Off
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setBulkSpecialType('fixed');
+                                    if (bulkSpecialDiscount === '20') {
+                                      setBulkSpecialDiscount('100');
+                                    }
+                                  }}
+                                  className={`px-2.5 py-1 rounded-full transition-colors ${
+                                    bulkSpecialType === 'fixed'
+                                      ? 'bg-[#0A0A0A] text-white'
+                                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                                  }`}
+                                >
+                                  -E Off
+                                </button>
+                              </div>
+
+                              <div className="inline-flex items-center">
+                                {bulkSpecialType === 'fixed' && (
+                                  <span className="text-xs font-bold text-[#525252] mr-1">
+                                    -E
+                                  </span>
+                                )}
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={bulkSpecialType === 'percentage' ? 90 : 50000}
+                                  step={1}
+                                  value={bulkSpecialDiscount}
+                                  onChange={(e) => setBulkSpecialDiscount(e.target.value)}
+                                  className="w-16 px-2 py-1.5 border border-[#D4D4D4] rounded-xl text-xs text-center tabular-nums"
+                                  aria-label={
+                                    bulkSpecialType === 'fixed'
+                                      ? 'Special price reduction amount when adding'
+                                      : 'Special discount percentage when adding'
+                                  }
+                                />
+                                {bulkSpecialType === 'percentage' && (
+                                  <span className="text-xs font-bold text-[#525252] ml-1">
+                                    %
+                                  </span>
+                                )}
+                              </div>
+
+                              <button
+                                type="button"
+                                disabled={
+                                  addingAllSpecials || eligibleNonSpecialPerfumes.length === 0
+                                }
+                                onClick={() => void handleAddAllPerfumesToSpecial()}
+                                className="px-4 py-1.5 rounded-full bg-[#FACC15] hover:bg-[#EAB308] text-[#0A0A0A] disabled:opacity-40 disabled:cursor-not-allowed text-xs font-bold whitespace-nowrap transition-colors"
+                              >
+                                {addingAllSpecials
+                                  ? 'Adding All...'
+                                  : specialPickerSearch.trim()
+                                    ? `+ Add All Matching (${eligibleNonSpecialPerfumes.length})`
+                                    : `+ Add All Perfumes (${eligibleNonSpecialPerfumes.length})`}
+                              </button>
                             </div>
                           </div>
 
@@ -6116,22 +6461,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   );
                                 })}
                               </div>
-                              {nonSpecialPerfumes.length > specialPickerVisibleCount && (
-                                <div className="flex items-center justify-between pt-1">
-                                  <span className="text-[11px] text-[#666666] tabular-nums">
-                                    Showing {visibleNonSpecialPerfumes.length} of {nonSpecialPerfumes.length} perfumes
-                                  </span>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSpecialPickerVisibleCount((prev) => prev + 24)
-                                    }
-                                    className="px-4 py-1.5 rounded-full border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] transition-colors"
-                                  >
-                                    Show More (+24)
-                                  </button>
-                                </div>
-                              )}
+                              <AdminPaginationBar
+                                currentPage={safeSpecialPickerPage}
+                                totalItems={nonSpecialPerfumes.length}
+                                pageSize={specialPickerPageSize}
+                                onPageChange={setSpecialPickerPage}
+                                itemLabel="perfumes"
+                                pageSizeOptions={[12, 24, 48]}
+                                onPageSizeChange={setSpecialPickerPageSize}
+                                className="rounded-2xl border border-[#E5E5E5]"
+                              />
                             </div>
                           )}
                         </div>
@@ -6150,8 +6489,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </div>
 
                           {newArrivalPerfumes.length > 0 && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                              {newArrivalPerfumes.map((p) => (
+                            <div className="space-y-3">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {paginatedNewArrivalPerfumes.map((p) => (
                                 <div
                                   key={`na-${p.id}`}
                                   className="p-3 bg-[#F7F7F8] border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3"
@@ -6193,6 +6533,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </button>
                                 </div>
                               ))}
+                              </div>
+                              <AdminPaginationBar
+                                currentPage={safeNewArrivalListPage}
+                                totalItems={newArrivalPerfumes.length}
+                                pageSize={12}
+                                onPageChange={setNewArrivalListPage}
+                                itemLabel="new arrivals"
+                                className="rounded-2xl border border-[#E5E5E5]"
+                              />
                             </div>
                           )}
 
@@ -6220,49 +6569,59 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   : 'Every perfume in your catalogue is currently marked as a New Arrival.'}
                               </p>
                             ) : (
-                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[320px] overflow-y-auto pr-1">
-                                {nonNewArrivalPerfumes.slice(0, 30).map((p) => (
-                                  <div
-                                    key={`add-na-${p.id}`}
-                                    className="p-3 border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3 hover:border-[#0A0A0A]/40 transition-colors"
-                                  >
-                                    <div className="flex items-center gap-2.5 min-w-0">
-                                      <div className="w-10 h-10 bg-white border border-[#F0F0F0] rounded-lg shrink-0 overflow-hidden">
-                                        <ResilientImage
-                                          src={p.image}
-                                          alt={p.name}
-                                          loading="lazy"
-                                          variant="thumb"
-                                          className="w-full h-full object-cover saturate-[1.12]"
-                                        />
-                                      </div>
-                                      <div className="min-w-0">
-                                        <p className="text-[10px] uppercase tracking-wider text-[#666666]">
-                                          {p.brand}
-                                        </p>
-                                        <p className="text-sm font-bold text-[#0A0A0A] truncate">
-                                          {p.name}
-                                        </p>
-                                      </div>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        const persistPromise = togglePerfumeNewArrival(p, true);
-                                        onNotify('Added', `${p.name} marked as New Arrival.`);
-                                        void persistPromise.catch((err) => {
-                                          onNotify(
-                                            'Update Failed',
-                                            extractReadableError(err, 'Could not mark New Arrival.')
-                                          );
-                                        });
-                                      }}
-                                      className="px-3 py-1.5 bg-[#0A0A0A] text-[#FACC15] rounded-full text-xs font-semibold shrink-0 hover:bg-[#262626]"
+                              <div className="space-y-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
+                                  {paginatedNonNewArrivalPerfumes.map((p) => (
+                                    <div
+                                      key={`add-na-${p.id}`}
+                                      className="p-3 border border-[#E5E5E5] rounded-2xl flex items-center justify-between gap-3 hover:border-[#0A0A0A]/40 transition-colors"
                                     >
-                                      + New Arrival
-                                    </button>
-                                  </div>
-                                ))}
+                                      <div className="flex items-center gap-2.5 min-w-0">
+                                        <div className="w-10 h-10 bg-white border border-[#F0F0F0] rounded-lg shrink-0 overflow-hidden">
+                                          <ResilientImage
+                                            src={p.image}
+                                            alt={p.name}
+                                            loading="lazy"
+                                            variant="thumb"
+                                            className="w-full h-full object-cover saturate-[1.12]"
+                                          />
+                                        </div>
+                                        <div className="min-w-0">
+                                          <p className="text-[10px] uppercase tracking-wider text-[#666666]">
+                                            {p.brand}
+                                          </p>
+                                          <p className="text-sm font-bold text-[#0A0A0A] truncate">
+                                            {p.name}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const persistPromise = togglePerfumeNewArrival(p, true);
+                                          onNotify('Added', `${p.name} marked as New Arrival.`);
+                                          void persistPromise.catch((err) => {
+                                            onNotify(
+                                              'Update Failed',
+                                              extractReadableError(err, 'Could not mark New Arrival.')
+                                            );
+                                          });
+                                        }}
+                                        className="px-3 py-1.5 bg-[#0A0A0A] text-[#FACC15] rounded-full text-xs font-semibold shrink-0 hover:bg-[#262626]"
+                                      >
+                                        + New Arrival
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                                <AdminPaginationBar
+                                  currentPage={safeNewArrivalPickerPage}
+                                  totalItems={nonNewArrivalPerfumes.length}
+                                  pageSize={20}
+                                  onPageChange={setNewArrivalPickerPage}
+                                  itemLabel="perfumes"
+                                  className="rounded-2xl border border-[#E5E5E5]"
+                                />
                               </div>
                             )}
                           </div>
@@ -6479,7 +6838,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {coupons.map((coupon) => (
+                      {paginatedCoupons.map((coupon) => (
                         <div
                           key={coupon.code}
                           className="p-4 border border-[#E5E5E5] bg-[#F7F7F8] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -6622,6 +6981,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </div>
                         </div>
                       ))}
+                      <AdminPaginationBar
+                        currentPage={safeCouponsPage}
+                        totalItems={coupons.length}
+                        pageSize={12}
+                        onPageChange={setCouponsPage}
+                        itemLabel="coupons"
+                        className="rounded-2xl border border-[#E5E5E5]"
+                      />
                     </div>
                   )}
                 </div>
@@ -6961,7 +7328,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {liveCombos.map((combo) => (
+                        {paginatedCombos.map((combo) => (
                           <div
                             key={combo.id}
                             className="p-4 border border-[#E5E5E5] bg-[#F7F7F8] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -7063,6 +7430,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </div>
                           </div>
                         ))}
+                        <AdminPaginationBar
+                          currentPage={safeCombosPage}
+                          totalItems={liveCombos.length}
+                          pageSize={12}
+                          onPageChange={setCombosPage}
+                          itemLabel="combo deals"
+                          className="rounded-2xl border border-[#E5E5E5]"
+                        />
                       </div>
                     )}
                   </div>
@@ -7261,7 +7636,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {liveLayeringIdeas.map((idea) => (
+                        {paginatedLayeringIdeas.map((idea) => (
                           <div
                             key={idea.id}
                             className="p-4 border border-[#E5E5E5] bg-[#F7F7F8] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -7360,6 +7735,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </div>
                           </div>
                         ))}
+                        <AdminPaginationBar
+                          currentPage={safeLayeringPage}
+                          totalItems={liveLayeringIdeas.length}
+                          pageSize={12}
+                          onPageChange={setLayeringPage}
+                          itemLabel="layering ideas"
+                          className="rounded-2xl border border-[#E5E5E5]"
+                        />
                       </div>
                     )}
                   </div>
@@ -7647,7 +8030,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
                     ) : (
                       <div className="space-y-3">
-                        {liveHampers.map((hamper) => (
+                        {paginatedHampers.map((hamper) => (
                           <div
                             key={hamper.id}
                             className="p-4 border border-[#E5E5E5] bg-[#F7F7F8] rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-4"
@@ -7758,6 +8141,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </div>
                           </div>
                         ))}
+                        <AdminPaginationBar
+                          currentPage={safeHampersPage}
+                          totalItems={liveHampers.length}
+                          pageSize={12}
+                          onPageChange={setHampersPage}
+                          itemLabel="hampers"
+                          className="rounded-2xl border border-[#E5E5E5]"
+                        />
                       </div>
                     )}
                   </div>
@@ -8678,7 +9069,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-3">
-                          {referrals.map((refItem) => {
+                          {paginatedReferrals.map((refItem) => {
                             const stats = referralSummaryStats.byCode.get(refItem.code) ?? {
                               orders: 0,
                               sales: 0,
@@ -8894,6 +9285,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                             );
                           })}
+                          <AdminPaginationBar
+                            currentPage={safeReferralsPage}
+                            totalItems={referrals.length}
+                            pageSize={15}
+                            onPageChange={setReferralsPage}
+                            itemLabel="referral codes"
+                            className="rounded-2xl border border-[#E5E5E5]"
+                          />
                         </div>
                       )}
                     </div>
@@ -9166,7 +9565,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </div>
                       ) : (
                         <div className="space-y-3">
-                          {filteredReferralSales.map((sale: ReferralSale) => {
+                          {paginateItems(filteredReferralSales, referralSalesPage, 20).pageItems.map((sale: ReferralSale) => {
                             const statusBadge =
                               sale.commissionStatus === 'paid'
                                 ? 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]'
@@ -9375,6 +9774,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                             );
                           })}
+                          <AdminPaginationBar
+                            currentPage={referralSalesPage}
+                            totalItems={filteredReferralSales.length}
+                            pageSize={20}
+                            onPageChange={setReferralSalesPage}
+                            itemLabel="referral sales"
+                            className="rounded-2xl border border-[#E5E5E5]"
+                          />
                         </div>
                       )}
                     </div>
@@ -9528,7 +9935,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {filteredAuditLogs.map((entry: AuditLogEntry) => {
+                      {paginatedAuditLogs.map((entry: AuditLogEntry) => {
                         const actionBadgeClass =
                           entry.action === 'create'
                             ? 'bg-[#DCFCE7] text-[#166534] border-[#BBF7D0]'
@@ -9623,6 +10030,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </div>
                         );
                       })}
+                      <AdminPaginationBar
+                        currentPage={safeAuditPage}
+                        totalItems={filteredAuditLogs.length}
+                        pageSize={auditPageSize}
+                        onPageChange={setAuditPage}
+                        itemLabel="audit entries"
+                        pageSizeOptions={[20, 40, 80]}
+                        onPageSizeChange={setAuditPageSize}
+                        className="rounded-2xl border border-[#E5E5E5]"
+                      />
                     </div>
                   )}
                 </div>

@@ -39,6 +39,7 @@ import {
   formatFileSizeKb,
   preparePopUploadFile,
 } from '../utils/popAttachment';
+import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import { ArabianExpensesImportModal } from './ArabianExpensesImportModal';
 
 interface AdminExpensesPanelProps {
@@ -238,6 +239,8 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
   const [filterCategory, setFilterCategory] = useState<'all' | ExpenseCategory>('all');
   const [filterScope, setFilterScope] = useState<'all' | ExpenseBranchScope>('all');
   const [filterMonth, setFilterMonth] = useState('');
+  const [expensesPage, setExpensesPage] = useState(1);
+  const [expensesPageSize, setExpensesPageSize] = useState(25);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Year-End Confirmation State
@@ -619,6 +622,18 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
       );
     });
   }, [businessExpenses, filterCategory, filterScope, filterMonth, searchQuery]);
+
+  useEffect(() => {
+    setExpensesPage(1);
+  }, [filterCategory, filterScope, filterMonth, searchQuery]);
+
+  const {
+    pageItems: paginatedExpenses,
+    safePage: safeExpensesPage,
+  } = useMemo(
+    () => paginateItems(filteredExpenses, expensesPage, expensesPageSize),
+    [filteredExpenses, expensesPage, expensesPageSize]
+  );
 
   const stats = useMemo(() => {
     let totalAll = 0;
@@ -1779,8 +1794,9 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#F0F0F0]">
-              {filteredExpenses.map((exp) => {
+            <>
+              <div className="divide-y divide-[#F0F0F0]">
+                {paginatedExpenses.map((exp) => {
                 const expYear = Number((exp.expenseDate || '').slice(0, 4));
                 const expLocked = Number.isFinite(expYear) && confirmedYearSet.has(expYear);
                 const hasPop = Boolean(exp.popFileName || exp.popUrl);
@@ -1930,7 +1946,17 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
                   </div>
                 );
               })}
-            </div>
+              </div>
+              <AdminPaginationBar
+                currentPage={safeExpensesPage}
+                totalItems={filteredExpenses.length}
+                pageSize={expensesPageSize}
+                onPageChange={setExpensesPage}
+                itemLabel="expenses"
+                pageSizeOptions={[25, 50, 100]}
+                onPageSizeChange={setExpensesPageSize}
+              />
+            </>
           )}
         </div>
       </div>

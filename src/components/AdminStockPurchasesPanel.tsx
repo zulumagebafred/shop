@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
+import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import {
   BranchId,
   FragranceProduct,
@@ -342,6 +343,9 @@ export const AdminStockPurchasesPanel: React.FC<AdminStockPurchasesPanelProps> =
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerBranchFilter, setLedgerBranchFilter] = useState<'all' | BranchId>('all');
   const [ledgerKindFilter, setLedgerKindFilter] = useState<'all' | 'perfume' | 'supply'>('all');
+  const [suppliesPage, setSuppliesPage] = useState(1);
+  const [purchasesPage, setPurchasesPage] = useState(1);
+  const [purchasesPageSize, setPurchasesPageSize] = useState(25);
   const [confirmDeletePurchaseId, setConfirmDeletePurchaseId] = useState<string | null>(null);
 
   const perfumeOptions: SearchablePerfumeOption[] = useMemo(
@@ -436,6 +440,30 @@ export const AdminStockPurchasesPanel: React.FC<AdminStockPurchasesPanelProps> =
       );
     });
   }, [stockPurchases, ledgerSearch, ledgerBranchFilter, ledgerKindFilter]);
+
+  React.useEffect(() => {
+    setSuppliesPage(1);
+  }, [supplySearch, supplyFilter]);
+
+  React.useEffect(() => {
+    setPurchasesPage(1);
+  }, [ledgerSearch, ledgerBranchFilter, ledgerKindFilter]);
+
+  const {
+    pageItems: paginatedSupplies,
+    safePage: safeSuppliesPage,
+  } = useMemo(
+    () => paginateItems(filteredSupplies, suppliesPage, 20),
+    [filteredSupplies, suppliesPage]
+  );
+
+  const {
+    pageItems: paginatedPurchases,
+    safePage: safePurchasesPage,
+  } = useMemo(
+    () => paginateItems(filteredPurchases, purchasesPage, purchasesPageSize),
+    [filteredPurchases, purchasesPage, purchasesPageSize]
+  );
 
   // --- File Selection for AI Scanner ---
   const handleInvoiceFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -2048,8 +2076,9 @@ export const AdminStockPurchasesPanel: React.FC<AdminStockPurchasesPanelProps> =
                   </p>
                 </div>
               ) : (
-                <div className="divide-y divide-[#F0F0F0]">
-                  {filteredSupplies.map((item) => {
+                <>
+                  <div className="divide-y divide-[#F0F0F0]">
+                    {paginatedSupplies.map((item) => {
                     const manzQty = item.branchStock?.manzini ?? 0;
                     const mbaQty = item.branchStock?.mbabane ?? 0;
                     const totalQty = manzQty + mbaQty;
@@ -2203,7 +2232,15 @@ export const AdminStockPurchasesPanel: React.FC<AdminStockPurchasesPanelProps> =
                       </div>
                     );
                   })}
-                </div>
+                  </div>
+                  <AdminPaginationBar
+                    currentPage={safeSuppliesPage}
+                    totalItems={filteredSupplies.length}
+                    pageSize={20}
+                    onPageChange={setSuppliesPage}
+                    itemLabel="supply items"
+                  />
+                </>
               )}
             </div>
           </div>
@@ -2609,8 +2646,9 @@ export const AdminStockPurchasesPanel: React.FC<AdminStockPurchasesPanelProps> =
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[#F0F0F0]">
-              {filteredPurchases.map((row) => (
+            <>
+              <div className="divide-y divide-[#F0F0F0]">
+                {paginatedPurchases.map((row) => (
                 <div
                   key={row.id}
                   className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#FAFAFB]"
@@ -2683,7 +2721,17 @@ export const AdminStockPurchasesPanel: React.FC<AdminStockPurchasesPanelProps> =
                   </div>
                 </div>
               ))}
-            </div>
+              </div>
+              <AdminPaginationBar
+                currentPage={safePurchasesPage}
+                totalItems={filteredPurchases.length}
+                pageSize={purchasesPageSize}
+                onPageChange={setPurchasesPage}
+                itemLabel="stock purchases"
+                pageSizeOptions={[25, 50, 100]}
+                onPageSizeChange={setPurchasesPageSize}
+              />
+            </>
           )}
         </div>
       )}
