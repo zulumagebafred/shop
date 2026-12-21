@@ -71,7 +71,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
     priceRange !== 'all' ? getBestPriceOptionForRange(product, priceRange) : null;
   const selectedSizeOption =
     selectedSize !== 'All'
-      ? availableSizes.find((s) => s.size.trim() === selectedSize) ?? null
+      ? availableSizes.find(
+          (s) => s.size.trim().toLowerCase() === selectedSize.trim().toLowerCase()
+        ) ?? null
       : null;
   const selectedOriginal = selectedSizeOption?.price ?? null;
   const selectedEffective = selectedSizeOption

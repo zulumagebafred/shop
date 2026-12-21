@@ -9,7 +9,10 @@ import {
   matchesHouseBrand,
 } from '../data/catalogue';
 import {
+  doesPriceMatchRange,
+  getBestPriceOptionForRange,
   getProductPriceSummary,
+  getSizeEffectivePrice,
   matchesPriceRange,
 } from '../utils/pricing';
 import { SEASON_OPTIONS, getProductSeasons } from '../utils/seasons';
@@ -200,9 +203,14 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
     const sizeSet = new Set<string>();
     baseFilteredProducts.forEach((p) => {
       p.sizes.forEach((s) => {
-        if (s.available && s.size.trim()) {
-          sizeSet.add(s.size.trim());
+        if (!s.available || !s.size.trim()) return;
+        if (selectedPriceRange !== 'all') {
+          const { effectivePrice } = getSizeEffectivePrice(p, s);
+          if (!doesPriceMatchRange(effectivePrice, selectedPriceRange)) {
+            return;
+          }
         }
+        sizeSet.add(s.size.trim());
       });
     });
     const sorted = Array.from(sizeSet).sort((a, b) => {
@@ -212,7 +220,7 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
       return a.localeCompare(b);
     });
     return ['All', ...sorted];
-  }, [baseFilteredProducts]);
+  }, [baseFilteredProducts, selectedPriceRange]);
 
   useEffect(() => {
     if (
@@ -225,19 +233,40 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
   }, [baseFilteredProducts.length, selectedSize, sizes, onSizeChange]);
 
   const filteredProducts = useMemo(() => {
+    const normalizedSelectedSize =
+      selectedSize !== 'All' ? selectedSize.trim().toLowerCase() : null;
+
     const list =
-      selectedSize === 'All'
+      normalizedSelectedSize === null
         ? baseFilteredProducts
         : baseFilteredProducts.filter((product) =>
-            product.sizes.some(
-              (s) => s.available && s.size.trim() === selectedSize
-            )
+            product.sizes.some((s) => {
+              if (!s.available || s.size.trim().toLowerCase() !== normalizedSelectedSize) {
+                return false;
+              }
+              if (selectedPriceRange === 'all') return true;
+              const { effectivePrice } = getSizeEffectivePrice(product, s);
+              return doesPriceMatchRange(effectivePrice, selectedPriceRange);
+            })
           );
 
     if (sortBy === 'price-asc' || sortBy === 'price-desc') {
       const priceMap = new Map<string, number | null>();
       for (const item of list) {
-        priceMap.set(item.id, getProductPriceSummary(item).highestEffective);
+        let sortPrice: number | null = null;
+        if (normalizedSelectedSize !== null) {
+          const sizeObj =
+            item.sizes.find(
+              (s) => s.available && s.size.trim().toLowerCase() === normalizedSelectedSize
+            ) ?? null;
+          sortPrice = getSizeEffectivePrice(item, sizeObj).effectivePrice;
+        } else if (selectedPriceRange !== 'all') {
+          sortPrice =
+            getBestPriceOptionForRange(item, selectedPriceRange)?.effectivePrice ?? null;
+        } else {
+          sortPrice = getProductPriceSummary(item).highestEffective;
+        }
+        priceMap.set(item.id, sortPrice);
       }
       return [...list].sort((a, b) => {
         const priceA = priceMap.get(a.id) ?? null;
@@ -250,7 +279,7 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
     }
 
     return list;
-  }, [baseFilteredProducts, selectedSize, sortBy]);
+  }, [baseFilteredProducts, selectedSize, selectedPriceRange, sortBy]);
 
   useEffect(() => {
     setVisibleCount(SHOP_PAGE_SIZE);
@@ -360,7 +389,9 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
               : activeSeasonMeta
               ? `${activeSeasonMeta.scentCue} — crafted for ${activeSeasonMeta.shortLabel.toLowerCase()} wear.`
               : selectedPriceRange !== 'all' && activePriceMeta
-              ? `Showing perfumes with an available decant or bottle option ${activePriceMeta.label.toLowerCase()}.`
+              ? selectedSize !== 'All'
+                ? `Showing ${selectedSize} bottles priced ${activePriceMeta.label.toLowerCase()}.`
+                : `Showing perfumes with an available decant or bottle option ${activePriceMeta.label.toLowerCase()}.`
               : 'Each listing displays the full-bottle price upfront, with travel decants inside.'}
           </p>
         </div>

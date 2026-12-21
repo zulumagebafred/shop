@@ -2,6 +2,7 @@ import {
   BasketItem,
   BasketPriceDelta,
   BasketRevalidationResult,
+  BottleSize,
   ComboDeal,
   Coupon,
   FragranceProduct,
@@ -473,9 +474,22 @@ export function getProductPriceSummary(product: FragranceProduct): {
   };
 }
 
+export function doesPriceMatchRange(
+  price: number | null,
+  priceRange: PriceRangeFilter
+): boolean {
+  if (priceRange === 'all') return true;
+  if (price === null || !Number.isFinite(price)) return false;
+  if (priceRange === 'under-300') return price <= 300;
+  if (priceRange === 'under-500') return price <= 500;
+  if (priceRange === 'under-800') return price <= 800;
+  return price > 800;
+}
+
 export function getBestPriceOptionForRange(
   product: FragranceProduct,
-  priceRange: PriceRangeFilter
+  priceRange: PriceRangeFilter,
+  sizeFilter: BottleSize | 'All' = 'All'
 ): {
   size: string;
   originalPrice: number;
@@ -484,8 +498,17 @@ export function getBestPriceOptionForRange(
 } | null {
   if (priceRange === 'all') return null;
 
+  const normalizedSize =
+    sizeFilter && sizeFilter !== 'All' ? sizeFilter.trim().toLowerCase() : null;
+
   const candidates = product.sizes
-    .filter((s) => s.available && s.price !== null)
+    .filter((s) => {
+      if (!s.available || s.price === null) return false;
+      if (normalizedSize && s.size.trim().toLowerCase() !== normalizedSize) {
+        return false;
+      }
+      return true;
+    })
     .map((s) => {
       const originalPrice = s.price as number;
       const effectivePrice = getEffectiveUnitPrice(
@@ -505,12 +528,7 @@ export function getBestPriceOptionForRange(
         ml: parseVolumeMl(s.size),
       };
     })
-    .filter((entry) => {
-      if (priceRange === 'under-300') return entry.effectivePrice <= 300;
-      if (priceRange === 'under-500') return entry.effectivePrice <= 500;
-      if (priceRange === 'under-800') return entry.effectivePrice <= 800;
-      return entry.effectivePrice > 800;
-    });
+    .filter((entry) => doesPriceMatchRange(entry.effectivePrice, priceRange));
 
   if (candidates.length === 0) return null;
 
@@ -530,10 +548,11 @@ export function getBestPriceOptionForRange(
 
 export function matchesPriceRange(
   product: FragranceProduct,
-  priceRange: PriceRangeFilter
+  priceRange: PriceRangeFilter,
+  sizeFilter: BottleSize | 'All' = 'All'
 ): boolean {
   if (priceRange === 'all') return true;
-  return getBestPriceOptionForRange(product, priceRange) !== null;
+  return getBestPriceOptionForRange(product, priceRange, sizeFilter) !== null;
 }
 
 export function getSizeEffectivePrice(
