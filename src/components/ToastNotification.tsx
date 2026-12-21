@@ -22,7 +22,7 @@ export const ToastNotification: React.FC<ToastNotificationProps> = ({
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 pointer-events-none max-w-sm w-[calc(100vw-2.5rem)]"
+      className="fixed bottom-18 lg:bottom-5 right-4 lg:right-5 z-50 pointer-events-none max-w-sm w-[calc(100vw-2rem)]"
     >
       <AnimatePresence>
         {toast && (

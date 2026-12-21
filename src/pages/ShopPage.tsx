@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Filter, Flame, Package, Search, Sparkles, X } from 'lucide-react';
+import { Filter, Flame, Package, Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
 import { ProductCard } from '../components/ProductCard';
 import { useStore } from '../context/StoreContext';
 import {
@@ -103,6 +103,7 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
   } = useStore();
   const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc'>('featured');
   const [visibleCount, setVisibleCount] = useState<number>(SHOP_PAGE_SIZE);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState<boolean>(false);
   const loadMoreTriggerRef = useRef<HTMLDivElement | null>(null);
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
@@ -359,8 +360,19 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
     ? 'Unisex Fragrances'
     : `${selectedCategory}'s Fragrances`;
 
+  const activeAdvancedFilterCount =
+    (selectedBrand !== 'All' ? 1 : 0) +
+    (selectedPriceRange !== 'all' ? 1 : 0) +
+    (selectedSeason !== 'all' ? 1 : 0) +
+    (selectedSize !== 'All' ? 1 : 0) +
+    (selectedBranchFilter !== 'all' ? 1 : 0) +
+    (onlyUnboxed ? 1 : 0) +
+    (onlySpecials ? 1 : 0) +
+    (onlyNewArrivals ? 1 : 0) +
+    (onlyInStock ? 1 : 0);
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-14 space-y-6 sm:space-y-10">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-12 space-y-5 sm:space-y-8">
       {/* Page Header */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 sm:gap-4 border-b border-[#E5E5E5] pb-5 sm:pb-8">
         <div className="space-y-1.5 sm:space-y-2">
@@ -403,8 +415,8 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-5">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+      <div className="bg-[#F6F6F7] border border-[#E5E5E5] rounded-2xl p-3.5 sm:p-6 space-y-3.5 sm:space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-center">
           {/* Search Input */}
           <div className="lg:col-span-4 relative">
             <Search
@@ -416,22 +428,22 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
               value={searchQuery}
               onChange={(e) => onSearchChange(sanitizeSearchQuery(e.target.value))}
               placeholder="Search name, house, or scent note..."
-              className="w-full pl-10 pr-9 py-2.5 bg-white border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:border-[#0A0A0A]"
+              className="w-full pl-10 pr-10 py-2.5 min-h-[44px] bg-white border border-[#D4D4D4] rounded-xl text-sm text-[#0A0A0A] placeholder:text-[#737373] focus:outline-none focus:border-[#0A0A0A]"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => onSearchChange('')}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#0A0A0A]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-[#737373] hover:text-[#0A0A0A]"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          {/* Fragrance Category Segmented Control */}
-          <div className="lg:col-span-5 flex flex-wrap items-center gap-1.5">
+          {/* Fragrance Category Segmented Control (horizontal swipe on mobile) */}
+          <div className="lg:col-span-5 flex items-center gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible pb-0.5 sm:pb-0">
             {categories.map((cat) => {
               const active = selectedCategory === cat;
               return (
@@ -439,7 +451,7 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
                   key={cat}
                   type="button"
                   onClick={() => onCategoryChange(cat)}
-                  className={`relative px-3.5 py-2 rounded-full text-xs font-medium border transition-colors whitespace-nowrap shrink-0 overflow-hidden ${
+                  className={`relative px-3.5 py-2 min-h-[38px] rounded-full text-xs font-medium border transition-colors whitespace-nowrap shrink-0 overflow-hidden ${
                     active
                       ? 'text-white border-[#0A0A0A]'
                       : 'bg-white text-[#525252] border-[#D4D4D4] hover:border-[#0A0A0A] hover:text-[#0A0A0A]'
@@ -458,8 +470,8 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
             })}
           </div>
 
-          {/* Brand Select */}
-          <div className="lg:col-span-3">
+          {/* Brand Select (Desktop inline; inside expandable filter drawer on mobile) */}
+          <div className="hidden lg:block lg:col-span-3">
             <label htmlFor="brand-filter" className="sr-only">
               Filter by brand
             </label>
@@ -489,6 +501,166 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
             </select>
           </div>
         </div>
+
+        {/* Mobile Compact Filter Trigger + Sort Bar */}
+        <div className="flex lg:hidden items-center justify-between gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+            aria-expanded={mobileFiltersOpen}
+            className={`min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold border inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
+              mobileFiltersOpen || activeAdvancedFilterCount > 0
+                ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
+                : 'bg-white text-[#0A0A0A] border-[#D4D4D4]'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>{mobileFiltersOpen ? 'Hide Filters' : 'Filters'}</span>
+            {activeAdvancedFilterCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#FACC15] text-[#0A0A0A] text-[10px] font-bold tabular-nums leading-none">
+                {activeAdvancedFilterCount}
+              </span>
+            )}
+          </button>
+
+          <select
+            aria-label="Sort fragrances on mobile"
+            value={sortBy}
+            onChange={(e) =>
+              setSortBy(e.target.value as 'featured' | 'price-asc' | 'price-desc')
+            }
+            className="min-h-[42px] py-2 px-3.5 bg-white border border-[#D4D4D4] rounded-full text-xs font-medium text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A] max-w-[180px]"
+          >
+            <option value="featured">Sort: Featured</option>
+            <option value="price-asc">Price: Low to High</option>
+            <option value="price-desc">Price: High to Low</option>
+          </select>
+        </div>
+
+        {/* Active filter quick-clear chips when collapsed on mobile */}
+        {!mobileFiltersOpen && activeAdvancedFilterCount > 0 && (
+          <div className="flex lg:hidden flex-wrap items-center gap-1.5">
+            {selectedPriceRange !== 'all' && activePriceMeta && (
+              <button
+                type="button"
+                onClick={() => onPriceRangeChange('all')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0A0A0A] text-[#FACC15] text-[11px] font-semibold"
+              >
+                <span>{activePriceMeta.label}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {selectedSize !== 'All' && (
+              <button
+                type="button"
+                onClick={() => onSizeChange('All')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#0A0A0A] text-white text-[11px] font-semibold"
+              >
+                <span>{selectedSize}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {selectedBrand !== 'All' && (
+              <button
+                type="button"
+                onClick={() => onBrandChange('All')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#0A0A0A] text-[#0A0A0A] text-[11px] font-semibold"
+              >
+                <span>{selectedBrand}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {selectedBranchFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => onBranchFilterChange('all')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#0A0A0A] text-[#0A0A0A] text-[11px] font-semibold capitalize"
+              >
+                <span>{selectedBranchFilter}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {onlySpecials && (
+              <button
+                type="button"
+                onClick={() => onOnlySpecialsChange(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FACC15] text-[#0A0A0A] text-[11px] font-semibold"
+              >
+                <span>Specials</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {onlyUnboxed && (
+              <button
+                type="button"
+                onClick={() => onOnlyUnboxedChange(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#0A0A0A] text-[#0A0A0A] text-[11px] font-semibold"
+              >
+                <span>Unboxed</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {onlyNewArrivals && (
+              <button
+                type="button"
+                onClick={() => onOnlyNewArrivalsChange(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#0A0A0A] text-[#0A0A0A] text-[11px] font-semibold"
+              >
+                <span>New Arrivals</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            {selectedSeason !== 'all' && activeSeasonMeta && (
+              <button
+                type="button"
+                onClick={() => onSeasonChange('all')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-[#0A0A0A] text-[#0A0A0A] text-[11px] font-semibold"
+              >
+                <span>{activeSeasonMeta.shortLabel}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onResetFilters}
+              className="text-[11px] font-semibold text-[#525252] underline underline-offset-4 px-1.5 py-1"
+            >
+              Reset
+            </button>
+          </div>
+        )}
+
+        <div className={mobileFiltersOpen ? 'block space-y-4' : 'hidden lg:block space-y-5'}>
+          {/* Mobile Brand Select */}
+          <div className="lg:hidden pt-2 border-t border-[#E5E5E5]">
+            <label htmlFor="mobile-brand-filter" className="block text-[11px] font-semibold uppercase tracking-wider text-[#525252] mb-1.5">
+              Perfume House
+            </label>
+            <select
+              id="mobile-brand-filter"
+              value={selectedBrand}
+              onChange={(e) => onBrandChange(e.target.value)}
+              className="w-full py-2.5 px-3.5 min-h-[44px] bg-white border border-[#D4D4D4] rounded-xl text-xs font-medium text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+            >
+              <option value="All">All Perfume Houses</option>
+              <optgroup label="Featured 12 Perfume Houses">
+                {featuredPerfumeHouses.map((brand) => (
+                  <option key={brand} value={brand}>
+                    {brand}
+                  </option>
+                ))}
+              </optgroup>
+              {extraBrands.length > 0 && (
+                <optgroup label="Individual Lines & Labels">
+                  {extraBrands.map((brand) => (
+                    <option key={brand} value={brand}>
+                      {brand}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </div>
 
         {/* Price Range & Season Filter Row */}
         <div className="pt-4 border-t border-[#E5E5E5] grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -661,7 +833,7 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
               onChange={(e) =>
                 setSortBy(e.target.value as 'featured' | 'price-asc' | 'price-desc')
               }
-              className="py-1.5 px-3 bg-white border border-[#D4D4D4] rounded-full text-xs font-medium text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A] shrink-0"
+              className="hidden lg:block py-1.5 px-3 bg-white border border-[#D4D4D4] rounded-full text-xs font-medium text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A] shrink-0"
             >
               <option value="featured">Sort: Featured</option>
               <option value="price-asc">Price: Low to High</option>
@@ -690,6 +862,7 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
               </button>
             )}
           </div>
+        </div>
         </div>
       </div>
 
@@ -720,7 +893,7 @@ export const ShopPage: React.FC<ShopPageProps> = React.memo(({
           </motion.div>
         ) : (
           <motion.div key="results-grid" className="space-y-8">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7">
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6 lg:gap-7">
               {visibleProducts.map((product, idx) => (
                 <ProductCard
                   key={product.id}

@@ -154,7 +154,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         ease: [0.16, 1, 0.3, 1],
       }}
       onMouseEnter={() => prewarmImage(product.image, 'detail')}
-      className={`group bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-3 flex flex-col h-full transition-colors duration-200 hover:shadow-[0_14px_32px_-14px_rgba(0,0,0,0.1)] ${
+      className={`group bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-2 sm:p-3 flex flex-col h-full transition-colors duration-200 hover:shadow-[0_14px_32px_-14px_rgba(0,0,0,0.1)] ${
         index >= 6 ? 'perf-card' : ''
       }`}
     >
@@ -212,10 +212,10 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
         )}
       </button>
 
-      <div className="px-2 pt-3.5 pb-1.5 flex-1 flex flex-col justify-between gap-3.5">
-        <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] tracking-wide uppercase text-[#666666] font-medium">
-            <span className="text-[#0A0A0A] font-semibold">{product.brand}</span>
+      <div className="px-1 sm:px-2 pt-2.5 sm:pt-3.5 pb-1 flex-1 flex flex-col justify-between gap-2.5 sm:gap-3.5">
+        <div className="space-y-1 sm:space-y-1.5">
+          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] tracking-wide uppercase text-[#666666] font-medium">
+            <span className="text-[#0A0A0A] font-semibold truncate max-w-[110px] sm:max-w-none">{product.brand}</span>
             <span aria-hidden="true">·</span>
             <span>{product.category}</span>
             {product.isUnboxed && (
@@ -250,18 +250,18 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
             onClick={() => onViewDetails(product)}
             className="block text-left w-full focus-visible:outline-none focus-visible:underline"
           >
-            <h3 className="text-base sm:text-[17px] font-semibold text-[#0A0A0A] leading-snug group-hover:opacity-75 transition-opacity line-clamp-2">
+            <h3 className="text-[13px] sm:text-[17px] font-semibold text-[#0A0A0A] leading-snug group-hover:opacity-75 transition-opacity line-clamp-2">
               {product.name}
             </h3>
           </button>
 
-          <p className="text-xs text-[#525252] truncate" title={scentPreview}>
+          <p className="text-[11px] sm:text-xs text-[#525252] truncate" title={scentPreview}>
             {scentPreview}
           </p>
 
           {/* Transparent Per-Size Pricing Breakdown (5ml, 10ml & Bottle Sizes) */}
           {availableSizes.length > 0 ? (
-            <div className="pt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] tabular-nums">
+            <div className="pt-0.5 sm:pt-1 flex flex-wrap items-center gap-x-2 sm:gap-x-2.5 gap-y-0.5 sm:gap-y-1 text-[10px] sm:text-[11px] tabular-nums">
               {availableSizes.map((opt, sizeIdx) => {
                 const eff = getEffectiveUnitPrice(
                   opt.price,
@@ -315,25 +315,25 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
           )}
         </div>
 
-        <div className="pt-3 border-t border-[#ECECEE] space-y-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[11px] uppercase tracking-wider text-[#737373]">
+        <div className="pt-2.5 sm:pt-3 border-t border-[#ECECEE] space-y-2.5 sm:space-y-3">
+          <div className="flex items-baseline justify-between gap-1.5 sm:gap-2">
+            <span className="text-[10px] sm:text-[11px] uppercase tracking-wider text-[#737373] truncate">
               {hasDiscount
                 ? displaySize
                   ? `${displaySize} · Special`
                   : 'Special'
                 : displaySize ?? 'Price'}
             </span>
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <span
-                className={`block text-[15px] font-bold tabular-nums ${
+                className={`block text-sm sm:text-[15px] font-bold tabular-nums ${
                   hasDiscount ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
                 }`}
               >
                 {priceDisplay}
               </span>
               {hasDiscount && (
-                <span className="block text-[11px] text-[#737373] line-through tabular-nums">
+                <span className="block text-[10px] sm:text-[11px] text-[#737373] line-through tabular-nums">
                   {originalDisplay}
                 </span>
               )}
@@ -350,7 +350,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
                   onAddToBasket(product, targetSize, 1);
                 }
               }}
-              className="py-2 px-1 sm:px-2 rounded-full border border-[#0A0A0A] bg-white text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors text-xs font-semibold tracking-wide flex items-center justify-center gap-1.5 truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+              className="min-h-[38px] sm:min-h-[40px] py-2 px-1.5 sm:px-2 rounded-full border border-[#0A0A0A] bg-white text-[#0A0A0A] hover:bg-[#0A0A0A] hover:text-white transition-colors text-[11px] sm:text-xs font-semibold tracking-wide flex items-center justify-center gap-1 sm:gap-1.5 truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
               title="Add to Cart / Basket"
             >
               <ShoppingBag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -363,7 +363,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({
               type="button"
               whileTap={{ scale: 0.97 }}
               onClick={() => onQuickWhatsApp(product)}
-              className="py-2 px-1 sm:px-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-xs font-semibold tracking-wide flex items-center justify-center truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+              className="min-h-[38px] sm:min-h-[40px] py-2 px-1.5 sm:px-2 rounded-full bg-[#0A0A0A] text-white hover:bg-[#262626] transition-colors text-[11px] sm:text-xs font-semibold tracking-wide flex items-center justify-center truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
               title="Buy Now"
             >
               <span className="truncate">

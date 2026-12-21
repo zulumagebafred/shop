@@ -196,8 +196,8 @@ const HeroCountdown: React.FC<{ endsAt?: string }> = React.memo(({ endsAt }) => 
           { value: countdown.seconds, label: 'Secs' },
         ].map((unit, unitIdx) => (
           <React.Fragment key={unit.label}>
-            <div className="flex-1 min-w-[58px] max-w-[84px] rounded-xl border border-[#FACC15]/55 bg-white/[0.04] px-2 py-2.5 text-center">
-              <span className="block text-xl sm:text-2xl font-bold text-white tabular-nums leading-none">
+            <div className="flex-1 min-w-0 max-w-[84px] rounded-xl border border-[#FACC15]/55 bg-white/[0.04] px-1.5 sm:px-2 py-2 sm:py-2.5 text-center">
+              <span className="block text-lg sm:text-2xl font-bold text-white tabular-nums leading-none">
                 {unit.value}
               </span>
               <span className="block text-[9px] uppercase tracking-[0.14em] text-white/70 mt-1.5">
@@ -452,7 +452,7 @@ const HeroSpecialsShowcase: React.FC<HeroSpecialsShowcaseProps> = React.memo(({
         }
         setHeroTouchStartX(null);
       }}
-      className="relative bg-[#0A0A0A] text-white rounded-3xl overflow-hidden px-5 sm:px-10 lg:px-14 pt-8 pb-14 sm:py-12 lg:py-14 min-h-[660px] sm:min-h-[720px] lg:min-h-[512px] flex items-center"
+      className="relative bg-[#0A0A0A] text-white rounded-3xl overflow-hidden px-4 sm:px-10 lg:px-14 pt-6 pb-12 sm:py-12 lg:py-14 min-h-[580px] sm:min-h-[680px] lg:min-h-[512px] flex items-center"
     >
       <div
         aria-hidden="true"
@@ -1452,7 +1452,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {priceDeals.map((tier) => {
               const matchCount = priceDealCounts[tier.id] ?? 0;
               return (
@@ -1472,20 +1472,20 @@ export const HomePage: React.FC<HomePageProps> = ({
                       onlySpecials: false,
                     })
                   }
-                  className={`group rounded-2xl p-6 sm:p-7 flex flex-col justify-between min-h-[168px] text-left transition-shadow ${tier.highlight
+                  className={`group rounded-2xl p-4 sm:p-7 flex flex-col justify-between min-h-[136px] sm:min-h-[168px] text-left transition-shadow ${tier.highlight
                       ? 'bg-[#FACC15] text-[#0A0A0A] hover:shadow-[0_18px_36px_-14px_rgba(250,204,21,0.55)]'
                       : 'bg-[#0A0A0A] text-white hover:shadow-[0_18px_36px_-14px_rgba(0,0,0,0.45)]'
                     }`}
                 >
-                  <div className="flex items-center justify-between gap-2 w-full">
+                  <div className="flex items-center justify-between gap-1.5 w-full">
                     <span
-                      className={`text-[11px] font-semibold uppercase tracking-[0.2em] ${tier.highlight ? 'text-[#0A0A0A]/80' : 'text-white/75'
+                      className={`text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] sm:tracking-[0.2em] ${tier.highlight ? 'text-[#0A0A0A]/80' : 'text-white/75'
                         }`}
                     >
                       {tier.eyebrow}
                     </span>
                     <span
-                      className={`text-[11px] font-medium tabular-nums ${tier.highlight ? 'text-[#0A0A0A]/75' : 'text-white/60'
+                      className={`text-[10px] sm:text-[11px] font-medium tabular-nums ${tier.highlight ? 'text-[#0A0A0A]/75' : 'text-white/60'
                         }`}
                     >
                       {matchCount} {matchCount === 1 ? 'scent' : 'scents'}
@@ -1493,15 +1493,15 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </div>
 
                   <p
-                    className={`text-4xl sm:text-[42px] font-extrabold italic tracking-tight tabular-nums leading-none my-4 ${tier.highlight ? 'text-[#0A0A0A]' : 'text-[#FACC15]'
+                    className={`text-3xl sm:text-[42px] font-extrabold italic tracking-tight tabular-nums leading-none my-2.5 sm:my-4 ${tier.highlight ? 'text-[#0A0A0A]' : 'text-[#FACC15]'
                       }`}
                   >
                     {tier.headline}
                   </p>
 
-                  <div className="flex items-end justify-between gap-3 w-full">
+                  <div className="flex items-end justify-between gap-2 sm:gap-3 w-full">
                     <span
-                      className={`text-xs sm:text-sm font-semibold leading-snug ${tier.highlight ? 'text-[#0A0A0A]' : 'text-white'
+                      className={`text-[11px] sm:text-sm font-semibold leading-snug ${tier.highlight ? 'text-[#0A0A0A]' : 'text-white'
                         }`}
                     >
                       {tier.description}
@@ -1528,7 +1528,7 @@ export const HomePage: React.FC<HomePageProps> = ({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {SEASON_OPTIONS.map((season) => {
               const Icon = getSeasonIcon(season.id);
               const seasonCount = seasonCounts[season.id] ?? 0;
@@ -1549,24 +1549,24 @@ export const HomePage: React.FC<HomePageProps> = ({
                       onlySpecials: false,
                     })
                   }
-                  className="group bg-[#F6F6F7] border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-6 flex flex-col justify-between min-h-[168px] text-left transition-colors hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.12)]"
+                  className="group bg-[#F6F6F7] border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-2xl p-4 sm:p-6 flex flex-col justify-between min-h-[140px] sm:min-h-[168px] text-left transition-colors hover:shadow-[0_14px_30px_-14px_rgba(0,0,0,0.12)]"
                 >
                   <div className="flex items-center justify-between gap-2 w-full">
-                    <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#525252]">
+                    <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.16em] text-[#525252] truncate">
                       {season.eyebrow}
                     </span>
                     <Icon className="w-4 h-4 text-[#0A0A0A] shrink-0" aria-hidden="true" />
                   </div>
 
-                  <div className="my-3.5 space-y-1">
-                    <h3 className="text-2xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
+                  <div className="my-2.5 sm:my-3.5 space-y-1">
+                    <h3 className="text-lg sm:text-2xl font-extrabold italic uppercase tracking-tight text-[#0A0A0A]">
                       {season.title}
                     </h3>
-                    <p className="text-xs text-[#525252]">{season.scentCue}</p>
+                    <p className="text-[11px] sm:text-xs text-[#525252] line-clamp-2">{season.scentCue}</p>
                   </div>
 
-                  <div className="pt-3 border-t border-[#E5E5E5] flex items-center justify-between gap-2 w-full">
-                    <span className="text-xs font-semibold text-[#0A0A0A] tabular-nums">
+                  <div className="pt-2.5 sm:pt-3 border-t border-[#E5E5E5] flex items-center justify-between gap-2 w-full">
+                    <span className="text-[11px] sm:text-xs font-semibold text-[#0A0A0A] tabular-nums">
                       {seasonCount} {seasonCount === 1 ? 'perfume' : 'perfumes'}
                     </span>
                     <ArrowRight className="w-4 h-4 text-[#0A0A0A] shrink-0 transition-transform group-hover:translate-x-1" />
@@ -1630,7 +1630,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                       onlySpecials: false,
                     })
                   }
-                  className="group relative aspect-[3/4] w-full rounded-3xl overflow-hidden bg-[#0A0A0A] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+                  className="group relative aspect-[4/3] md:aspect-[3/4] w-full rounded-3xl overflow-hidden bg-[#0A0A0A] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
                 >
                   <ResilientImage
                     src={cat.image}

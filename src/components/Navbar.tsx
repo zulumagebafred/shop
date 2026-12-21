@@ -222,7 +222,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isExploreActive = currentPage === 'combos' || currentPage === 'decants';
 
   return (
-    <div className="sticky top-0 z-40 w-full" ref={navContainerRef}>
+    <>
       <AnimatePresence initial={false}>
         {showAnnouncement && (
           <motion.div
@@ -232,7 +232,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             transition={{ duration: 0.2 }}
             className="bg-[#0A0A0A] text-white border-b border-white/15 overflow-hidden"
           >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-9 flex items-center justify-between gap-4 text-[11px] sm:text-xs tracking-wide">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-8 sm:h-9 flex items-center justify-between gap-2 sm:gap-4 text-[11px] sm:text-xs tracking-wide">
               <span className="hidden sm:inline-block text-white/70 whitespace-nowrap shrink-0 uppercase tracking-widest text-[10px]">
                 {campaign.enabled ? campaign.badgeText : 'Eswatini'}
               </span>
@@ -252,14 +252,15 @@ export const Navbar: React.FC<NavbarProps> = ({
         )}
       </AnimatePresence>
 
+      <div className="sticky top-0 z-40 w-full" ref={navContainerRef}>
       <header className="relative bg-white/95 backdrop-blur-md border-b border-[#E5E5E5]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 lg:h-[72px] flex items-center justify-between gap-4 lg:gap-8">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 lg:h-[72px] flex items-center justify-between gap-3 lg:gap-8">
           <div className="flex items-center lg:hidden">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="p-2 -ml-2 rounded-full text-[#0A0A0A] hover:bg-[#F4F4F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+              className="min-w-[44px] min-h-[44px] -ml-1.5 rounded-full inline-flex items-center justify-center text-[#0A0A0A] hover:bg-[#F4F4F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -596,13 +597,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           </nav>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
             <motion.button
               type="button"
               whileTap={{ scale: 0.93 }}
               onClick={onOpenSearch}
               aria-label="Search fragrances"
-              className="min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#0A0A0A] hover:bg-[#F4F4F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+              className="min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#0A0A0A] hover:bg-[#F4F4F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
             >
               <Search className="w-[18px] h-[18px]" />
             </motion.button>
@@ -612,7 +613,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               whileTap={{ scale: 0.93 }}
               onClick={onOpenBasket}
               aria-label={`Open shopping cart (${basketCount} items)`}
-              className="relative min-w-[40px] min-h-[40px] rounded-full flex items-center justify-center text-[#0A0A0A] hover:bg-[#F4F4F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
+              className="relative min-w-[44px] min-h-[44px] rounded-full flex items-center justify-center text-[#0A0A0A] hover:bg-[#F4F4F5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A]"
             >
               <ShoppingCart className="w-[18px] h-[18px]" aria-hidden="true" />
               {basketCount > 0 && (
@@ -621,7 +622,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   initial={{ scale: 0.75 }}
                   animate={{ scale: 1 }}
                   transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="absolute top-0.5 right-0.5 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-semibold tabular-nums bg-[#0A0A0A] text-white leading-none"
+                  className="absolute top-1 right-1 inline-flex items-center justify-center min-w-[17px] h-[17px] px-1 rounded-full text-[10px] font-semibold tabular-nums bg-[#0A0A0A] text-white leading-none"
                 >
                   {basketCount}
                 </motion.span>
@@ -809,6 +810,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </>
         )}
       </AnimatePresence>
-    </div>
+      </div>
+    </>
   );
 };

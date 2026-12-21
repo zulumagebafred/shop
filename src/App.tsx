@@ -9,6 +9,7 @@ import { ArrowUp, RefreshCw } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 import { Navbar } from './components/Navbar';
 import { ToastData, ToastNotification } from './components/ToastNotification';
 import { getConfiguredPortalSlug, matchesPrivatePortalSlug, siteConfig } from './config/siteConfig';
@@ -243,6 +244,7 @@ function detectInitialPage(): AppPage {
 function AppContent() {
   const {
     perfumes,
+    campaign,
     lookupReferralByCode,
     catalogueError,
     usingSampleFallback,
@@ -1287,9 +1289,27 @@ function AppContent() {
         onDismiss={() => setToast(null)}
       />
 
+      {!basketOpen &&
+        !searchOpen &&
+        !quickOrderProduct &&
+        currentPage !== 'product' &&
+        currentPage !== 'referral-auth' &&
+        currentPage !== 'referral-dashboard' && (
+          <MobileBottomNav
+            currentPage={currentPage}
+            onlySpecials={onlySpecials}
+            hasSpecialItems={campaign.enabled && perfumes.some((p) => Boolean(p.onSpecial))}
+            basketCount={totalBasketCount}
+            onNavigate={handleNavigate}
+            onOpenBasket={() => setBasketOpen(true)}
+          />
+        )}
+
       {!basketOpen && !searchOpen && !quickOrderProduct && (
         <FloatingWhatsAppButton
-          raisedOnMobile={currentPage === 'product'}
+          raisedOnMobile={
+            currentPage !== 'referral-auth' && currentPage !== 'referral-dashboard'
+          }
           contextLabel={
             currentPage === 'product' && selectedProduct
               ? `${selectedProduct.name} by ${selectedProduct.brand}`
@@ -1311,7 +1331,9 @@ function AppContent() {
             onClick={scrollToTop}
             aria-label="Back to top"
             className={`flex fixed left-4 sm:left-6 z-30 w-11 h-11 rounded-full bg-[#0A0A0A] text-white border border-white/25 hover:bg-[#262626] shadow-lg items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0A0A0A] ${
-              currentPage === 'product' ? 'bottom-20 lg:bottom-6' : 'bottom-5 sm:bottom-6'
+              currentPage !== 'referral-auth' && currentPage !== 'referral-dashboard'
+                ? 'bottom-18 lg:bottom-6'
+                : 'bottom-5 sm:bottom-6'
             }`}
           >
             <ArrowUp className="w-4 h-4" />

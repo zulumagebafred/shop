@@ -285,7 +285,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 pb-24 lg:pb-14 space-y-16">
+    <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-14 pb-28 lg:pb-14 space-y-10 sm:space-y-16">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
@@ -402,7 +402,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-6 bg-white border border-[#E5E5E5] rounded-3xl p-6 sm:p-8 lg:p-10 space-y-6">
+        <div className="lg:col-span-6 bg-white border border-[#E5E5E5] rounded-3xl p-4 sm:p-8 lg:p-10 space-y-5 sm:space-y-6">
           <div className="space-y-3 border-b border-[#E5E5E5] pb-5">
             <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.16em] text-[#525252] font-medium">
               <span className="text-[#0A0A0A] font-semibold">{product.brand}</span>
@@ -741,7 +741,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
             {relatedProducts.map((rel, idx) => (
               <ProductCard
                 key={rel.id}
@@ -757,7 +757,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
       )}
 
       {/* Mobile Sticky Quick Purchase Bar (Compact, within mobile sticky height cap) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E5E5] px-4 py-2.5 flex items-center justify-between gap-3">
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#E5E5E5] px-3.5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2.5">
         <div className="min-w-0">
           <p className="text-[11px] text-[#525252] truncate">
             {currentSizeObj?.size} ·{' '}
@@ -776,7 +776,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             type="button"
             disabled={!currentSizeObj?.available}
             onClick={handleAdd}
-            className="px-4 py-2.5 rounded-full border border-[#0A0A0A] text-[#0A0A0A] text-xs font-semibold whitespace-nowrap"
+            className="min-h-[44px] px-3.5 sm:px-4 py-2 rounded-full border border-[#0A0A0A] text-[#0A0A0A] text-xs font-semibold whitespace-nowrap"
           >
             {addedFeedback ? 'Added' : 'Add to Cart'}
           </button>
@@ -784,7 +784,7 @@ export const ProductDetailPage: React.FC<ProductDetailPageProps> = ({
             type="button"
             disabled={!currentSizeObj?.available}
             onClick={handleOrderWhatsApp}
-            className="px-5 py-2.5 rounded-full bg-[#0A0A0A] text-white text-xs font-semibold whitespace-nowrap"
+            className="min-h-[44px] px-4 sm:px-5 py-2 rounded-full bg-[#0A0A0A] text-white text-xs font-semibold whitespace-nowrap"
           >
             Buy Now
           </button>

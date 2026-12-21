@@ -330,7 +330,7 @@ export const BasketDrawer: React.FC<BasketDrawerProps> = ({
             role="dialog"
             aria-modal="true"
             aria-label="Shopping Cart"
-            className="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-[#F6F6F7] text-[#0A0A0A] rounded-l-2xl shadow-2xl overflow-hidden flex flex-col"
+            className="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-[#F6F6F7] text-[#0A0A0A] sm:rounded-l-2xl shadow-2xl overflow-hidden flex flex-col"
           >
             {/* Header */}
             <div className="px-6 py-5 border-b border-[#E5E5E5] flex items-center justify-between bg-white">
@@ -504,7 +504,7 @@ export const BasketDrawer: React.FC<BasketDrawerProps> = ({
                                   type="button"
                                   onClick={() => onRemoveItem(item.productId, item.size)}
                                   aria-label={`Remove ${item.productName} (${item.size})`}
-                                  className="text-[#737373] hover:text-[#0A0A0A] p-1 rounded-full"
+                                  className="text-[#737373] hover:text-[#0A0A0A] min-w-[36px] min-h-[36px] -mr-1.5 -mt-1.5 inline-flex items-center justify-center rounded-full"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -518,11 +518,11 @@ export const BasketDrawer: React.FC<BasketDrawerProps> = ({
                                       onUpdateQuantity(item.productId, item.size, -1)
                                     }
                                     aria-label="Decrease quantity"
-                                    className="w-7 h-7 flex items-center justify-center hover:bg-[#F5F5F5] text-[#0A0A0A]"
+                                    className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-[#F5F5F5] text-[#0A0A0A]"
                                   >
-                                    <Minus className="w-3 h-3" />
+                                    <Minus className="w-3.5 h-3.5" />
                                   </button>
-                                  <span className="w-8 text-center text-xs font-medium tabular-nums">
+                                  <span className="w-8 text-center text-xs font-semibold tabular-nums">
                                     {item.quantity}
                                   </span>
                                   <button
@@ -531,9 +531,9 @@ export const BasketDrawer: React.FC<BasketDrawerProps> = ({
                                       onUpdateQuantity(item.productId, item.size, 1)
                                     }
                                     aria-label="Increase quantity"
-                                    className="w-7 h-7 flex items-center justify-center hover:bg-[#F5F5F5] text-[#0A0A0A]"
+                                    className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-[#F5F5F5] text-[#0A0A0A]"
                                   >
-                                    <Plus className="w-3 h-3" />
+                                    <Plus className="w-3.5 h-3.5" />
                                   </button>
                                 </div>
                                 <div className="text-right">
@@ -792,7 +792,7 @@ export const BasketDrawer: React.FC<BasketDrawerProps> = ({
 
             {/* Footer */}
             {items.length > 0 && (
-              <div className="p-6 border-t border-[#E5E5E5] bg-white space-y-3">
+              <div className="px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6 border-t border-[#E5E5E5] bg-white space-y-3">
                 {deliveryFee > 0 ||
                   (couponCalc.valid && couponCalc.discountAmount > 0) ||
                   referralBenefit.discountAmount > 0 ? (
