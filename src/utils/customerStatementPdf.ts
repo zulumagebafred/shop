@@ -262,7 +262,12 @@ export function buildCustomerStatementRows(
         id: `${order.id}-adj`,
         dateMs: order.createdAtMs,
         dateLabel,
-        description: diff < 0 ? 'Order Discount' : 'Order Adjustment',
+        description:
+          diff < 0
+            ? order.discountCode
+              ? `Discount (${order.discountCode})`
+              : 'Order Discount'
+            : 'Order Adjustment',
         quantity: null,
         amount: diff,
       });

@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   Smartphone,
   Store,
+  Tag,
   Trash2,
   TrendingUp,
   UserPlus,
@@ -27,16 +28,24 @@ import { formatPrice, siteConfig } from '../config/siteConfig';
 import { useStore } from '../context/StoreContext';
 import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import {
+  BasketItem,
   BranchId,
+  Coupon,
   FragranceProduct,
   InukaPriceTier,
   PosPaymentMethod,
   PosSale,
   PosSaleItem,
+  PublicReferral,
   SaleBranchId,
 } from '../types/fragrance';
 import { formatSaleBranchLabel } from '../utils/arabianSalesImport';
-import { getEffectiveUnitPrice, getHighestAvailableSize } from '../utils/pricing';
+import {
+  calculateCouponDiscount,
+  calculateReferralBenefit,
+  getEffectiveUnitPrice,
+  getHighestAvailableSize,
+} from '../utils/pricing';
 import {
   getInukaMemberStockPrice,
   isInukaFragrance,
@@ -89,10 +98,14 @@ const PAYMENT_OPTIONS: { id: PosPaymentMethod; label: string; icon: typeof Bankn
 export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
   const {
     perfumes,
+    coupons,
     posSales,
     posSalesLoading,
     shopCustomers,
     currentStaffAccess,
+    lookupCouponByCode,
+    lookupReferralByCode,
+    recordCheckoutReferralSale,
     recordPosSale,
     updatePerfumeBranchStock,
     updatePosSaleStatus,
@@ -125,6 +138,11 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
   const [inukaPriceTier, setInukaPriceTier] = useState<InukaPriceTier>('retail');
   const [inukaMemberCode, setInukaMemberCode] = useState<string>('');
   const [customInukaStockPrice, setCustomInukaStockPrice] = useState<string>('');
+  const [discountCodeInput, setDiscountCodeInput] = useState<string>('');
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [appliedReferral, setAppliedReferral] = useState<PublicReferral | null>(null);
+  const [discountFeedback, setDiscountFeedback] = useState<string | null>(null);
+  const [checkingDiscountCode, setCheckingDiscountCode] = useState<boolean>(false);
   const [submittingSale, setSubmittingSale] = useState(false);
   const [lastCompletedThankYou, setLastCompletedThankYou] = useState<{
     customerId?: string;
@@ -338,15 +356,160 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
     setCustomInukaStockPrice('');
   };
 
-  const ticketTotal = useMemo(
+  const ticketSubtotal = useMemo(
     () => ticketItems.reduce((sum, item) => sum + item.lineTotal, 0),
     [ticketItems]
   );
+
+  const ticketAsBasketItems = useMemo<BasketItem[]>(() => {
+    const byId = new Map(perfumes.map((p) => [p.id, p]));
+    return ticketItems.map((it) => {
+      const product = byId.get(it.productId);
+      return {
+        productId: it.productId,
+        productName: it.productName,
+        brand: product?.brand ?? '',
+        size: it.size,
+        unitPrice: it.unitPrice,
+        quantity: it.quantity,
+        image: product?.image ?? '',
+        onSpecial: Boolean(product?.onSpecial),
+        isSampleListing: Boolean(product?.isSampleListing),
+      };
+    });
+  }, [perfumes, ticketItems]);
+
+  const activeCouponsList = useMemo(
+    () => coupons.filter((c) => c.active),
+    [coupons]
+  );
+
+  const couponCalc = useMemo(
+    () => calculateCouponDiscount(ticketAsBasketItems, appliedCoupon),
+    [ticketAsBasketItems, appliedCoupon]
+  );
+
+  const referralBenefit = useMemo(
+    () => calculateReferralBenefit(ticketSubtotal, appliedReferral),
+    [ticketSubtotal, appliedReferral]
+  );
+
+  const activeDiscount = useMemo(() => {
+    if (appliedCoupon) {
+      const label =
+        appliedCoupon.discountType === 'percentage'
+          ? `${appliedCoupon.discountValue}% Off`
+          : `${formatPrice(appliedCoupon.discountValue)} Off`;
+      return {
+        kind: 'coupon' as const,
+        code: appliedCoupon.code,
+        label,
+        discountAmount: couponCalc.valid ? couponCalc.discountAmount : 0,
+        finalTotal: couponCalc.valid ? couponCalc.finalTotal : ticketSubtotal,
+        warning:
+          ticketItems.length > 0 && !couponCalc.valid
+            ? couponCalc.errorReason ?? 'Coupon does not apply to current items.'
+            : null,
+      };
+    }
+    if (appliedReferral) {
+      const label =
+        appliedReferral.followerDiscountType === 'percentage' &&
+        appliedReferral.followerDiscountValue > 0
+          ? `${appliedReferral.followerDiscountValue}% Follower Perk`
+          : appliedReferral.followerDiscountType === 'fixed' &&
+              appliedReferral.followerDiscountValue > 0
+            ? `${formatPrice(appliedReferral.followerDiscountValue)} Follower Perk`
+            : `Referral · ${appliedReferral.influencerName}`;
+      return {
+        kind: 'referral' as const,
+        code: appliedReferral.code,
+        label,
+        discountAmount: referralBenefit.discountAmount,
+        finalTotal: referralBenefit.netOrderAmount,
+        warning: null,
+      };
+    }
+    return {
+      kind: null,
+      code: '',
+      label: '',
+      discountAmount: 0,
+      finalTotal: ticketSubtotal,
+      warning: null,
+    };
+  }, [
+    appliedCoupon,
+    appliedReferral,
+    couponCalc.discountAmount,
+    couponCalc.errorReason,
+    couponCalc.finalTotal,
+    couponCalc.valid,
+    referralBenefit.discountAmount,
+    referralBenefit.netOrderAmount,
+    ticketItems.length,
+    ticketSubtotal,
+  ]);
+
+  const ticketTotal = activeDiscount.finalTotal;
 
   const ticketUsesMemberStock = useMemo(
     () => ticketItems.some((item) => item.priceTier === 'inuka-member-stock'),
     [ticketItems]
   );
+
+  const handleApplyDiscountCode = async (overrideRaw?: string) => {
+    const raw = (overrideRaw ?? discountCodeInput).trim();
+    setDiscountFeedback(null);
+    if (!raw) return;
+    const upper = raw.toUpperCase();
+
+    setCheckingDiscountCode(true);
+    try {
+      const localCoupon = coupons.find((c) => c.code.toUpperCase() === upper) ?? null;
+      const couponResult = localCoupon
+        ? localCoupon.active
+          ? { coupon: localCoupon }
+          : { coupon: null, error: `Coupon "${localCoupon.code}" is currently paused.` }
+        : await lookupCouponByCode(raw);
+
+      if (couponResult.coupon) {
+        if (ticketItems.length > 0) {
+          const check = calculateCouponDiscount(ticketAsBasketItems, couponResult.coupon);
+          if (!check.valid) {
+            setDiscountFeedback(check.errorReason ?? 'Coupon does not apply to these items.');
+            return;
+          }
+        }
+        setAppliedCoupon(couponResult.coupon);
+        setAppliedReferral(null);
+        setDiscountCodeInput('');
+        return;
+      }
+
+      const { referral, error: referralError } = await lookupReferralByCode(raw);
+      if (referral) {
+        setAppliedReferral(referral);
+        setAppliedCoupon(null);
+        setDiscountCodeInput('');
+        return;
+      }
+
+      setDiscountFeedback(
+        couponResult.error ?? referralError ?? `Discount code "${upper}" was not found.`
+      );
+    } catch {
+      setDiscountFeedback('Could not verify discount code right now. Please try again.');
+    } finally {
+      setCheckingDiscountCode(false);
+    }
+  };
+
+  const handleClearDiscountCode = () => {
+    setAppliedCoupon(null);
+    setAppliedReferral(null);
+    setDiscountFeedback(null);
+  };
 
   const handleCompletePosSale = async () => {
     if (ticketItems.length === 0) return;
@@ -370,6 +533,11 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
         branchId: posBranch,
         paymentMethod: posPaymentMethod,
         items: ticketItems,
+        subtotalAmount: ticketSubtotal,
+        discountCode: activeDiscount.code || undefined,
+        discountAmount:
+          activeDiscount.discountAmount > 0 ? activeDiscount.discountAmount : undefined,
+        discountLabel: activeDiscount.label || undefined,
         totalAmount: ticketTotal,
         inukaMemberCode: cleanMemberCode || undefined,
         customerName: cleanCustName || undefined,
@@ -377,12 +545,23 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
         saveCustomer: saveCustomerToList,
         customerNote: posCustomerNote.trim(),
       });
+      if (appliedReferral && appliedReferral.active) {
+        void recordCheckoutReferralSale({
+          referral: appliedReferral,
+          orderSummary: perfumeSummary,
+          reportedSubtotal: ticketSubtotal,
+          reportedDiscount: activeDiscount.discountAmount,
+          customerRef: `${posBranch === 'mbabane' ? 'Mbabane' : 'Manzini'} POS${
+            cleanCustName ? ` · ${cleanCustName}` : ''
+          }`,
+        });
+      }
       const branchLabel = posBranch === 'mbabane' ? 'Mbabane' : 'Manzini';
       onNotify(
         'POS Sale Recorded',
         `${branchLabel} · ${formatPrice(ticketTotal)} (${posPaymentMethod.toUpperCase()})${
-          cleanCustName && cleanCustDigits ? ` · Saved ${cleanCustName}` : ' — stock updated.'
-        }`
+          activeDiscount.code ? ` · Code ${activeDiscount.code}` : ''
+        }${cleanCustName && cleanCustDigits ? ` · Saved ${cleanCustName}` : ' — stock updated.'}`
       );
       if (cleanCustName && cleanCustDigits.length >= 6) {
         setLastCompletedThankYou({
@@ -402,6 +581,10 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
       setInukaMemberCode('');
       setInukaPriceTier('retail');
       setCustomInukaStockPrice('');
+      setDiscountCodeInput('');
+      setAppliedCoupon(null);
+      setAppliedReferral(null);
+      setDiscountFeedback(null);
     } catch (err) {
       onNotify(
         'Sale Failed',
@@ -460,6 +643,7 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
       return (
         (s.customerName ?? '').toLowerCase().includes(q) ||
         (s.customerPhone ?? '').toLowerCase().includes(q) ||
+        (s.discountCode ?? '').toLowerCase().includes(q) ||
         s.actorEmail.toLowerCase().includes(q) ||
         s.customerNote.toLowerCase().includes(q) ||
         (s.paymentRef ?? '').toLowerCase().includes(q) ||
@@ -921,13 +1105,131 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
               />
             </div>
 
-            <div className="pt-2 border-t border-[#E5E5E5] flex items-baseline justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#525252]">
-                Sale Total ({posBranch === 'mbabane' ? 'Mbabane' : 'Manzini'})
-              </span>
-              <span className="text-2xl font-bold text-[#0A0A0A] tabular-nums">
-                {formatPrice(ticketTotal)}
-              </span>
+            {/* Discount / Promo Code */}
+            <div className="space-y-2 pt-2 border-t border-[#E5E5E5]">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="pos-discount-code"
+                  className="text-xs font-semibold uppercase tracking-wider text-[#0A0A0A] flex items-center gap-1.5"
+                >
+                  <Tag className="w-3.5 h-3.5" />
+                  <span>Discount Code (Optional)</span>
+                </label>
+                {activeCouponsList.length > 0 && (
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val) {
+                        void handleApplyDiscountCode(val);
+                      }
+                    }}
+                    aria-label="Pick active discount code"
+                    className="max-w-[165px] px-2.5 py-1 bg-white border border-[#D4D4D4] rounded-lg text-[11px] text-[#0A0A0A]"
+                  >
+                    <option value="">Active codes...</option>
+                    {activeCouponsList.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.code} (
+                        {c.discountType === 'percentage'
+                          ? `${c.discountValue}% off`
+                          : `${formatPrice(c.discountValue)} off`}
+                        )
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {activeDiscount.code ? (
+                <div className="p-2.5 bg-[#F0FDF4] border border-[#BBF7D0] rounded-xl space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#166534] flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono uppercase">{activeDiscount.code}</span>
+                        <span className="font-medium text-[#15803D]">
+                          · {activeDiscount.label}
+                        </span>
+                      </p>
+                      {activeDiscount.discountAmount > 0 ? (
+                        <p className="text-[11px] font-semibold text-[#166534] tabular-nums">
+                          Saving -{formatPrice(activeDiscount.discountAmount)}
+                        </p>
+                      ) : activeDiscount.warning ? (
+                        <p className="text-[11px] text-[#B45309]">{activeDiscount.warning}</p>
+                      ) : null}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleClearDiscountCode}
+                      aria-label="Remove discount code"
+                      className="px-2.5 py-1 rounded-full bg-white border border-[#BBF7D0] text-[11px] font-semibold text-[#166534] hover:border-[#166534] shrink-0"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <input
+                    id="pos-discount-code"
+                    type="text"
+                    maxLength={32}
+                    value={discountCodeInput}
+                    onChange={(e) => {
+                      setDiscountCodeInput(e.target.value.toUpperCase());
+                      if (discountFeedback) setDiscountFeedback(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleApplyDiscountCode();
+                      }
+                    }}
+                    placeholder="Enter promo or referral code..."
+                    className="flex-1 min-w-0 px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs font-mono uppercase text-[#0A0A0A] placeholder:font-sans placeholder:normal-case"
+                  />
+                  <button
+                    type="button"
+                    disabled={!discountCodeInput.trim() || checkingDiscountCode}
+                    onClick={() => void handleApplyDiscountCode()}
+                    className="px-4 py-2 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] disabled:opacity-45 disabled:cursor-not-allowed text-xs font-semibold uppercase tracking-wider shrink-0"
+                  >
+                    {checkingDiscountCode ? 'Checking...' : 'Apply'}
+                  </button>
+                </div>
+              )}
+
+              {discountFeedback && (
+                <p className="text-[11px] font-medium text-[#DC2626]">{discountFeedback}</p>
+              )}
+            </div>
+
+            <div className="pt-2 border-t border-[#E5E5E5] space-y-1.5">
+              {activeDiscount.discountAmount > 0 && (
+                <>
+                  <div className="flex items-baseline justify-between text-xs text-[#525252]">
+                    <span>Items Subtotal</span>
+                    <span className="tabular-nums font-medium">
+                      {formatPrice(ticketSubtotal)}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between text-xs font-semibold text-[#166534]">
+                    <span>Discount ({activeDiscount.code})</span>
+                    <span className="tabular-nums">
+                      -{formatPrice(activeDiscount.discountAmount)}
+                    </span>
+                  </div>
+                </>
+              )}
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#525252]">
+                  Sale Total ({posBranch === 'mbabane' ? 'Mbabane' : 'Manzini'})
+                </span>
+                <span className="text-2xl font-bold text-[#0A0A0A] tabular-nums">
+                  {formatPrice(ticketTotal)}
+                </span>
+              </div>
             </div>
 
             <button
@@ -1290,6 +1592,14 @@ export const AdminPosPanel: React.FC<AdminPosPanelProps> = ({ onNotify }) => {
                       {sale.salePV && sale.salePV > 0 && (
                         <span className="text-[11px] font-semibold text-[#92400E]">
                           · {sale.salePV} PV
+                        </span>
+                      )}
+                      {(sale.discountCode || (sale.discountAmount && sale.discountAmount > 0)) && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A] text-[10px] font-bold uppercase tracking-wider">
+                          {sale.discountCode ? `Code: ${sale.discountCode}` : 'Discount'}
+                          {sale.discountAmount && sale.discountAmount > 0
+                            ? ` (-${formatPrice(sale.discountAmount)})`
+                            : ''}
                         </span>
                       )}
                       <span className="text-[11px] text-[#737373]">

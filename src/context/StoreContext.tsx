@@ -475,6 +475,10 @@ interface StoreContextValue {
     branchId: BranchId;
     paymentMethod: PosPaymentMethod;
     items: PosSaleItem[];
+    subtotalAmount?: number;
+    discountCode?: string;
+    discountAmount?: number;
+    discountLabel?: string;
     totalAmount: number;
     inukaMemberCode?: string;
     customerName?: string;
@@ -2625,6 +2629,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
               : '';
           const rawPaymentRef = typeof d.paymentRef === 'string' ? d.paymentRef.trim() : '';
           const rawSalePV = Number(d.salePV);
+          const rawSubtotal = Number(d.subtotalAmount);
+          const rawDiscountAmount = Number(d.discountAmount);
+          const rawDiscountCode =
+            typeof d.discountCode === 'string' ? d.discountCode.trim() : '';
+          const rawDiscountLabel =
+            typeof d.discountLabel === 'string' ? d.discountLabel.trim() : '';
           return {
             id: docSnap.id,
             branchId,
@@ -2632,6 +2642,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
             paymentMethod,
             status,
             items: mappedItems,
+            ...(Number.isFinite(rawSubtotal) && rawSubtotal >= 0
+              ? { subtotalAmount: rawSubtotal }
+              : {}),
+            ...(rawDiscountCode ? { discountCode: rawDiscountCode } : {}),
+            ...(Number.isFinite(rawDiscountAmount) && rawDiscountAmount > 0
+              ? { discountAmount: rawDiscountAmount }
+              : {}),
+            ...(rawDiscountLabel ? { discountLabel: rawDiscountLabel } : {}),
             totalAmount: Number(d.totalAmount ?? 0),
             ...(rawMemberCode ? { inukaMemberCode: rawMemberCode } : {}),
             ...(rawCustId ? { customerId: rawCustId } : {}),
@@ -7117,6 +7135,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
       branchId: BranchId;
       paymentMethod: PosPaymentMethod;
       items: PosSaleItem[];
+      subtotalAmount?: number;
+      discountCode?: string;
+      discountAmount?: number;
+      discountLabel?: string;
       totalAmount: number;
       inukaMemberCode?: string;
       customerName?: string;
@@ -7129,6 +7151,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
         throw new Error('Add at least one item to complete the sale.');
       }
       const saleId = `pos-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const cleanSubtotal = Math.max(
+        0,
+        Math.round(Number(input.subtotalAmount ?? input.totalAmount) * 100) / 100
+      );
+      const cleanDiscountCode = sanitizePromoCode(input.discountCode ?? '').slice(0, 32);
+      const cleanDiscountAmount = Math.min(
+        cleanSubtotal,
+        Math.max(0, Math.round(Number(input.discountAmount ?? 0) * 100) / 100)
+      );
+      const cleanDiscountLabel = sanitizeText(input.discountLabel ?? '', 120);
       const cleanTotal = Math.max(0, Math.round(Number(input.totalAmount) * 100) / 100);
       const cleanNote = sanitizeText(input.customerNote ?? '', 200);
       const cleanMemberCode = normalizeInukaMemberCode(input.inukaMemberCode ?? '');
@@ -7162,6 +7194,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           paymentMethod: input.paymentMethod,
           status: 'completed',
           items: cleanItems,
+          ...(cleanDiscountCode || cleanDiscountAmount > 0
+            ? {
+                subtotalAmount: cleanSubtotal,
+                ...(cleanDiscountCode ? { discountCode: cleanDiscountCode } : {}),
+                ...(cleanDiscountAmount > 0 ? { discountAmount: cleanDiscountAmount } : {}),
+                ...(cleanDiscountLabel ? { discountLabel: cleanDiscountLabel } : {}),
+              }
+            : {}),
           totalAmount: cleanTotal,
           ...(cleanMemberCode ? { inukaMemberCode: cleanMemberCode } : {}),
           ...(resolvedCustId ? { customerId: resolvedCustId } : {}),
@@ -7221,7 +7261,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({
           section: 'pos',
           targetId: saleId,
           targetLabel: `${input.branchId === 'mbabane' ? 'Mbabane' : 'Manzini'} POS · R${cleanTotal.toFixed(0)}`,
-          summary: `Recorded in-store ${input.paymentMethod.toUpperCase()} sale at ${input.branchId} (R${cleanTotal.toFixed(2)})${cleanMemberCode ? ` · Inuka Member ${cleanMemberCode}` : ''}${cleanCustName ? ` · Customer: ${cleanCustName}` : ''}`,
+          summary: `Recorded in-store ${input.paymentMethod.toUpperCase()} sale at ${input.branchId} (R${cleanTotal.toFixed(2)})${cleanDiscountCode ? ` · Code ${cleanDiscountCode}${cleanDiscountAmount > 0 ? ` (-R${cleanDiscountAmount.toFixed(2)})` : ''}` : ''}${cleanMemberCode ? ` · Inuka Member ${cleanMemberCode}` : ''}${cleanCustName ? ` · Customer: ${cleanCustName}` : ''}`,
           changes: cleanItems.slice(0, 5).map((i) => `${i.productName} (${i.size}) × ${i.quantity}`),
         }).catch(() => { });
 

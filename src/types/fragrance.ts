@@ -669,6 +669,10 @@ export interface PosSale {
   paymentMethod: PosPaymentMethod;
   status: PosSaleStatus;
   items: PosSaleItem[];
+  subtotalAmount?: number;
+  discountCode?: string;
+  discountAmount?: number;
+  discountLabel?: string;
   totalAmount: number;
   inukaMemberCode?: string;
   customerId?: string;
