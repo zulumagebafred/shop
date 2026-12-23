@@ -3,6 +3,8 @@ import {
   Briefcase,
   Building2,
   Calendar,
+  ChevronDown,
+  ChevronUp,
   Download,
   KeyRound,
   Landmark,
@@ -187,6 +189,25 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
   const [mixPieMode, setMixPieMode] = useState<'sizes' | 'expenses'>('sizes');
   const [programScope, setProgramScope] = useState<'year' | 'month'>('year');
   const [refreshStamp, setRefreshStamp] = useState<number>(Date.now());
+  const [showDetailedReports, setShowDetailedReports] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('aurahut_reports_detailed_v1') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleDetailedReports = () => {
+    setShowDetailedReports((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('aurahut_reports_detailed_v1', String(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
 
   const fmt = (val: number) => formatMoney(val, numberMode);
   const fmtExact = (val: number) => formatMoney(val, 'exact');
@@ -830,42 +851,23 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* EXECUTIVE CONTROLS BAR */}
+      {/* CALM OWNER NUMBERS BAR */}
       <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#737373]">
-              Business Intelligence & Visual Reports
+            <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#737373]">
+              Shop Money &amp; Numbers
             </p>
             <h2 className="text-xl sm:text-2xl font-bold text-[#0A0A0A] tracking-tight mt-0.5">
-              Executive Performance Dashboard
+              How the Business is Doing
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Year Selector */}
-            <select
-              id="report-year-select"
-              aria-label="Select Report Year"
-              value={selectedYear}
-              onChange={(e) => {
-                const nextYear = Number(e.target.value);
-                setSelectedYear(nextYear);
-                setSelectedMonthYm(`${nextYear}-${selectedMonthYm.slice(5, 7)}`);
-              }}
-              className="px-3 py-2 bg-white border border-[#D4D4D4] rounded-xl text-xs font-bold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
-            >
-              {availableYears.map((y) => (
-                <option key={y} value={y}>
-                  Year: {y}
-                </option>
-              ))}
-            </select>
-
             {/* Month Picker */}
             <input
               id="report-month-input"
-              aria-label="Select Report Month"
+              aria-label="Select Month"
               type="month"
               value={selectedMonthYm}
               onChange={(e) => {
@@ -874,7 +876,7 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
                   setSelectedYear(Number(e.target.value.slice(0, 4)));
                 }
               }}
-              className="px-3 py-1.5 bg-white border border-[#D4D4D4] rounded-xl text-xs font-bold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+              className="min-h-[38px] px-3 py-1.5 bg-white border border-[#D4D4D4] rounded-xl text-xs font-bold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
             />
 
             {/* Shop Filter */}
@@ -901,57 +903,144 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
               ))}
             </div>
 
-            {/* Client-friendly Numbers Format Toggle */}
-            <div className="inline-flex rounded-xl border border-[#D4D4D4] bg-[#F6F6F7] p-1">
-              <button
-                type="button"
-                onClick={() => setNumberMode('easy')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  numberMode === 'easy'
-                    ? 'bg-[#0A0A0A] text-white'
-                    : 'text-[#525252] hover:text-[#0A0A0A]'
-                }`}
-              >
-                Easy Read
-              </button>
-              <button
-                type="button"
-                onClick={() => setNumberMode('exact')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                  numberMode === 'exact'
-                    ? 'bg-[#0A0A0A] text-white'
-                    : 'text-[#525252] hover:text-[#0A0A0A]'
-                }`}
-              >
-                Exact Cents
-              </button>
-            </div>
+            {showDetailedReports && (
+              <>
+                <select
+                  id="report-year-select"
+                  aria-label="Select Report Year"
+                  value={selectedYear}
+                  onChange={(e) => {
+                    const nextYear = Number(e.target.value);
+                    setSelectedYear(nextYear);
+                    setSelectedMonthYm(`${nextYear}-${selectedMonthYm.slice(5, 7)}`);
+                  }}
+                  className="min-h-[38px] px-3 py-1.5 bg-white border border-[#D4D4D4] rounded-xl text-xs font-bold text-[#0A0A0A] focus:outline-none focus:border-[#0A0A0A]"
+                >
+                  {availableYears.map((y) => (
+                    <option key={y} value={y}>
+                      Year: {y}
+                    </option>
+                  ))}
+                </select>
+
+                <div className="inline-flex rounded-xl border border-[#D4D4D4] bg-[#F6F6F7] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setNumberMode('easy')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      numberMode === 'easy'
+                        ? 'bg-[#0A0A0A] text-white'
+                        : 'text-[#525252] hover:text-[#0A0A0A]'
+                    }`}
+                  >
+                    Simple
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNumberMode('exact')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      numberMode === 'exact'
+                        ? 'bg-[#0A0A0A] text-white'
+                        : 'text-[#525252] hover:text-[#0A0A0A]'
+                    }`}
+                  >
+                    Exact
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleExportYearCsv}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download CSV</span>
+                </button>
+              </>
+            )}
 
             <button
               type="button"
               onClick={() => {
                 setRefreshStamp(Date.now());
-                onNotify('Reports Refreshed', 'Charts and figures updated from live data.');
+                onNotify('Numbers Updated', 'Latest sales, stock, and expenses loaded.');
               }}
-              className="px-3 py-2 bg-[#0A0A0A] text-white hover:bg-[#262626] rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[38px] px-3 py-1.5 bg-[#0A0A0A] text-white hover:bg-[#262626] rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Load</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleExportYearCsv}
-              className="px-3 py-2 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
+              <span>Refresh</span>
             </button>
           </div>
         </div>
 
-        {/* LIVE OPERATIONS SNAPSHOT STRIP */}
+        {/* 5 CLEAR MONTHLY & LIVE NUMBERS FOR THE OWNER */}
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('pos')}
+            title={fmtExact(monthlyData.salesTotal)}
+            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
+          >
+            <div className="flex items-center justify-between text-[#737373]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
+                Sales · {selectedMonthLabel}
+              </span>
+              <Receipt className="w-4 h-4 text-[#0A0A0A] shrink-0" />
+            </div>
+            <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
+              {fmt(monthlyData.salesTotal)}
+            </p>
+            <p className="text-[11px] text-[#525252] mt-0.5 tabular-nums">
+              {formatCount(monthlyData.totalOrders)} order{monthlyData.totalOrders === 1 ? '' : 's'} · Sell POS
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigateTab('expenses')}
+            title={fmtExact(monthlyData.allRecordedExpenses)}
+            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
+          >
+            <div className="flex items-center justify-between text-[#737373]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
+                Expenses · {selectedMonthLabel}
+              </span>
+              <Wallet className="w-4 h-4 text-[#0A0A0A] shrink-0" />
+            </div>
+            <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
+              {fmt(monthlyData.allRecordedExpenses)}
+            </p>
+            <p className="text-[11px] text-[#525252] mt-0.5">
+              Bills &amp; slips · Open Expenses
+            </p>
+          </button>
+
+          <div
+            title={fmtExact(monthlyData.netProfit)}
+            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] bg-[#FAFAFB]"
+          >
+            <div className="flex items-center justify-between text-[#737373]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
+                Profit · {selectedMonthLabel}
+              </span>
+              <TrendingUp
+                className={`w-4 h-4 shrink-0 ${
+                  monthlyData.netProfit >= 0 ? 'text-[#15803D]' : 'text-[#DC2626]'
+                }`}
+              />
+            </div>
+            <p
+              className={`mt-1 text-lg sm:text-2xl font-bold tabular-nums ${
+                monthlyData.netProfit >= 0 ? 'text-[#15803D]' : 'text-[#DC2626]'
+              }`}
+            >
+              {fmt(monthlyData.netProfit)}
+            </p>
+            <p className="text-[11px] text-[#525252] mt-0.5 tabular-nums">
+              {monthlyData.profitMarginPct.toFixed(0)}% profit margin
+            </p>
+          </div>
+
           <button
             type="button"
             onClick={() => onNavigateTab('banking')}
@@ -959,148 +1048,180 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
             className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
           >
             <div className="flex items-center justify-between text-[#737373]">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">
-                Total Banked & Saved
+              <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
+                Cash &amp; Bank Balance
               </span>
-              <Landmark className="w-4 h-4 text-[#0A0A0A]" />
+              <Landmark className="w-4 h-4 text-[#0A0A0A] shrink-0" />
             </div>
             <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
               {fmt(bankSummary.totalSavedBalance)}
             </p>
             <p className="text-[11px] text-[#525252] mt-0.5">
-              {bankSummary.accountCount} active {bankSummary.accountCount === 1 ? 'account' : 'accounts'} · Banking
+              {bankSummary.accountCount} account{bankSummary.accountCount === 1 ? '' : 's'} · Banking
             </p>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigateTab('assets')}
-            title={fmtExact(assetsSummary.totalCurrentValue)}
-            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
+            onClick={() => onNavigateTab('perfumes')}
+            className="col-span-2 lg:col-span-1 text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
           >
             <div className="flex items-center justify-between text-[#737373]">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">
-                Company Assets
+              <span className="text-[11px] font-semibold uppercase tracking-wider truncate">
+                Bottles in Shops
               </span>
-              <Briefcase className="w-4 h-4 text-[#0A0A0A]" />
-            </div>
-            <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
-              {fmt(assetsSummary.totalCurrentValue)}
-            </p>
-            <p className="text-[11px] text-[#525252] mt-0.5">
-              {assetsSummary.activeCount} assets ({assetsSummary.totalUnits} units) · Manage
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateTab('pos')}
-            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
-          >
-            <div className="flex items-center justify-between text-[#737373]">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">
-                Shop Stock On Hand
-              </span>
-              <Building2 className="w-4 h-4 text-[#0A0A0A]" />
+              <Building2 className="w-4 h-4 text-[#0A0A0A] shrink-0" />
             </div>
             <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
               {formatCount(inventorySnapshot.manziniUnits + inventorySnapshot.mbabaneUnits)} units
             </p>
-            <p className="text-[11px] text-[#525252] mt-0.5">
+            <p className="text-[11px] text-[#525252] mt-0.5 tabular-nums">
               Manzini {formatCount(inventorySnapshot.manziniUnits)} · Mbabane{' '}
               {formatCount(inventorySnapshot.mbabaneUnits)}
             </p>
           </button>
+        </div>
+      </div>
 
+      {/* MAIN MONTHLY BAR CHART + EXPANDABLE FULL REPORTS CONTROL */}
+      <div className="space-y-4">
+        <MonthlyComparisonBarChart
+          year={selectedYear}
+          data={chartData}
+          selectedMonthYm={selectedMonthYm}
+          onSelectMonth={(ym) => setSelectedMonthYm(ym)}
+          formatValue={fmt}
+        />
+
+        <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-[#0A0A0A]">
+              {showDetailedReports
+                ? 'Showing Full Charts, Pie Breakdowns & Quarterly Tables'
+                : 'Want to see more numbers & breakdown charts?'}
+            </p>
+            <p className="text-xs text-[#525252]">
+              {showDetailedReports
+                ? 'Tap to hide extra charts and keep this page short and simple.'
+                : 'Open payment method pie charts, bottle sizes sold, Inuka/referral totals, and quarterly tables.'}
+            </p>
+          </div>
           <button
             type="button"
-            onClick={() => onNavigateTab('payroll')}
-            className="text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
+            onClick={toggleDetailedReports}
+            className="min-h-[42px] px-4 py-2 rounded-xl border border-[#0A0A0A] bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
           >
-            <div className="flex items-center justify-between text-[#737373]">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">
-                Team & Payroll
-              </span>
-              <Users className="w-4 h-4 text-[#0A0A0A]" />
-            </div>
-            <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
-              {employees.filter((e) => e.active).length} active staff
-            </p>
-            <p className="text-[11px] text-[#525252] mt-0.5">
-              {payrollRuns.filter((r) => r.status === 'draft').length} pending payslips · Payroll
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateTab('stock-purchases')}
-            title={fmtExact(yearlyData.stockPurchasedTotal)}
-            className="col-span-2 lg:col-span-1 text-left p-3.5 rounded-xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-[#FAFAFB] transition-colors"
-          >
-            <div className="flex items-center justify-between text-[#737373]">
-              <span className="text-[11px] font-semibold uppercase tracking-wider">
-                Restocked ({selectedYear})
-              </span>
-              <PackageCheck className="w-4 h-4 text-[#0A0A0A]" />
-            </div>
-            <p className="mt-1 text-lg sm:text-2xl font-bold text-[#0A0A0A] tabular-nums">
-              {formatCount(yearlyData.stockPurchasedUnits)} units
-            </p>
-            <p className="text-[11px] text-[#525252] mt-0.5">
-              Spend {fmt(yearlyData.stockPurchasedTotal)} · Restocks
-            </p>
+            {showDetailedReports ? (
+              <>
+                <ChevronUp className="w-4 h-4 text-[#FACC15]" />
+                <span>Keep It Simple</span>
+              </>
+            ) : (
+              <>
+                <ChevronDown className="w-4 h-4 text-[#FACC15]" />
+                <span>Show All Charts &amp; Tables</span>
+              </>
+            )}
           </button>
         </div>
       </div>
 
-      {/* HERO VISUAL ANALYTICS: 12-MONTH BAR GRAPH + MONEY ALLOCATION PIE CHART */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <div className="xl:col-span-8">
-          <MonthlyComparisonBarChart
-            year={selectedYear}
-            data={chartData}
-            selectedMonthYm={selectedMonthYm}
-            onSelectMonth={(ym) => setSelectedMonthYm(ym)}
-            formatValue={fmt}
-          />
-        </div>
-
-        <div className="xl:col-span-4 flex flex-col">
-          <InteractiveDonutChart
-            title="Where Sales Money Went"
-            subtitle={`Costs vs profit kept · ${activePieLabel}`}
-            centerLabel="Total Volume"
-            slices={moneyAllocationSlices}
-            formatValue={fmt}
-            emptyMessage="Record sales, expenses, stock restocks, or payroll to see the profit vs cost breakdown."
-            headerAction={
-              <div className="inline-flex rounded-lg border border-[#D4D4D4] bg-[#F6F6F7] p-0.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setPieScope('year')}
-                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    pieScope === 'year' ? 'bg-[#0A0A0A] text-white' : 'text-[#525252]'
-                  }`}
-                >
-                  {selectedYear}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPieScope('month')}
-                  className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                    pieScope === 'month' ? 'bg-[#0A0A0A] text-white' : 'text-[#525252]'
-                  }`}
-                >
-                  Month
-                </button>
+      {showDetailedReports && (
+        <>
+          {/* EXTRA SNAPSHOT CARDS (ASSETS, TEAM, RESTOCKS) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('assets')}
+              title={fmtExact(assetsSummary.totalCurrentValue)}
+              className="text-left p-4 rounded-2xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-white transition-colors"
+            >
+              <div className="flex items-center justify-between text-[#737373]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider">
+                  Shop Equipment
+                </span>
+                <Briefcase className="w-4 h-4 text-[#0A0A0A]" />
               </div>
-            }
-          />
-        </div>
-      </div>
+              <p className="mt-1.5 text-xl font-bold text-[#0A0A0A] tabular-nums">
+                {fmt(assetsSummary.totalCurrentValue)}
+              </p>
+              <p className="text-[11px] text-[#525252] mt-0.5">
+                {assetsSummary.activeCount} assets ({assetsSummary.totalUnits} units)
+              </p>
+            </button>
 
-      {/* SECOND VISUAL ROW: THREE INTERACTIVE PIE / DONUT CHARTS */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <button
+              type="button"
+              onClick={() => onNavigateTab('payroll')}
+              className="text-left p-4 rounded-2xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-white transition-colors"
+            >
+              <div className="flex items-center justify-between text-[#737373]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider">
+                  Staff &amp; Salaries
+                </span>
+                <Users className="w-4 h-4 text-[#0A0A0A]" />
+              </div>
+              <p className="mt-1.5 text-xl font-bold text-[#0A0A0A] tabular-nums">
+                {employees.filter((e) => e.active).length} active staff
+              </p>
+              <p className="text-[11px] text-[#525252] mt-0.5">
+                {payrollRuns.filter((r) => r.status === 'draft').length} pending payslips
+              </p>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigateTab('stock-purchases')}
+              title={fmtExact(yearlyData.stockPurchasedTotal)}
+              className="text-left p-4 rounded-2xl border border-[#E5E5E5] hover:border-[#0A0A0A] bg-white transition-colors"
+            >
+              <div className="flex items-center justify-between text-[#737373]">
+                <span className="text-[11px] font-semibold uppercase tracking-wider">
+                  Restocked ({selectedYear})
+                </span>
+                <PackageCheck className="w-4 h-4 text-[#0A0A0A]" />
+              </div>
+              <p className="mt-1.5 text-xl font-bold text-[#0A0A0A] tabular-nums">
+                {formatCount(yearlyData.stockPurchasedUnits)} units
+              </p>
+              <p className="text-[11px] text-[#525252] mt-0.5">
+                Spend {fmt(yearlyData.stockPurchasedTotal)}
+              </p>
+            </button>
+          </div>
+
+          {/* PIE / DONUT BREAKDOWN CHARTS */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <InteractiveDonutChart
+              title="Where Sales Money Went"
+              subtitle={`Costs vs profit kept · ${activePieLabel}`}
+              centerLabel="Total Volume"
+              slices={moneyAllocationSlices}
+              formatValue={fmt}
+              emptyMessage="Record sales, expenses, stock restocks, or payroll to see the profit vs cost breakdown."
+              headerAction={
+                <div className="inline-flex rounded-lg border border-[#D4D4D4] bg-[#F6F6F7] p-0.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPieScope('year')}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                      pieScope === 'year' ? 'bg-[#0A0A0A] text-white' : 'text-[#525252]'
+                    }`}
+                  >
+                    {selectedYear}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPieScope('month')}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                      pieScope === 'month' ? 'bg-[#0A0A0A] text-white' : 'text-[#525252]'
+                    }`}
+                  >
+                    Month
+                  </button>
+                </div>
+              }
+            />
         {/* Donut 1: Shop Split / Sales Channel */}
         <InteractiveDonutChart
           title={channelPieMode === 'shop' ? 'Sales by Shop' : 'Sales by Channel'}
@@ -1954,6 +2075,8 @@ export const AdminReportsPanel: React.FC<AdminReportsPanelProps> = ({
           </table>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

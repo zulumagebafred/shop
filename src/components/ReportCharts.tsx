@@ -485,3 +485,310 @@ export const MonthlyComparisonBarChart: React.FC<MonthlyComparisonBarChartProps>
     </div>
   );
 };
+
+export interface MonthlyExpenseChartDatum {
+  ym: string;
+  shortMonth: string;
+  monthName: string;
+  totalAmount: number;
+  statutoryAmount: number;
+  variableAmount: number;
+  manziniAmount: number;
+  mbabaneAmount: number;
+  sharedAmount: number;
+  entryCount: number;
+  topCategoryName: string;
+  topCategoryAmount: number;
+}
+
+interface MonthlyExpenseBarChartProps {
+  year: number;
+  data: MonthlyExpenseChartDatum[];
+  selectedMonthYm: string;
+  onSelectMonth: (ym: string) => void;
+  formatValue: (val: number) => string;
+  headerAction?: React.ReactNode;
+}
+
+export const MonthlyExpenseBarChart: React.FC<MonthlyExpenseBarChartProps> = ({
+  year,
+  data,
+  selectedMonthYm,
+  onSelectMonth,
+  formatValue,
+  headerAction,
+}) => {
+  const [hoveredYm, setHoveredYm] = useState<string | null>(null);
+  const [mode, setMode] = useState<'breakdown' | 'branch'>('breakdown');
+
+  const activeDatum = useMemo(() => {
+    const targetYm = hoveredYm ?? selectedMonthYm;
+    return data.find((d) => d.ym === targetYm) ?? data[0];
+  }, [data, hoveredYm, selectedMonthYm]);
+
+  const maxVal = useMemo(() => {
+    let max = 0;
+    for (const d of data) {
+      if (mode === 'breakdown') {
+        max = Math.max(max, d.totalAmount);
+      } else {
+        max = Math.max(max, d.manziniAmount, d.mbabaneAmount, d.sharedAmount);
+      }
+    }
+    return max > 0 ? max : 100;
+  }, [data, mode]);
+
+  const formatAxisTick = (val: number) => {
+    if (val >= 1_000_000) return `${(val / 1_000_000).toFixed(1)}M`;
+    if (val >= 1_000) return `${Math.round(val / 1_000)}k`;
+    return String(Math.round(val));
+  };
+
+  return (
+    <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4 sm:p-5 space-y-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div>
+          <h3 className="text-sm sm:text-base font-bold text-[#0A0A0A]">
+            {year} Monthly Expenses Chart
+          </h3>
+          <p className="text-xs text-[#737373]">
+            Hover or tap any month to inspect spending totals, fixed costs, and shop split.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {headerAction}
+          <div className="inline-flex rounded-xl border border-[#D4D4D4] bg-[#F6F6F7] p-1">
+            <button
+              type="button"
+              onClick={() => setMode('breakdown')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                mode === 'breakdown'
+                  ? 'bg-[#0A0A0A] text-white'
+                  : 'text-[#525252] hover:text-[#0A0A0A]'
+              }`}
+            >
+              Fixed vs Ad-hoc
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('branch')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                mode === 'branch'
+                  ? 'bg-[#0A0A0A] text-white'
+                  : 'text-[#525252] hover:text-[#0A0A0A]'
+              }`}
+            >
+              By Shop
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Focused Month Summary Strip */}
+      {activeDatum && (
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 bg-[#FAFAFB] border border-[#E5E5E5] rounded-xl p-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Focused Month
+            </p>
+            <p className="text-xs sm:text-sm font-bold text-[#0A0A0A] mt-0.5">
+              {activeDatum.monthName} {year}
+            </p>
+            <p className="text-[11px] text-[#525252] tabular-nums">
+              {activeDatum.entryCount} {activeDatum.entryCount === 1 ? 'entry' : 'entries'}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Total Spent
+            </p>
+            <p className="text-xs sm:text-sm font-bold text-[#0A0A0A] tabular-nums mt-0.5">
+              {formatValue(activeDatum.totalAmount)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Statutory / Fixed
+            </p>
+            <p className="text-xs sm:text-sm font-bold text-[#D97706] tabular-nums mt-0.5">
+              {formatValue(activeDatum.statutoryAmount)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Ad-hoc / Other
+            </p>
+            <p className="text-xs sm:text-sm font-bold text-[#525252] tabular-nums mt-0.5">
+              {formatValue(activeDatum.variableAmount)}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-[#737373]">
+              Top Category
+            </p>
+            <p className="text-xs font-bold text-[#0A0A0A] truncate mt-0.5">
+              {activeDatum.topCategoryName}
+            </p>
+            {activeDatum.topCategoryAmount > 0 && (
+              <p className="text-[11px] text-[#525252] tabular-nums">
+                {formatValue(activeDatum.topCategoryAmount)}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Bar Chart */}
+      <div className="pt-2">
+        <div className="flex gap-2">
+          <div className="hidden sm:flex flex-col justify-between text-[10px] font-medium text-[#737373] tabular-nums pb-6 pr-1 text-right w-11 shrink-0">
+            <span>{formatAxisTick(maxVal)}</span>
+            <span>{formatAxisTick(maxVal * 0.75)}</span>
+            <span>{formatAxisTick(maxVal * 0.5)}</span>
+            <span>{formatAxisTick(maxVal * 0.25)}</span>
+            <span>0</span>
+          </div>
+
+          <div className="flex-1 relative">
+            <div className="absolute inset-x-0 top-0 bottom-6 flex flex-col justify-between pointer-events-none">
+              {[0, 1, 2, 3, 4].map((line) => (
+                <div key={line} className="border-t border-dashed border-[#E5E5E5] w-full" />
+              ))}
+            </div>
+
+            <div className="relative z-10 grid grid-cols-12 gap-1 sm:gap-2 items-end h-52 sm:h-60 pb-6">
+              {data.map((d) => {
+                const isSelected = d.ym === selectedMonthYm;
+                const isHovered = d.ym === hoveredYm;
+
+                const totalPct =
+                  d.totalAmount > 0
+                    ? Math.max(4, Math.min(100, (d.totalAmount / maxVal) * 100))
+                    : 0;
+                const statRatio =
+                  d.totalAmount > 0 ? Math.min(1, d.statutoryAmount / d.totalAmount) : 0;
+                const varRatio = Math.max(0, 1 - statRatio);
+
+                const mzPct =
+                  d.manziniAmount > 0
+                    ? Math.max(4, Math.min(100, (d.manziniAmount / maxVal) * 100))
+                    : 0;
+                const mbPct =
+                  d.mbabaneAmount > 0
+                    ? Math.max(4, Math.min(100, (d.mbabaneAmount / maxVal) * 100))
+                    : 0;
+                const shPct =
+                  d.sharedAmount > 0
+                    ? Math.max(4, Math.min(100, (d.sharedAmount / maxVal) * 100))
+                    : 0;
+
+                return (
+                  <button
+                    key={d.ym}
+                    type="button"
+                    onMouseEnter={() => setHoveredYm(d.ym)}
+                    onMouseLeave={() => setHoveredYm(null)}
+                    onClick={() => onSelectMonth(d.ym)}
+                    aria-label={`${d.monthName} ${year}: Expenses ${formatValue(d.totalAmount)}`}
+                    className={`group h-full flex flex-col justify-end items-center rounded-lg px-0.5 pt-1 transition-colors relative ${
+                      isSelected
+                        ? 'bg-[#FEFCE8] ring-1 ring-[#EAB308]'
+                        : isHovered
+                          ? 'bg-[#F4F4F5]'
+                          : ''
+                    }`}
+                  >
+                    {mode === 'breakdown' ? (
+                      <div className="w-full flex-1 flex items-end justify-center px-1">
+                        <div
+                          className="w-full max-w-[24px] flex flex-col justify-end rounded-t-sm overflow-hidden transition-all duration-300"
+                          style={{ height: `${totalPct}%` }}
+                        >
+                          {varRatio > 0 && (
+                            <div
+                              className="w-full bg-[#0A0A0A]"
+                              style={{ height: `${varRatio * 100}%` }}
+                            />
+                          )}
+                          {statRatio > 0 && (
+                            <div
+                              className="w-full bg-[#F59E0B]"
+                              style={{ height: `${statRatio * 100}%` }}
+                            />
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="w-full flex-1 flex items-end justify-center gap-0.5 px-0.5">
+                        <div
+                          className="w-full max-w-[10px] bg-[#0A0A0A] rounded-t-sm transition-all duration-300"
+                          style={{ height: `${mzPct}%` }}
+                        />
+                        <div
+                          className="w-full max-w-[10px] bg-[#2563EB] rounded-t-sm transition-all duration-300"
+                          style={{ height: `${mbPct}%` }}
+                        />
+                        <div
+                          className="w-full max-w-[10px] bg-[#10B981] rounded-t-sm transition-all duration-300 hidden md:block"
+                          style={{ height: `${shPct}%` }}
+                        />
+                      </div>
+                    )}
+
+                    <span
+                      className={`absolute bottom-1 text-[10px] tabular-nums ${
+                        isSelected
+                          ? 'font-bold text-[#0A0A0A]'
+                          : 'font-medium text-[#737373] group-hover:text-[#0A0A0A]'
+                      }`}
+                    >
+                      {d.shortMonth}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+
+        {/* Chart Legend */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#F0F0F0] text-xs text-[#525252]">
+          <div className="flex flex-wrap items-center gap-4">
+            {mode === 'breakdown' ? (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#0A0A0A]" />
+                  <span>Ad-hoc / Variable</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#F59E0B]" />
+                  <span>Statutory / Fixed</span>
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#0A0A0A]" />
+                  <span>Manzini</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#2563EB]" />
+                  <span>Mbabane</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-[#10B981]" />
+                  <span>Shared / HQ</span>
+                </span>
+              </>
+            )}
+          </div>
+          <span className="text-[11px] text-[#737373]">
+            Selected: <strong className="text-[#0A0A0A]">{activeDatum?.monthName}</strong>
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+};
+

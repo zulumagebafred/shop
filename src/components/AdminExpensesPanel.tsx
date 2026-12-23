@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BarChart3,
   CalendarClock,
+  CalendarDays,
   Check,
   CheckCircle2,
   Database,
@@ -9,6 +11,7 @@ import {
   ExternalLink,
   FileImage,
   FileText,
+  Filter,
   Loader2,
   Lock,
   Paperclip,
@@ -41,6 +44,12 @@ import {
 } from '../utils/popAttachment';
 import { AdminPaginationBar, paginateItems } from './AdminPaginationBar';
 import { ArabianExpensesImportModal } from './ArabianExpensesImportModal';
+import {
+  DonutSlice,
+  InteractiveDonutChart,
+  MonthlyExpenseBarChart,
+  MonthlyExpenseChartDatum,
+} from './ReportCharts';
 
 interface AdminExpensesPanelProps {
   onNotify: (title: string, subtitle: string) => void;
@@ -56,6 +65,48 @@ const EXPENSE_CATEGORIES: ExpenseCategory[] = [
   'Bank Fees & Tax',
   'Equipment & Repairs',
   'Other',
+];
+
+const EXPENSE_CATEGORY_COLORS: Record<ExpenseCategory, string> = {
+  'Rent & Utilities': '#0A0A0A',
+  'Salaries & Payroll': '#D97706',
+  'Stock Restock': '#2563EB',
+  'Marketing & Influencers': '#7C3AED',
+  'Delivery & Fuel': '#059669',
+  'Packaging & Bottles': '#DB2777',
+  'Bank Fees & Tax': '#DC2626',
+  'Equipment & Repairs': '#0891B2',
+  Other: '#737373',
+};
+
+const SHORT_MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+const FULL_MONTHS = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
 ];
 
 interface StatutoryPreset {
@@ -249,8 +300,15 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
   const [closureNote, setClosureNote] = useState('');
   const [confirmingClosure, setConfirmingClosure] = useState(false);
 
+  // Charts & Monthly Summaries State
   const currentMonthYm = useMemo(() => getCurrentMonthYm(), []);
   const todayDayOfMonth = useMemo(() => new Date().getDate(), []);
+  const [analyticsYear, setAnalyticsYear] = useState<number>(currentYearNum);
+  const [selectedChartMonthYm, setSelectedChartMonthYm] = useState<string>(currentMonthYm);
+  const [donutScope, setDonutScope] = useState<'year' | 'month'>('year');
+  const [breakdownDonutMode, setBreakdownDonutMode] = useState<'shop' | 'method'>('shop');
+  const [showAllMonths, setShowAllMonths] = useState<boolean>(false);
+  const ledgerSectionRef = useRef<HTMLDivElement | null>(null);
 
   const activeStaffBasePayrollTotal = useMemo(
     () =>
@@ -686,6 +744,179 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
     }
     return Array.from(yrs).sort((a, b) => b - a);
   }, [businessExpenses, yearClosures, currentYearNum]);
+
+  const handleChangeAnalyticsYear = (nextYear: number) => {
+    setAnalyticsYear(nextYear);
+    const curMm = selectedChartMonthYm.slice(5, 7) || currentMonthYm.slice(5, 7) || '01';
+    setSelectedChartMonthYm(`${nextYear}-${curMm}`);
+  };
+
+  interface MonthlyExpenseSummaryRow extends MonthlyExpenseChartDatum {
+    mhlaleniAmount: number;
+    popCount: number;
+    momChangePct: number | null;
+  }
+
+  const monthlyAnalytics = useMemo(() => {
+    const yearPrefix = `${analyticsYear}-`;
+    const yearExpenses = businessExpenses.filter((exp) =>
+      (exp.expenseDate || '').startsWith(yearPrefix)
+    );
+
+    const rows: MonthlyExpenseSummaryRow[] = Array.from({ length: 12 }, (_, idx) => {
+      const mm = String(idx + 1).padStart(2, '0');
+      const ym = `${analyticsYear}-${mm}`;
+      const list = yearExpenses.filter((e) => e.expenseDate.startsWith(ym));
+
+      let totalAmount = 0;
+      let statutoryAmount = 0;
+      let variableAmount = 0;
+      let manziniAmount = 0;
+      let mbabaneAmount = 0;
+      let sharedAmount = 0;
+      let mhlaleniAmount = 0;
+      let popCount = 0;
+      const catTotals = new Map<ExpenseCategory, number>();
+
+      for (const exp of list) {
+        totalAmount += exp.amount;
+        if (exp.statutoryTemplateId) {
+          statutoryAmount += exp.amount;
+        } else {
+          variableAmount += exp.amount;
+        }
+        if (exp.branchScope === 'manzini') {
+          manziniAmount += exp.amount;
+        } else if (exp.branchScope === 'mbabane') {
+          mbabaneAmount += exp.amount;
+        } else if (exp.branchScope === 'mhlaleni') {
+          mhlaleniAmount += exp.amount;
+          sharedAmount += exp.amount;
+        } else {
+          sharedAmount += exp.amount;
+        }
+        if (exp.popFileName || exp.popUrl) {
+          popCount += 1;
+        }
+        catTotals.set(exp.category, (catTotals.get(exp.category) ?? 0) + exp.amount);
+      }
+
+      const topCat = Array.from(catTotals.entries()).sort((a, b) => b[1] - a[1])[0];
+
+      return {
+        ym,
+        shortMonth: SHORT_MONTHS[idx],
+        monthName: FULL_MONTHS[idx],
+        totalAmount,
+        statutoryAmount,
+        variableAmount,
+        manziniAmount,
+        mbabaneAmount,
+        sharedAmount,
+        mhlaleniAmount,
+        entryCount: list.length,
+        popCount,
+        topCategoryName: topCat?.[0] ?? 'None',
+        topCategoryAmount: topCat?.[1] ?? 0,
+        momChangePct: null,
+      };
+    });
+
+    for (let i = 1; i < rows.length; i += 1) {
+      const prev = rows[i - 1].totalAmount;
+      const curr = rows[i].totalAmount;
+      if (prev > 0 && curr > 0) {
+        rows[i].momChangePct = ((curr - prev) / prev) * 100;
+      }
+    }
+
+    const activeMonths = rows.filter((r) => r.entryCount > 0);
+    const annualTotal = rows.reduce((sum, r) => sum + r.totalAmount, 0);
+    const annualStatutory = rows.reduce((sum, r) => sum + r.statutoryAmount, 0);
+    const annualVariable = rows.reduce((sum, r) => sum + r.variableAmount, 0);
+    const annualEntries = rows.reduce((sum, r) => sum + r.entryCount, 0);
+    const annualPopCount = rows.reduce((sum, r) => sum + r.popCount, 0);
+    const monthlyAvg = activeMonths.length > 0 ? annualTotal / activeMonths.length : 0;
+    const highestMonth =
+      activeMonths.length > 0
+        ? activeMonths.reduce((best, cur) => (cur.totalAmount > best.totalAmount ? cur : best))
+        : null;
+
+    const scopedExpenses =
+      donutScope === 'month'
+        ? yearExpenses.filter((e) => e.expenseDate.startsWith(selectedChartMonthYm))
+        : yearExpenses;
+
+    const catMap = new Map<ExpenseCategory, number>();
+    const shopMap = new Map<ExpenseBranchScope, number>();
+    const methodMap = new Map<FinancePaymentMethod, number>();
+
+    for (const exp of scopedExpenses) {
+      catMap.set(exp.category, (catMap.get(exp.category) ?? 0) + exp.amount);
+      shopMap.set(exp.branchScope, (shopMap.get(exp.branchScope) ?? 0) + exp.amount);
+      methodMap.set(exp.paymentMethod, (methodMap.get(exp.paymentMethod) ?? 0) + exp.amount);
+    }
+
+    const categorySlices: DonutSlice[] = Array.from(catMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat, val]) => ({
+        id: cat,
+        label: cat,
+        value: val,
+        color: EXPENSE_CATEGORY_COLORS[cat] ?? '#737373',
+      }));
+
+    const shopColors: Record<ExpenseBranchScope, string> = {
+      manzini: '#0A0A0A',
+      mbabane: '#2563EB',
+      shared: '#10B981',
+      mhlaleni: '#D97706',
+    };
+    const shopSlices: DonutSlice[] = Array.from(shopMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([scope, val]) => ({
+        id: scope,
+        label: formatExpenseBranchLabel(scope),
+        value: val,
+        color: shopColors[scope],
+      }));
+
+    const methodLabels: Record<FinancePaymentMethod, string> = {
+      eft: 'EFT / Bank',
+      cash: 'Cash',
+      momo: 'MoMo',
+      card: 'Card',
+    };
+    const methodColors: Record<FinancePaymentMethod, string> = {
+      eft: '#0A0A0A',
+      cash: '#16A34A',
+      momo: '#F59E0B',
+      card: '#2563EB',
+    };
+    const methodSlices: DonutSlice[] = Array.from(methodMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([method, val]) => ({
+        id: method,
+        label: methodLabels[method],
+        value: val,
+        color: methodColors[method],
+      }));
+
+    return {
+      rows,
+      activeMonths,
+      annualTotal,
+      annualStatutory,
+      annualVariable,
+      annualEntries,
+      annualPopCount,
+      monthlyAvg,
+      highestMonth,
+      categorySlices,
+      shopSlices,
+      methodSlices,
+    };
+  }, [analyticsYear, businessExpenses, donutScope, selectedChartMonthYm]);
 
   const confirmedYearSet = useMemo(() => {
     const set = new Set<number>();
@@ -1375,36 +1606,424 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
         )}
       </div>
 
-      {/* Category Breakdown Bars */}
-      {stats.sortedCategories.length > 0 && (
-        <div className="bg-white border border-[#E5E5E5] rounded-2xl p-4 sm:p-5 space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-[#0A0A0A]">
-            Spending by Category
-          </h3>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {stats.sortedCategories.slice(0, 6).map(([catName, catAmount]) => {
-              const pct =
-                stats.totalAll > 0 ? Math.round((catAmount / stats.totalAll) * 100) : 0;
+      {/* Expense Charts & Monthly Summaries */}
+      <div className="space-y-4">
+        <MonthlyExpenseBarChart
+          year={analyticsYear}
+          data={monthlyAnalytics.rows}
+          selectedMonthYm={selectedChartMonthYm}
+          onSelectMonth={(ym) => setSelectedChartMonthYm(ym)}
+          formatValue={formatPrice}
+          headerAction={
+            <select
+              value={analyticsYear}
+              onChange={(e) => handleChangeAnalyticsYear(Number(e.target.value))}
+              aria-label="Expense chart financial year"
+              className="px-3 py-1.5 bg-[#F6F6F7] border border-[#D4D4D4] rounded-xl text-xs font-bold text-[#0A0A0A]"
+            >
+              {availableYears.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          }
+        />
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <InteractiveDonutChart
+            title="Expenses by Category"
+            subtitle={
+              donutScope === 'month'
+                ? `${formatMonthLabel(selectedChartMonthYm)} breakdown`
+                : `Full-year ${analyticsYear} category breakdown`
+            }
+            centerLabel={donutScope === 'month' ? 'Month Spend' : `${analyticsYear} Spend`}
+            slices={monthlyAnalytics.categorySlices}
+            formatValue={formatPrice}
+            emptyMessage="No expenses recorded in this period yet."
+            headerAction={
+              <div className="inline-flex rounded-xl border border-[#D4D4D4] bg-[#F6F6F7] p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDonutScope('year')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    donutScope === 'year'
+                      ? 'bg-[#0A0A0A] text-white'
+                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                  }`}
+                >
+                  {analyticsYear}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDonutScope('month')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    donutScope === 'month'
+                      ? 'bg-[#0A0A0A] text-white'
+                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                  }`}
+                >
+                  {SHORT_MONTHS[
+                    Math.max(0, Math.min(11, Number(selectedChartMonthYm.slice(5, 7)) - 1 || 0))
+                  ]}
+                </button>
+              </div>
+            }
+          />
+
+          <InteractiveDonutChart
+            title={
+              breakdownDonutMode === 'shop'
+                ? 'Expenses by Shop'
+                : 'Expenses by Payment Method'
+            }
+            subtitle={
+              donutScope === 'month'
+                ? `${formatMonthLabel(selectedChartMonthYm)} split`
+                : `Full-year ${analyticsYear} split`
+            }
+            centerLabel={breakdownDonutMode === 'shop' ? 'By Shop' : 'By Method'}
+            slices={
+              breakdownDonutMode === 'shop'
+                ? monthlyAnalytics.shopSlices
+                : monthlyAnalytics.methodSlices
+            }
+            formatValue={formatPrice}
+            emptyMessage="No expenses recorded in this period yet."
+            headerAction={
+              <div className="inline-flex rounded-xl border border-[#D4D4D4] bg-[#F6F6F7] p-0.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setBreakdownDonutMode('shop')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    breakdownDonutMode === 'shop'
+                      ? 'bg-[#0A0A0A] text-white'
+                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                  }`}
+                >
+                  By Shop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBreakdownDonutMode('method')}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
+                    breakdownDonutMode === 'method'
+                      ? 'bg-[#0A0A0A] text-white'
+                      : 'text-[#525252] hover:text-[#0A0A0A]'
+                  }`}
+                >
+                  By Method
+                </button>
+              </div>
+            }
+          />
+        </div>
+
+        {/* Monthly Business Expense Summaries */}
+        <div className="bg-white border border-[#E5E5E5] rounded-2xl overflow-hidden">
+          <div className="p-4 sm:p-5 border-b border-[#E5E5E5] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-[#0A0A0A] flex items-center gap-2">
+                <CalendarDays className="w-4 h-4 text-[#0A0A0A]" />
+                <span>Monthly Business Expense Summaries ({analyticsYear})</span>
+              </h3>
+              <p className="text-xs text-[#525252] mt-0.5">
+                Annual Total:{' '}
+                <strong className="text-[#0A0A0A] tabular-nums">
+                  {formatPrice(monthlyAnalytics.annualTotal)}
+                </strong>{' '}
+                ({monthlyAnalytics.annualEntries} entries) · Avg/Active Month:{' '}
+                <strong className="text-[#0A0A0A] tabular-nums">
+                  {formatPrice(monthlyAnalytics.monthlyAvg)}
+                </strong>
+                {monthlyAnalytics.highestMonth && (
+                  <>
+                    {' · '}Peak:{' '}
+                    <strong className="text-[#0A0A0A]">
+                      {monthlyAnalytics.highestMonth.monthName} (
+                      {formatPrice(monthlyAnalytics.highestMonth.totalAmount)})
+                    </strong>
+                  </>
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {filterMonth && (
+                <button
+                  type="button"
+                  onClick={() => setFilterMonth('')}
+                  className="px-3 py-1.5 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] text-[11px] font-bold text-[#92400E] inline-flex items-center gap-1"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Clear Ledger Month ({filterMonth})</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowAllMonths((v) => !v)}
+                className="px-3 py-1.5 rounded-xl border border-[#D4D4D4] hover:border-[#0A0A0A] bg-[#F6F6F7] text-xs font-semibold text-[#0A0A0A] inline-flex items-center gap-1.5"
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>{showAllMonths ? 'Active Months Only' : 'Show All 12 Months'}</span>
+              </button>
+            </div>
+          </div>
+
+          {(() => {
+            const summaryRows = showAllMonths
+              ? monthlyAnalytics.rows
+              : monthlyAnalytics.activeMonths;
+
+            if (summaryRows.length === 0) {
               return (
-                <div key={catName} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-[#0A0A0A] truncate">{catName}</span>
-                    <span className="font-bold text-[#0A0A0A] tabular-nums shrink-0 ml-2">
-                      {formatPrice(catAmount)} ({pct}%)
-                    </span>
-                  </div>
-                  <div className="h-1.5 bg-[#F4F4F5] rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#0A0A0A] rounded-full"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
+                <div className="py-10 px-4 text-center text-xs text-[#737373]">
+                  No expenses recorded for {analyticsYear} yet. Record or import expenses below to
+                  see monthly summaries.
                 </div>
               );
-            })}
-          </div>
+            }
+
+            return (
+              <>
+                {/* Desktop & Tablet Table */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-[#FAFAFB] border-b border-[#E5E5E5] text-[11px] font-bold uppercase tracking-wider text-[#525252]">
+                        <th className="py-2.5 px-4">Month</th>
+                        <th className="py-2.5 px-3">Entries / POP</th>
+                        <th className="py-2.5 px-3">Top Category</th>
+                        <th className="py-2.5 px-3 text-right">Manzini</th>
+                        <th className="py-2.5 px-3 text-right">Mbabane</th>
+                        <th className="py-2.5 px-3 text-right">Shared / HQ</th>
+                        <th className="py-2.5 px-3 text-right">Statutory</th>
+                        <th className="py-2.5 px-3 text-right">Month Total</th>
+                        <th className="py-2.5 px-4 text-right">Ledger</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F0F0F0]">
+                      {summaryRows.map((row) => {
+                        const isChartFocused = row.ym === selectedChartMonthYm;
+                        const isLedgerFiltered = row.ym === filterMonth;
+                        return (
+                          <tr
+                            key={row.ym}
+                            onClick={() => setSelectedChartMonthYm(row.ym)}
+                            className={`cursor-pointer transition-colors ${
+                              isLedgerFiltered
+                                ? 'bg-[#FEFCE8]'
+                                : isChartFocused
+                                  ? 'bg-[#FAFAFB]'
+                                  : 'hover:bg-[#FAFAFB]'
+                            }`}
+                          >
+                            <td className="py-3 px-4 font-bold text-[#0A0A0A] whitespace-nowrap">
+                              <span>{row.monthName}</span>
+                              {row.momChangePct !== null && (
+                                <span
+                                  className={`ml-2 text-[10px] font-semibold tabular-nums ${
+                                    row.momChangePct > 0
+                                      ? 'text-[#DC2626]'
+                                      : 'text-[#16A34A]'
+                                  }`}
+                                >
+                                  {row.momChangePct > 0 ? '+' : ''}
+                                  {row.momChangePct.toFixed(0)}%
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-[#525252] tabular-nums whitespace-nowrap">
+                              <strong className="text-[#0A0A0A]">{row.entryCount}</strong>
+                              {row.entryCount > 0 && (
+                                <span className="text-[11px] text-[#737373]">
+                                  {' '}
+                                  · {row.popCount} POP
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-[#525252] max-w-[170px] truncate">
+                              {row.entryCount > 0 ? row.topCategoryName : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-right tabular-nums text-[#0A0A0A]">
+                              {row.manziniAmount > 0 ? formatPrice(row.manziniAmount) : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-right tabular-nums text-[#0A0A0A]">
+                              {row.mbabaneAmount > 0 ? formatPrice(row.mbabaneAmount) : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-right tabular-nums text-[#525252]">
+                              {row.sharedAmount > 0 ? formatPrice(row.sharedAmount) : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-right tabular-nums text-[#D97706] font-semibold">
+                              {row.statutoryAmount > 0 ? formatPrice(row.statutoryAmount) : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-right tabular-nums font-bold text-[#0A0A0A]">
+                              {formatPrice(row.totalAmount)}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                disabled={row.entryCount === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedChartMonthYm(row.ym);
+                                  setFilterMonth(isLedgerFiltered ? '' : row.ym);
+                                  if (!isLedgerFiltered) {
+                                    ledgerSectionRef.current?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'start',
+                                    });
+                                  }
+                                }}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1 disabled:opacity-35 disabled:cursor-not-allowed ${
+                                  isLedgerFiltered
+                                    ? 'bg-[#0A0A0A] text-white'
+                                    : 'border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-[#0A0A0A]'
+                                }`}
+                              >
+                                <Filter className="w-3 h-3" />
+                                <span>{isLedgerFiltered ? 'Filtered' : 'View'}</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="bg-[#0A0A0A] text-white font-bold text-xs">
+                        <td className="py-3 px-4">{analyticsYear} Total</td>
+                        <td className="py-3 px-3 tabular-nums">
+                          {monthlyAnalytics.annualEntries} · {monthlyAnalytics.annualPopCount} POP
+                        </td>
+                        <td className="py-3 px-3 text-white/75">
+                          {monthlyAnalytics.activeMonths.length} active month
+                          {monthlyAnalytics.activeMonths.length === 1 ? '' : 's'}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums">
+                          {formatPrice(
+                            monthlyAnalytics.rows.reduce((s, r) => s + r.manziniAmount, 0)
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums">
+                          {formatPrice(
+                            monthlyAnalytics.rows.reduce((s, r) => s + r.mbabaneAmount, 0)
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums">
+                          {formatPrice(
+                            monthlyAnalytics.rows.reduce((s, r) => s + r.sharedAmount, 0)
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums text-[#FACC15]">
+                          {formatPrice(monthlyAnalytics.annualStatutory)}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums text-[#FACC15]">
+                          {formatPrice(monthlyAnalytics.annualTotal)}
+                        </td>
+                        <td className="py-3 px-4" />
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                {/* Mobile Stacked Monthly Summary Cards */}
+                <div className="md:hidden divide-y divide-[#F0F0F0]">
+                  {summaryRows.map((row) => {
+                    const isLedgerFiltered = row.ym === filterMonth;
+                    return (
+                      <div
+                        key={row.ym}
+                        onClick={() => setSelectedChartMonthYm(row.ym)}
+                        className={`p-4 space-y-2 ${
+                          isLedgerFiltered ? 'bg-[#FEFCE8]' : 'bg-white'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-sm font-bold text-[#0A0A0A]">
+                              {row.monthName} {analyticsYear}
+                              {row.momChangePct !== null && (
+                                <span
+                                  className={`ml-2 text-[11px] font-semibold tabular-nums ${
+                                    row.momChangePct > 0
+                                      ? 'text-[#DC2626]'
+                                      : 'text-[#16A34A]'
+                                  }`}
+                                >
+                                  {row.momChangePct > 0 ? '+' : ''}
+                                  {row.momChangePct.toFixed(0)}% MoM
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-[#525252] tabular-nums">
+                              {row.entryCount} entries · {row.popCount} POP · Top:{' '}
+                              {row.topCategoryName}
+                            </p>
+                          </div>
+                          <span className="text-sm font-bold text-[#0A0A0A] tabular-nums shrink-0">
+                            {formatPrice(row.totalAmount)}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-2 text-[11px] bg-[#FAFAFB] border border-[#E5E5E5] rounded-xl p-2 tabular-nums">
+                          <div>
+                            <span className="block text-[10px] text-[#737373]">Manzini</span>
+                            <strong className="text-[#0A0A0A]">
+                              {formatPrice(row.manziniAmount)}
+                            </strong>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-[#737373]">Mbabane</span>
+                            <strong className="text-[#0A0A0A]">
+                              {formatPrice(row.mbabaneAmount)}
+                            </strong>
+                          </div>
+                          <div>
+                            <span className="block text-[10px] text-[#737373]">Statutory</span>
+                            <strong className="text-[#D97706]">
+                              {formatPrice(row.statutoryAmount)}
+                            </strong>
+                          </div>
+                        </div>
+
+                        {row.entryCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedChartMonthYm(row.ym);
+                              setFilterMonth(isLedgerFiltered ? '' : row.ym);
+                              if (!isLedgerFiltered) {
+                                ledgerSectionRef.current?.scrollIntoView({
+                                  behavior: 'smooth',
+                                  block: 'start',
+                                });
+                              }
+                            }}
+                            className={`w-full py-2 px-3 rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 ${
+                              isLedgerFiltered
+                                ? 'bg-[#0A0A0A] text-white'
+                                : 'border border-[#D4D4D4] bg-white text-[#0A0A0A]'
+                            }`}
+                          >
+                            <Filter className="w-3.5 h-3.5" />
+                            <span>
+                              {isLedgerFiltered
+                                ? `Showing ${row.monthName} in Ledger (Tap to Clear)`
+                                : `Filter Ledger to ${row.monthName}`}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
         </div>
-      )}
+      </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Record Business Expense Form */}
@@ -1704,7 +2323,10 @@ export const AdminExpensesPanel: React.FC<AdminExpensesPanelProps> = ({ onNotify
         </form>
 
         {/* Ledger */}
-        <div className="xl:col-span-7 bg-white border border-[#E5E5E5] rounded-2xl overflow-hidden">
+        <div
+          ref={ledgerSectionRef}
+          className="xl:col-span-7 bg-white border border-[#E5E5E5] rounded-2xl overflow-hidden"
+        >
           <div className="p-4 sm:p-5 border-b border-[#E5E5E5] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

@@ -47,6 +47,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { AdminOwnerHome } from '../components/AdminOwnerHome';
 import { AdminPaginationBar, paginateItems } from '../components/AdminPaginationBar';
 import { AdminOfflineIndicator, AdminPWAInstallButton } from '../components/AdminPWAControls';
 import { ResilientImage } from '../components/ResilientImage';
@@ -174,76 +175,76 @@ interface AdminDashboardPageProps {
 
 const ADMIN_TAB_META: Record<AdminTab, { title: string; subtitle: string }> = {
   reports: {
-    title: 'Dashboard Reports',
-    subtitle: 'Quarterly sales, Inuka & referral income, profit breakdown, and branch totals.',
+    title: 'Home & Summary',
+    subtitle: 'Quick daily tasks, live shop totals, and easy-to-read business numbers.',
   },
   pos: {
-    title: 'POS & Store Stock',
-    subtitle: 'Record in-store or online sales and manage live Manzini and Mbabane bottle counts.',
+    title: 'Sell at Shop (POS)',
+    subtitle: 'Ring up in-store or WhatsApp sales, apply discount codes, and check bottle stock.',
   },
   customers: {
     title: 'Customers & WhatsApp',
-    subtitle: 'Keep shopper WhatsApp contacts and send personalized Thank-You or promo messages.',
+    subtitle: 'Look up customer history, print statements, and send WhatsApp messages.',
   },
   perfumes: {
-    title: 'Perfumes & Pricing',
-    subtitle: 'Manage fragrances, bottle sizes, retail pricing, and branch availability.',
+    title: 'Perfumes & Prices',
+    subtitle: 'Add new perfumes, change prices, and update Manzini or Mbabane bottle counts.',
   },
   'stock-purchases': {
     title: 'Restocks & Bottles',
-    subtitle: 'Log supplier stock deliveries, empty atomisers, and Manzini-to-Mbabane transfers.',
+    subtitle: 'Record supplier deliveries, empty bottles, and stock transfers between shops.',
   },
   banking: {
-    title: 'Banking & Savings',
-    subtitle: 'Track cash safe, MoMo vault, and bank account deposits and withdrawals.',
+    title: 'Money & Banking',
+    subtitle: 'Track cash safe, MoMo vault, and bank account deposits or withdrawals.',
   },
   expenses: {
     title: 'Business Expenses',
-    subtitle: 'Record rent, fuel, packaging, bills, and confirm year-end expenses for tax.',
+    subtitle: 'Record rent, fuel, bills, upload proof of payment, and view monthly spending.',
   },
   assets: {
-    title: 'Company Assets',
-    subtitle: 'Track equipment, store displays, tech, and vehicles owned by the business.',
+    title: 'Shop Equipment & Assets',
+    subtitle: 'Keep track of furniture, store displays, phones, and vehicles owned by the business.',
   },
   payroll: {
-    title: 'Payroll & Staff',
-    subtitle: 'Run monthly salaries with Eswatini PAYE & ENPF deductions and printable payslips.',
+    title: 'Staff & Salaries',
+    subtitle: 'Pay monthly staff salaries and print or download payslips.',
   },
   'my-payslips': {
     title: 'My Payslips',
-    subtitle: 'View, print, and download your own AuraHut Co. payslips and Proof of Payment.',
+    subtitle: 'View, print, and download your personal AuraHut Co. payslips.',
   },
   'tax-compliance': {
     title: 'Tax Return & Checks',
-    subtitle: 'Calculate Eswatini (ERS) tax totals and review cash, stock, and expense alerts.',
+    subtitle: 'View tax totals and spot missing cash, stock, or expense records.',
   },
   specials: {
-    title: 'Specials & Timer',
-    subtitle: 'Control seasonal promotions, hero display mode, and weekly 5ml discovery deals.',
+    title: 'Specials & Sales',
+    subtitle: 'Put perfumes on special, set discounts, and manage the sale countdown.',
   },
   combos: {
-    title: 'Combos & Layering',
-    subtitle: 'Curate bundled combo deals and scent layering pairings for shoppers.',
+    title: 'Combo Bundles',
+    subtitle: 'Create perfume combo deals and scent pairing recommendations for shoppers.',
   },
   hampers: {
     title: 'Gift Hampers',
-    subtitle: 'Manage ready-to-gift perfume boxes and occasion hampers.',
+    subtitle: 'Create and manage ready-to-gift perfume boxes for Birthdays and special occasions.',
   },
   coupons: {
-    title: 'Coupon Codes',
-    subtitle: 'Create and toggle promotional discount codes for checkout.',
+    title: 'Discount Codes',
+    subtitle: 'Create promo codes like SAVE10 that customers can enter at checkout.',
   },
   referrals: {
-    title: 'Influencer Referrals',
-    subtitle: 'Manage partner codes, review commissions owed, and approve applications.',
+    title: 'Influencers & Referrals',
+    subtitle: 'Manage influencer codes, review payouts owed, and approve requests.',
   },
   audit: {
-    title: 'Audit Trail',
-    subtitle: 'Full timestamped history of admin updates across products, sales, and finance.',
+    title: 'Activity History',
+    subtitle: 'See who updated prices, sales, stock, or expenses and when.',
   },
   access: {
-    title: 'Roles & Access',
-    subtitle: 'Assign Owner, Manager, or Teller roles and control which admin features each staff member can see.',
+    title: 'Staff Permissions',
+    subtitle: 'Choose which staff members can open each part of the admin dashboard.',
   },
 };
 type InventoryFilter =
@@ -561,6 +562,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   const [activeTab, setActiveTab] = useState<AdminTab>('reports');
+  const [simpleNavMode, setSimpleNavMode] = useState<boolean>(() => {
+    try {
+      const saved = window.localStorage.getItem('aurahut_admin_simple_nav_v1');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const toggleSimpleNavMode = () => {
+    setSimpleNavMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('aurahut_admin_simple_nav_v1', String(next));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
   const [rolePreview, setRolePreview] = useState<RolePreviewConfig | null>(null);
   const [sidebarSearch, setSidebarSearch] = useState('');
   const sidebarScrollRef = useRef<HTMLDivElement | null>(null);
@@ -1111,7 +1131,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     return { manziniUnits, mbabaneUnits };
   }, [livePerfumes]);
 
-  const adminNavGroups = useMemo(() => {
+  const EVERYDAY_ADMIN_TABS = useMemo(
+    () =>
+      new Set<AdminTab>([
+        'reports',
+        'pos',
+        'customers',
+        'perfumes',
+        'expenses',
+        'stock-purchases',
+        'banking',
+        'specials',
+        'payroll',
+        'my-payslips',
+      ]),
+    []
+  );
+
+  const allAdminNavGroups = useMemo(() => {
     const groups: Array<{
       group: string;
       items: Array<{
@@ -1124,18 +1161,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       }>;
     }> = [
       {
-        group: 'Overview',
+        group: 'Start Here',
         items: [
-          { id: 'reports', label: 'Dashboard Reports', shortLabel: 'Reports', icon: BarChart3 },
+          { id: 'reports', label: 'Home & Summary', shortLabel: 'Home', icon: BarChart3 },
         ],
       },
       {
-        group: 'Sales & Stock',
+        group: 'Daily Shop Work',
         items: [
           {
             id: 'pos',
-            label: 'POS & Store Stock',
-            shortLabel: 'POS & Stock',
+            label: 'Sell at Shop (POS)',
+            shortLabel: 'Sell',
             icon: Receipt,
             count: stockAlertPerfumes.length > 0 ? stockAlertPerfumes.length : undefined,
             isAlert: stockAlertPerfumes.length > 0,
@@ -1149,10 +1186,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           },
           {
             id: 'perfumes',
-            label: 'Perfumes & Pricing',
+            label: 'Perfumes & Prices',
             shortLabel: 'Perfumes',
             icon: Package,
             count: livePerfumes.length,
+          },
+          {
+            id: 'expenses',
+            label: 'Business Expenses',
+            shortLabel: 'Expenses',
+            icon: Wallet,
           },
           {
             id: 'stock-purchases',
@@ -1160,21 +1203,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             shortLabel: 'Restocks',
             icon: Truck,
           },
+          {
+            id: 'banking',
+            label: 'Money & Banking',
+            shortLabel: 'Banking',
+            icon: Landmark,
+          },
+          {
+            id: 'specials',
+            label: 'Specials & Sales',
+            shortLabel: 'Specials',
+            icon: Flame,
+            count: specialPerfumes.length,
+          },
         ],
       },
       {
-        group: 'Finance & Team',
+        group: 'Team & Money Tools',
         items: [
-          { id: 'banking', label: 'Banking & Savings', shortLabel: 'Banking', icon: Landmark },
-          { id: 'expenses', label: 'Business Expenses', shortLabel: 'Expenses', icon: Wallet },
-          {
-            id: 'assets',
-            label: 'Company Assets',
-            shortLabel: 'Assets',
-            icon: Briefcase,
-            count: companyAssets.length,
-          },
-          { id: 'payroll', label: 'Payroll & Staff', shortLabel: 'Payroll', icon: Users },
+          { id: 'payroll', label: 'Staff & Salaries', shortLabel: 'Payroll', icon: Users },
           {
             id: 'my-payslips',
             label: 'My Payslips',
@@ -1182,20 +1229,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             icon: FileText,
             count: myPayslips.length > 0 ? myPayslips.length : undefined,
           },
-          { id: 'tax-compliance', label: 'Tax Return & Checks', shortLabel: 'Tax & Checks', icon: Calculator },
+          { id: 'tax-compliance', label: 'Tax & Checks', shortLabel: 'Tax', icon: Calculator },
+          {
+            id: 'assets',
+            label: 'Shop Equipment',
+            shortLabel: 'Equipment',
+            icon: Briefcase,
+            count: companyAssets.length,
+          },
         ],
       },
       {
-        group: 'Storefront & Marketing',
+        group: 'Extra Promos',
         items: [
           {
-            id: 'specials',
-            label: 'Specials & Timer',
-            shortLabel: 'Specials',
-            icon: Flame,
-            count: specialPerfumes.length,
+            id: 'coupons',
+            label: 'Discount Codes',
+            shortLabel: 'Discounts',
+            icon: Tag,
+            count: coupons.filter((c) => c.active).length,
           },
-          { id: 'combos', label: 'Combos & Layering', shortLabel: 'Combos', icon: Layers },
           {
             id: 'hampers',
             label: 'Gift Hampers',
@@ -1203,36 +1256,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             icon: Gift,
             count: liveHampers.length,
           },
-          {
-            id: 'coupons',
-            label: 'Coupon Codes',
-            shortLabel: 'Coupons',
-            icon: Tag,
-            count: coupons.filter((c) => c.active).length,
-          },
+          { id: 'combos', label: 'Combo Bundles', shortLabel: 'Combos', icon: Layers },
           {
             id: 'referrals',
-            label: 'Referrals',
-            shortLabel: 'Referrals',
+            label: 'Influencers',
+            shortLabel: 'Influencers',
             icon: Share2,
             count: referrals.length,
           },
         ],
       },
       {
-        group: 'System',
+        group: 'Settings & Logs',
         items: [
           {
             id: 'access',
-            label: 'Roles & Access',
-            shortLabel: 'Roles',
+            label: 'Staff Permissions',
+            shortLabel: 'Staff Access',
             icon: ShieldCheck,
             count: staffAccessList.length > 0 ? staffAccessList.length : undefined,
           },
           {
             id: 'audit',
-            label: 'Audit Trail',
-            shortLabel: 'Audit',
+            label: 'Activity History',
+            shortLabel: 'Activity',
             icon: History,
             count: auditLogs.length,
           },
@@ -1240,18 +1287,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       },
     ];
 
-    const q = sidebarSearch.trim().toLowerCase();
     return groups
       .map((sec) => ({
         ...sec,
-        items: sec.items.filter((item) => {
-          if (!effectiveCanAccessTab(item.id)) return false;
-          if (!q) return true;
-          return (
-            item.label.toLowerCase().includes(q) ||
-            sec.group.toLowerCase().includes(q)
-          );
-        }),
+        items: sec.items.filter((item) => effectiveCanAccessTab(item.id)),
       }))
       .filter((sec) => sec.items.length > 0);
   }, [
@@ -1261,13 +1300,42 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     effectiveCanAccessTab,
     liveHampers.length,
     livePerfumes.length,
+    myPayslips.length,
     referrals.length,
     shopCustomers.length,
-    sidebarSearch,
     specialPerfumes.length,
     staffAccessList.length,
     stockAlertPerfumes.length,
   ]);
+
+  const hiddenToolsCount = useMemo(
+    () =>
+      allAdminNavGroups
+        .flatMap((sec) => sec.items)
+        .filter((item) => !EVERYDAY_ADMIN_TABS.has(item.id)).length,
+    [allAdminNavGroups, EVERYDAY_ADMIN_TABS]
+  );
+
+  const adminNavGroups = useMemo(() => {
+    const q = sidebarSearch.trim().toLowerCase();
+    return allAdminNavGroups
+      .map((sec) => ({
+        ...sec,
+        items: sec.items.filter((item) => {
+          if (q) {
+            return (
+              item.label.toLowerCase().includes(q) ||
+              sec.group.toLowerCase().includes(q)
+            );
+          }
+          if (simpleNavMode) {
+            return EVERYDAY_ADMIN_TABS.has(item.id) || item.id === activeTab;
+          }
+          return true;
+        }),
+      }))
+      .filter((sec) => sec.items.length > 0);
+  }, [allAdminNavGroups, sidebarSearch, simpleNavMode, EVERYDAY_ADMIN_TABS, activeTab]);
 
   const nonSpecialPerfumes = useMemo(() => {
     const q = deferredSpecialPickerSearch.trim().toLowerCase();
@@ -3131,6 +3199,45 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                       {isOwner && (
                         <>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              toggleSimpleNavMode();
+                              setAccountMenuOpen(false);
+                            }}
+                            className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors"
+                          >
+                            <Layers className="w-3.5 h-3.5 text-[#525252]" />
+                            <span>
+                              {simpleNavMode ? 'Show All 18 Tools in Menu' : 'Use Simple Menu View'}
+                            </span>
+                          </button>
+
+                          {(effectiveCanAccessTab('perfumes') || effectiveCanAccessTab('specials')) && (
+                            <button
+                              type="button"
+                              role="menuitem"
+                              disabled={publishingSnapshot || !catalogueComplete}
+                              onClick={() => {
+                                setAccountMenuOpen(false);
+                                void handlePublishSnapshotClick();
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors disabled:opacity-50"
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 text-[#525252] ${
+                                  publishingSnapshot ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>
+                                {snapshotStatus
+                                  ? `Refresh Online Shop (${snapshotStatus.count})`
+                                  : 'Refresh Online Shop'}
+                              </span>
+                            </button>
+                          )}
+
                           {isFullOwner && !activePreview && (
                             <>
                               <button
@@ -3143,7 +3250,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#0A0A0A] hover:bg-[#F6F6F7] inline-flex items-center gap-2.5 transition-colors"
                               >
                                 <ShieldCheck className="w-3.5 h-3.5 text-[#525252]" />
-                                <span>Roles &amp; Access</span>
+                                <span>Staff Permissions</span>
                               </button>
 
                               <button
@@ -3161,7 +3268,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   <Copy className="w-3.5 h-3.5 text-[#525252]" />
                                 )}
                                 <span>
-                                  {copiedPortalLink ? 'Portal Link Copied' : 'Copy Private Portal Link'}
+                                  {copiedPortalLink ? 'Admin Link Copied' : 'Copy Private Admin Link'}
                                 </span>
                               </button>
                             </>
@@ -3652,9 +3759,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 )}
               </div>
 
-              {/* Sidebar Pinned Footer Summary */}
-              {(effectiveCanAccessTab('pos') || effectiveCanAccessTab('perfumes')) && (
-                <div className="p-3 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0">
+              {/* Sidebar Pinned Footer Mode Toggle & Summary */}
+              <div className="p-3 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0 space-y-2.5">
+                {hiddenToolsCount > 0 && !sidebarSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={toggleSimpleNavMode}
+                    className="w-full min-h-[36px] px-3 py-1.5 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] transition-colors text-center"
+                  >
+                    {simpleNavMode
+                      ? `Show More Tools (+${hiddenToolsCount})`
+                      : 'Switch to Simple Menu'}
+                  </button>
+                )}
+
+                {(effectiveCanAccessTab('pos') || effectiveCanAccessTab('perfumes')) && (
                   <button
                     type="button"
                     onClick={() =>
@@ -3667,24 +3786,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits}
                     </span>
                   </button>
-                </div>
-              )}
+                )}
+              </div>
             </aside>
 
             {/* Active Workspace Content */}
             <div className="flex-1 min-w-0 w-full space-y-5 sm:space-y-6">
-              {/* Mobile & Tablet Bar: Drawer Trigger + Quick Scroll Tabs */}
+              {/* Mobile & Tablet Bar: Clear Drawer Trigger + Essential Daily Quick Tabs */}
               <div className="lg:hidden flex items-center gap-2 overflow-x-auto no-scrollbar -mx-3 px-3 pb-1">
                 <button
                   type="button"
                   onClick={() => setMobileNavOpen(true)}
-                  className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0A0A0A] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#0A0A0A] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <Menu className="w-4 h-4 text-[#FACC15]" />
-                  <span>Sections</span>
+                  <span>All Menu</span>
                 </button>
-                {adminNavGroups
+                {(simpleNavMode ? adminNavGroups : allAdminNavGroups)
                   .flatMap((sec) => sec.items)
+                  .slice(0, simpleNavMode ? 8 : undefined)
                   .map((tab) => {
                     const Icon = tab.icon;
                     const active = activeTab === tab.id;
@@ -3693,7 +3813,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => handleSelectAdminTab(tab.id)}
-                        className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                        className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                           active
                             ? 'bg-[#0A0A0A] text-white border-[#0A0A0A]'
                             : 'bg-white text-[#525252] border-[#E5E5E5] hover:border-[#0A0A0A]'
@@ -3715,9 +3835,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   })}
               </div>
 
-              {/* Workspace Section Header & Primary Actions */}
-              <div className="space-y-4 border-b border-[#E5E5E5] pb-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+              {/* Clean, Focused Workspace Section Header */}
+              <div className="border-b border-[#E5E5E5] pb-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1 min-w-0">
                     <h1 className="text-2xl sm:text-[28px] font-semibold text-[#0A0A0A] tracking-tight leading-tight">
                       {ADMIN_TAB_META[activeTab].title}
@@ -3727,179 +3847,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </p>
                   </div>
 
-                  {(effectiveCanAccessTab('perfumes') || effectiveCanAccessTab('specials')) && (
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {activeTab !== 'reports' && effectiveCanAccessTab('reports') && (
                       <button
                         type="button"
-                        onClick={handlePublishSnapshotClick}
-                        disabled={publishingSnapshot || !catalogueComplete}
-                        title={
-                          snapshotStatus
-                            ? `Public 1-read cache: ${snapshotStatus.count} perfumes (${(snapshotStatus.bytes / 1024).toFixed(0)} KB)`
-                            : 'Publish 1-read storefront catalogue cache'
-                        }
-                        className="min-h-[40px] px-4 py-2 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap shrink-0"
+                        onClick={() => handleSelectAdminTab('reports')}
+                        className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
                       >
-                        <RefreshCw
-                          className={`w-3.5 h-3.5 shrink-0 ${publishingSnapshot ? 'animate-spin' : ''}`}
-                        />
-                        <span className="tabular-nums">
-                          {publishingSnapshot
-                            ? 'Syncing...'
-                            : snapshotStatus
-                              ? `Sync Cache (${snapshotStatus.count})`
-                              : 'Sync Store Cache'}
-                        </span>
+                        <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                        <span>Back to Home</span>
                       </button>
-                      {effectiveCanAccessTab('perfumes') && (
-                        <button
-                          type="button"
-                          onClick={openCreatePerfume}
-                          className="min-h-[40px] px-4 py-2 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                        >
-                          <Plus className="w-4 h-4 shrink-0" />
-                          <span>Add Perfume</span>
-                        </button>
-                      )}
-                    </div>
-                  )}
+                    )}
+
+                    {activeTab === 'perfumes' && effectiveCanAccessTab('perfumes') && (
+                      <button
+                        type="button"
+                        onClick={openCreatePerfume}
+                        className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0A0A0A] text-white hover:bg-[#262626] text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                      >
+                        <Plus className="w-4 h-4 shrink-0" />
+                        <span>Add Perfume</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-
-                {activeTab !== 'reports' &&
-                  activeTab !== 'access' &&
-                  activeTab !== 'my-payslips' &&
-                  (effectiveCanAccessTab('perfumes') ||
-                    effectiveCanAccessTab('specials') ||
-                    effectiveCanAccessTab('coupons') ||
-                    effectiveCanAccessTab('referrals')) && (
-                    <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 sm:gap-3">
-                      {effectiveCanAccessTab('perfumes') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleSelectAdminTab('perfumes');
-                            setInventoryFilter('all');
-                          }}
-                          className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                        >
-                          <span className="block text-[11px] text-[#737373] font-medium truncate">
-                            Live Perfumes
-                          </span>
-                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                            {livePerfumes.length}
-                          </span>
-                          <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
-                            Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits} units
-                          </span>
-                        </button>
-                      )}
-
-                      {effectiveCanAccessTab('specials') && (
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAdminTab('specials')}
-                          className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                        >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="block text-[11px] text-[#737373] font-medium truncate">
-                              On Special
-                            </span>
-                            <span
-                              className={`text-[11px] font-semibold shrink-0 ${
-                                campaign.enabled ? 'text-[#16A34A]' : 'text-[#737373]'
-                              }`}
-                            >
-                              {campaign.enabled ? 'Live' : 'Paused'}
-                            </span>
-                          </div>
-                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                            {specialPerfumes.length}
-                          </span>
-                          <AdminCountdownBadge endsAt={campaignDraft.endsAt} />
-                        </button>
-                      )}
-
-                      {effectiveCanAccessTab('perfumes') && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleSelectAdminTab('perfumes');
-                            setInventoryFilter('low-stock');
-                          }}
-                          className={`text-left bg-white border rounded-xl p-3.5 transition-colors min-w-0 ${
-                            stockAlertPerfumes.length > 0
-                              ? 'border-[#FCA5A5] hover:border-[#DC2626]'
-                              : 'border-[#E5E5E5] hover:border-[#0A0A0A]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="block text-[11px] text-[#737373] font-medium truncate">
-                              Stock Alerts
-                            </span>
-                            {stockAlertPerfumes.length > 0 && (
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#DC2626] shrink-0">
-                                <AlertTriangle className="w-3 h-3" />
-                                <span>Check</span>
-                              </span>
-                            )}
-                          </div>
-                          <span
-                            className={`mt-1 block text-xl sm:text-2xl font-semibold tabular-nums ${
-                              stockAlertPerfumes.length > 0 ? 'text-[#DC2626]' : 'text-[#0A0A0A]'
-                            }`}
-                          >
-                            {stockAlertPerfumes.length}
-                          </span>
-                          <span className="mt-1 block text-[11px] text-[#525252] truncate">
-                            Low or out of stock
-                          </span>
-                        </button>
-                      )}
-
-                      {effectiveCanAccessTab('coupons') && (
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAdminTab('coupons')}
-                          className="text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                        >
-                          <span className="block text-[11px] text-[#737373] font-medium truncate">
-                            Active Coupons
-                          </span>
-                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                            {coupons.filter((c) => c.active).length}
-                          </span>
-                          <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
-                            {coupons.length} total codes
-                          </span>
-                        </button>
-                      )}
-
-                      {effectiveCanAccessTab('referrals') && (
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAdminTab('referrals')}
-                          className="col-span-2 lg:col-span-1 text-left bg-white border border-[#E5E5E5] hover:border-[#0A0A0A] rounded-xl p-3.5 transition-colors min-w-0"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="block text-[11px] text-[#737373] font-medium truncate">
-                              Influencers
-                            </span>
-                            {referralSummaryStats.pendingCount > 0 && (
-                              <span className="text-[11px] font-semibold text-[#D97706] shrink-0 tabular-nums">
-                                {referralSummaryStats.pendingCount} pending
-                              </span>
-                            )}
-                          </div>
-                          <span className="mt-1 block text-xl sm:text-2xl font-semibold text-[#0A0A0A] tabular-nums">
-                            {referrals.filter((r) => r.active).length}
-                          </span>
-                          <span className="mt-1 block text-[11px] text-[#525252] truncate tabular-nums">
-                            Owed {formatPrice(referralSummaryStats.totalOwed)}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  )}
               </div>
 
               {/* NEW BUSINESS OPERATIONS & FINANCE PANELS */}
@@ -3911,10 +3882,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 }
               >
                 {activeTab === 'reports' && effectiveCanAccessTab('reports') && (
-                  <AdminReportsPanel
-                    onNavigateTab={(tab) => handleSelectAdminTab(tab)}
-                    onNotify={onNotify}
-                  />
+                  <div className="space-y-6">
+                    <AdminOwnerHome
+                      username={currentAdminUsername}
+                      canAccessTab={effectiveCanAccessTab}
+                      onSelectTab={(tab, options) => {
+                        handleSelectAdminTab(tab);
+                        if (tab === 'perfumes' && options?.lowStockOnly) {
+                          setInventoryFilter('low-stock');
+                        }
+                      }}
+                      simpleNavMode={simpleNavMode}
+                      onToggleSimpleNavMode={toggleSimpleNavMode}
+                    />
+                    <AdminReportsPanel
+                      onNavigateTab={(tab) => handleSelectAdminTab(tab)}
+                      onNotify={onNotify}
+                    />
+                  </div>
                 )}
                 {activeTab === 'stock-purchases' && effectiveCanAccessTab('stock-purchases') && (
                   <AdminStockPurchasesPanel onNotify={onNotify} />
@@ -11278,16 +11263,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 ))}
               </div>
 
-              {(effectiveCanAccessTab('pos') || effectiveCanAccessTab('perfumes')) && (
-                <div className="p-3.5 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0">
+              <div className="p-3.5 border-t border-[#F0F0F0] bg-[#FAFAFA] shrink-0 space-y-2.5">
+                {hiddenToolsCount > 0 && !sidebarSearch.trim() && (
+                  <button
+                    type="button"
+                    onClick={toggleSimpleNavMode}
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-[#D4D4D4] bg-white hover:border-[#0A0A0A] text-xs font-semibold text-[#0A0A0A] transition-colors text-center"
+                  >
+                    {simpleNavMode
+                      ? `Show More Tools (+${hiddenToolsCount})`
+                      : 'Switch to Simple Menu'}
+                  </button>
+                )}
+
+                {(effectiveCanAccessTab('pos') || effectiveCanAccessTab('perfumes')) && (
                   <div className="flex items-center justify-between text-xs text-[#525252]">
                     <span>Store Stock</span>
                     <span className="font-semibold text-[#0A0A0A] tabular-nums">
                       Mz {branchInventorySummary.manziniUnits} · Mb {branchInventorySummary.mbabaneUnits}
                     </span>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </motion.aside>
           </>
         )}
